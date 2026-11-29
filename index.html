@@ -527,6 +527,26 @@
               <span id="pfTotalRealizedPnL" class="font-bold tabular-nums">0 ₫</span>
             </div>
 
+            <!-- Include Cash Toggle + Quick Cash Balance Input -->
+            <div class="pt-2.5 hairline-t flex items-center justify-between gap-2">
+              <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer select-none">
+                <input type="checkbox" id="pfIncludeCashCheck" onchange="onToggleIncludeCash(this.checked)" class="rounded cursor-pointer" />
+                <span>Include Cash</span>
+              </label>
+              <div class="relative w-[164px]">
+                <input
+                  type="text"
+                  id="pfQuickCashInput"
+                  inputmode="numeric"
+                  placeholder="Cash balance..."
+                  oninput="onQuickCashInput(this)"
+                  onblur="commitQuickCashInput()"
+                  class="input-minimal w-full h-8 pl-2.5 pr-6 rounded-xl text-xs font-bold tabular-nums text-right"
+                />
+                <span class="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted-label pointer-events-none">₫</span>
+              </div>
+            </div>
+
             <div id="pfAllocationBar" class="w-full h-2 rounded-full overflow-hidden flex" style="background-color: var(--bg-input);"></div>
             <div id="pfAllocationLegend" class="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-dim"></div>
           </div>
@@ -764,14 +784,62 @@
               <input type="text" id="lotQtyInput" inputmode="decimal" required placeholder="e.g. 2" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
             </div>
             <div id="lotRateField" class="hidden">
-              <label class="text-[11px] text-muted-label block mb-1">Interest Rate (%/year)</label>
-              <input type="text" id="lotRateInput" inputmode="decimal" value="5.6" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+              <label class="text-[11px] text-muted-label block mb-1">Gross Rate (%/yr)</label>
+              <input type="text" id="lotRateInput" inputmode="decimal" value="5.6" oninput="updateLotSavingsYieldPreview()" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
             </div>
           </div>
 
           <div>
             <label id="lotPriceLabel" class="text-[11px] text-muted-label block mb-1">Buy Price (VNĐ)</label>
-            <input type="text" id="lotPriceInput" inputmode="numeric" required oninput="formatInputWithDots(this)" placeholder="e.g. 8.250.000" class="input-minimal w-full h-10 px-3 rounded-xl text-sm font-bold tabular-nums" />
+            <input type="text" id="lotPriceInput" inputmode="numeric" required oninput="formatInputWithDots(this); updateLotSavingsYieldPreview();" placeholder="e.g. 8.250.000" class="input-minimal w-full h-10 px-3 rounded-xl text-sm font-bold tabular-nums" />
+          </div>
+
+          <!-- Advanced Savings Parameters (Term, Payout Schedule, Fixed Day, Early Rate, 5% Tax, Net APY) -->
+          <div id="lotSavingsOptionsBox" class="hidden surface-elevated rounded-xl p-3 space-y-2.5">
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-[11px] text-muted-label block mb-1">Term</label>
+                <select id="lotTermSelect" onchange="updateLotSavingsYieldPreview()" class="input-minimal w-full h-9 px-2.5 rounded-xl text-xs font-semibold">
+                  <option value="0">Non-term (KKH)</option>
+                  <option value="1">1M</option>
+                  <option value="2">2M</option>
+                  <option value="3">3M</option>
+                  <option value="6">6M</option>
+                  <option value="9">9M</option>
+                  <option value="12" selected>12M</option>
+                  <option value="13">13M</option>
+                  <option value="15">15M</option>
+                  <option value="18">18M</option>
+                  <option value="24">24M</option>
+                  <option value="36">36M</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-[11px] text-muted-label block mb-1">Early Exit Rate (%/yr)</label>
+                <input type="text" id="lotEarlyRateInput" inputmode="decimal" value="0.1" placeholder="0.1" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+              </div>
+            </div>
+
+            <div>
+              <label class="text-[11px] text-muted-label block mb-1">Interest Payout</label>
+              <select id="lotPayoutTypeSelect" onchange="onLotPayoutTypeChange(); updateLotSavingsYieldPreview();" class="input-minimal w-full h-9 px-2.5 rounded-xl text-xs font-semibold">
+                <option value="maturity">At Maturity (Cuối kỳ)</option>
+                <option value="monthly_anniv">Monthly - Anniversary (Tròn tháng)</option>
+                <option value="monthly_fixed">Monthly - Fixed Day (e.g. Day 1 TIMA)</option>
+              </select>
+            </div>
+
+            <div id="lotFixedDayBox" class="hidden">
+              <label class="text-[11px] text-muted-label block mb-1">Fixed Payout Day</label>
+              <select id="lotPayoutDaySelect" onchange="updateLotSavingsYieldPreview()" class="input-minimal w-full h-9 px-2.5 rounded-xl text-xs font-semibold"></select>
+            </div>
+
+            <label class="flex items-center gap-2 text-xs cursor-pointer pt-0.5">
+              <input type="checkbox" id="lotTax5Check" onchange="updateLotSavingsYieldPreview()" class="rounded" />
+              <span>5% Tax on Interest <span class="text-muted-label">(TIMA, BUFF, Corp Bonds)</span></span>
+            </label>
+
+            <div id="lotNetYieldPreview" class="surface-card rounded-xl px-2.5 py-2 text-[11px] flex items-center justify-between gap-2"></div>
           </div>
 
           <div id="lotFeeField">
@@ -844,14 +912,62 @@
                 <input type="text" id="naFirstQty" inputmode="decimal" placeholder="e.g. 2" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
               </div>
               <div id="naFirstRateBox" class="hidden">
-                <label class="text-[11px] text-muted-label block mb-1">Interest Rate (%/year)</label>
-                <input type="text" id="naFirstRate" inputmode="decimal" value="5.6" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+                <label class="text-[11px] text-muted-label block mb-1">Gross Rate (%/yr)</label>
+                <input type="text" id="naFirstRate" inputmode="decimal" value="5.6" oninput="updateNewAssetSavingsYieldPreview()" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
               </div>
             </div>
 
             <div>
               <label id="naFirstPriceLabel" class="text-[11px] text-muted-label block mb-1">Buy Price (VNĐ / unit)</label>
-              <input type="text" id="naFirstPrice" inputmode="numeric" required oninput="formatInputWithDots(this)" placeholder="e.g. 8.200.000" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+              <input type="text" id="naFirstPrice" inputmode="numeric" required oninput="formatInputWithDots(this); updateNewAssetSavingsYieldPreview();" placeholder="e.g. 8.200.000" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+            </div>
+
+            <!-- Advanced Savings Parameters on New Asset -->
+            <div id="naSavingsOptionsBox" class="hidden surface-elevated rounded-xl p-3 space-y-2.5">
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[11px] text-muted-label block mb-1">Term</label>
+                  <select id="naFirstTermSelect" onchange="updateNewAssetSavingsYieldPreview()" class="input-minimal w-full h-9 px-2.5 rounded-xl text-xs font-semibold">
+                    <option value="0">Non-term (KKH)</option>
+                    <option value="1">1M</option>
+                    <option value="2">2M</option>
+                    <option value="3">3M</option>
+                    <option value="6">6M</option>
+                    <option value="9">9M</option>
+                    <option value="12" selected>12M</option>
+                    <option value="13">13M</option>
+                    <option value="15">15M</option>
+                    <option value="18">18M</option>
+                    <option value="24">24M</option>
+                    <option value="36">36M</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="text-[11px] text-muted-label block mb-1">Early Exit Rate (%/yr)</label>
+                  <input type="text" id="naFirstEarlyRate" inputmode="decimal" value="0.1" placeholder="0.1" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+                </div>
+              </div>
+
+              <div>
+                <label class="text-[11px] text-muted-label block mb-1">Interest Payout</label>
+                <select id="naFirstPayoutType" onchange="onNewAssetPayoutTypeChange(); updateNewAssetSavingsYieldPreview();" class="input-minimal w-full h-9 px-2.5 rounded-xl text-xs font-semibold">
+                  <option value="maturity">At Maturity (Cuối kỳ)</option>
+                  <option value="monthly_anniv">Monthly - Anniversary (Tròn tháng)</option>
+                  <option value="monthly_fixed">Monthly - Fixed Day (e.g. Day 1 TIMA)</option>
+                </select>
+              </div>
+
+              <div id="naFirstFixedDayBox" class="hidden">
+                <label class="text-[11px] text-muted-label block mb-1">Fixed Payout Day</label>
+                <select id="naFirstPayoutDay" onchange="updateNewAssetSavingsYieldPreview()" class="input-minimal w-full h-9 px-2.5 rounded-xl text-xs font-semibold"></select>
+              </div>
+
+              <label class="flex items-center gap-2 text-xs cursor-pointer pt-0.5">
+                <input type="checkbox" id="naFirstTax5Check" onchange="updateNewAssetSavingsYieldPreview()" class="rounded" />
+                <span>5% Tax on Interest <span class="text-muted-label">(TIMA, BUFF, Corp Bonds)</span></span>
+              </label>
+
+              <div id="naNetYieldPreview" class="surface-card rounded-xl px-2.5 py-2 text-[11px] flex items-center justify-between gap-2"></div>
             </div>
 
             <div id="naFirstFeeBox">
@@ -1270,6 +1386,8 @@
       return {
         theme: 'light',
         monthlyBudget: 15000000,
+        cashBalance: 25000000,
+        includeCashInAllocation: false,
         lastPriceSync: '',
         chipUsage: { 'Cà phê': 6, 'Ăn sáng': 5, 'Gửi xe': 5, 'Tiền nhà': 3, 'Lương tháng về': 4 },
         expenseCategories: JSON.parse(JSON.stringify(DEFAULT_EXPENSE_CATEGORIES)),
@@ -1357,7 +1475,19 @@
             marketPrice: 0,
             interestRate: 5.6,
             lots: [
-              { id: 'lot_sav1', date: '2026-01-15', quantity: 1, unitPrice: 150000000, interestRate: 5.6, note: 'Vietcombank Digital 5.6%/năm' }
+              {
+                id: 'lot_sav1',
+                date: '2026-01-15',
+                quantity: 1,
+                unitPrice: 150000000,
+                interestRate: 5.6,
+                termMonths: 12,
+                payoutType: 'maturity',
+                payoutDay: 1,
+                tax5Pct: false,
+                earlyRate: 0.1,
+                note: 'Vietcombank Digital 5.6%/năm'
+              }
             ]
           },
           {
@@ -1580,6 +1710,8 @@
       if (!Array.isArray(merged.assets)) merged.assets = [];
       if (!Array.isArray(merged.salesHistory)) merged.salesHistory = [];
       if (!merged.chipUsage || typeof merged.chipUsage !== 'object') merged.chipUsage = {};
+      merged.cashBalance = Math.max(0, Number(merged.cashBalance) || 0);
+      merged.includeCashInAllocation = Boolean(merged.includeCashInAllocation);
 
       const catMap = { nha_o: 'nha', di_lai: 'di_chuyen', sinh_hoat: 'nha', giai_tri: 'khac', mua_sam: 'khac' };
       merged.transactions = merged.transactions.map((t) => ({
@@ -2295,6 +2427,314 @@
       return Math.max(0, Math.floor((dt2 - dt1) / 86400000));
     }
 
+    // Calendar-safe ISO date helpers for Savings terms & monthly schedules
+    function makeClampedIsoDate(year, month1Based, day) {
+      const targetYear = year + Math.floor((month1Based - 1) / 12);
+      const targetMonth = (((month1Based - 1) % 12) + 12) % 12 + 1;
+      const maxDay = new Date(targetYear, targetMonth, 0).getDate();
+      const clampedDay = Math.min(Math.max(1, day), maxDay);
+      return `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+    }
+
+    function addMonthsISO(startIso, monthsToAdd) {
+      if (!startIso || !monthsToAdd || monthsToAdd <= 0) return startIso;
+      const [y, m, d] = startIso.split('-').map(Number);
+      return makeClampedIsoDate(y, m + monthsToAdd, d);
+    }
+
+    function populatePayoutDaySelect(selectId, selectedDay = 1) {
+      const sel = document.getElementById(selectId);
+      if (!sel) return;
+      let html = '';
+      for (let d = 1; d <= 28; d++) {
+        const label = d === 1 ? 'Day 1 of month (e.g. TIMA)' : `Day ${String(d).padStart(2, '0')} of month`;
+        html += `<option value="${d}" ${Number(selectedDay) === d ? 'selected' : ''}>${label}</option>`;
+      }
+      sel.innerHTML = html;
+    }
+
+    function formatSavingsPayoutLabel(payoutType, payoutDay = 1) {
+      if (payoutType === 'monthly_fixed') return `Monthly (Day ${payoutDay})`;
+      if (payoutType === 'monthly_anniv') return 'Monthly (Anniv.)';
+      return 'At Maturity';
+    }
+
+    // Annualized Net Rate (simple %/yr after tax & fee) + Effective APY (compounded %/yr)
+    function computeAnnualizedSavingsRates({ rate = 0, termMonths = 12, payoutType = 'maturity', tax5Pct = false, feePct = 0, startDate = DEFAULT_TODAY }) {
+      const grossRate = Math.max(0, Number(rate) || 0);
+      const netFactor = tax5Pct ? 0.95 : 1.0;
+      const feeRatio = Math.max(0, Number(feePct) || 0) / 100;
+      const maturityDate = termMonths > 0 ? addMonthsISO(startDate || DEFAULT_TODAY, termMonths) : null;
+      const termDays = maturityDate ? Math.max(1, daysBetweenISO(startDate || DEFAULT_TODAY, maturityDate)) : 365;
+
+      // Net simple annualized rate after 5% withholding tax and upfront fee (if any)
+      const termNetInterestRatio = (grossRate / 100) * (termDays / 365) * netFactor;
+      const netPeriodReturn = (termNetInterestRatio - feeRatio) / (1 + feeRatio);
+      const netAnnualRate = termMonths > 0
+        ? (netPeriodReturn * (365 / termDays) * 100)
+        : (grossRate * netFactor);
+
+      // Effective Annual Percentage Yield (APY - accounts for monthly payout reinvestment or multi-year simple drag)
+      let effectiveApy = netAnnualRate;
+      const isMonthly = payoutType === 'monthly_anniv' || payoutType === 'monthly_fixed';
+      if (isMonthly) {
+        const monthlyRate = (netAnnualRate / 100) / 12;
+        effectiveApy = (Math.pow(1 + monthlyRate, 12) - 1) * 100;
+      } else if (termMonths > 0 && netPeriodReturn > -0.99) {
+        effectiveApy = (Math.pow(1 + netPeriodReturn, 365 / termDays) - 1) * 100;
+      }
+
+      return {
+        netAnnualRate,
+        effectiveApy
+      };
+    }
+
+    function renderSavingsYieldPreviewBox(boxId, params) {
+      const box = document.getElementById(boxId);
+      if (!box) return;
+      const { netAnnualRate, effectiveApy } = computeAnnualizedSavingsRates(params);
+      box.innerHTML = `
+        <span class="text-dim font-medium">Net Rate: <strong class="text-positive tabular-nums">${netAnnualRate.toFixed(2)}%/yr</strong></span>
+        <span class="text-muted-label">Effective APY: <strong class="tabular-nums" style="color:var(--text-main)">${effectiveApy.toFixed(2)}%/yr</strong></span>
+      `;
+    }
+
+    function updateLotSavingsYieldPreview() {
+      renderSavingsYieldPreviewBox('lotNetYieldPreview', {
+        rate: parseDecimal(document.getElementById('lotRateInput')?.value),
+        termMonths: parseInt(document.getElementById('lotTermSelect')?.value || '12', 10),
+        payoutType: document.getElementById('lotPayoutTypeSelect')?.value || 'maturity',
+        tax5Pct: Boolean(document.getElementById('lotTax5Check')?.checked),
+        feePct: 0,
+        startDate: document.getElementById('lotDateInput')?.value || DEFAULT_TODAY
+      });
+    }
+
+    function updateNewAssetSavingsYieldPreview() {
+      renderSavingsYieldPreviewBox('naNetYieldPreview', {
+        rate: parseDecimal(document.getElementById('naFirstRate')?.value),
+        termMonths: parseInt(document.getElementById('naFirstTermSelect')?.value || '12', 10),
+        payoutType: document.getElementById('naFirstPayoutType')?.value || 'maturity',
+        tax5Pct: Boolean(document.getElementById('naFirstTax5Check')?.checked),
+        feePct: 0,
+        startDate: document.getElementById('naFirstDateInput')?.value || DEFAULT_TODAY
+      });
+    }
+
+    /**
+     * Tính chi tiết lãi Tiết kiệm / Tích lũy theo Phương án A:
+     * - Trả cuối kỳ (maturity): Giá trị sổ (bookValue) = Gốc + Lãi tích lũy thực nhận đến hôm nay.
+     * - Trả hàng tháng (monthly_anniv / monthly_fixed như TIMA mùng 1):
+     *   + Tự động tách các kỳ đã đến ngày nhận (paidEvents, paidNetTotal) và lãi lẻ kỳ đang chạy (unpaidNet).
+     *   + Giá trị sổ trên Net Worth (bookValue) = Gốc + Lãi lẻ kỳ đang chạy (tránh cộng trùng phần lãi đã trả về ví).
+     *   + Tổng lãi tích lũy đến hôm nay nếu không rút trước hạn (totalEarnedNet) = paidNetTotal + unpaidNet.
+     */
+    function computeSavingsLotMetrics(lot, asset, asOfIso = DEFAULT_TODAY) {
+      const qty = Number(lot.quantity) || 1;
+      const uPrice = Number(lot.unitPrice) || 0;
+      const principal = Math.round(qty * uPrice);
+      const startDate = lot.date || asOfIso;
+      const rate = Number(lot.interestRate ?? asset.interestRate ?? 5.6);
+      const termMonths = lot.termMonths !== undefined
+        ? Number(lot.termMonths)
+        : (asset.termMonths !== undefined ? Number(asset.termMonths) : 12);
+      const payoutType = lot.payoutType || asset.payoutType || 'maturity';
+      const payoutDay = Math.min(28, Math.max(1, Number(lot.payoutDay || asset.payoutDay || 1)));
+      const tax5Pct = Boolean(lot.tax5Pct ?? asset.tax5Pct ?? false);
+      const earlyRate = lot.earlyRate !== undefined
+        ? Number(lot.earlyRate)
+        : (asset.earlyRate !== undefined ? Number(asset.earlyRate) : 0.1);
+
+      const netFactor = tax5Pct ? 0.95 : 1.0;
+      const maturityDate = termMonths > 0 ? addMonthsISO(startDate, termMonths) : null;
+      const isMatured = Boolean(maturityDate && asOfIso >= maturityDate);
+      const accrualEndIso = (maturityDate && asOfIso > maturityDate) ? maturityDate : asOfIso;
+
+      const heldDays = daysBetweenISO(startDate, accrualEndIso);
+      const totalTermDays = maturityDate ? daysBetweenISO(startDate, maturityDate) : null;
+      const remainingDays = maturityDate ? Math.max(0, daysBetweenISO(asOfIso, maturityDate)) : null;
+
+      const isMonthly = payoutType === 'monthly_anniv' || payoutType === 'monthly_fixed';
+      const paidEvents = [];
+      let paidNetTotal = 0;
+      let paidGrossTotal = 0;
+      let unpaidNet = 0;
+      let unpaidGross = 0;
+
+      if (!isMonthly) {
+        // Trả lãi cuối kỳ hoặc Không kỳ hạn: toàn bộ lãi tích lũy nằm trong sổ
+        unpaidGross = Math.round(principal * (rate / 100) * (heldDays / 365));
+        unpaidNet = Math.round(unpaidGross * netFactor);
+      } else {
+        // Xây dựng lịch các mốc trả lãi định kỳ sau ngày gửi
+        const scheduleDates = [];
+        const upperLimitIso = maturityDate || asOfIso;
+
+        if (payoutType === 'monthly_anniv') {
+          for (let step = 1; step <= 600; step++) {
+            const cand = addMonthsISO(startDate, step);
+            if (maturityDate && cand >= maturityDate) break;
+            if (!maturityDate && cand > upperLimitIso) break;
+            scheduleDates.push(cand);
+          }
+        } else {
+          // monthly_fixed: trả vào ngày cố định hàng tháng (VD: mùng 1 - TIMA)
+          const [sy, sm] = startDate.split('-').map(Number);
+          let stepOffset = 0;
+          const sameMonthFixed = makeClampedIsoDate(sy, sm, payoutDay);
+          if (sameMonthFixed <= startDate) stepOffset = 1;
+
+          for (let step = stepOffset; step <= 600; step++) {
+            const cand = makeClampedIsoDate(sy, sm + step, payoutDay);
+            if (maturityDate && cand >= maturityDate) break;
+            if (!maturityDate && cand > upperLimitIso) break;
+            scheduleDates.push(cand);
+          }
+        }
+
+        if (maturityDate) {
+          scheduleDates.push(maturityDate);
+        }
+
+        let prevCursor = startDate;
+        for (let i = 0; i < scheduleDates.length; i++) {
+          const payDate = scheduleDates[i];
+          if (payDate <= prevCursor) continue;
+          if (payDate <= asOfIso) {
+            const segDays = daysBetweenISO(prevCursor, payDate);
+            const segGross = Math.round(principal * (rate / 100) * (segDays / 365));
+            const segNet = Math.round(segGross * netFactor);
+            const txId = `tx_sav_${lot.id}_${payDate}`;
+            paidEvents.push({
+              txId,
+              lotId: lot.id,
+              fromDate: prevCursor,
+              date: payDate,
+              days: segDays,
+              gross: segGross,
+              net: segNet
+            });
+            paidGrossTotal += segGross;
+            paidNetTotal += segNet;
+            prevCursor = payDate;
+          } else {
+            break;
+          }
+        }
+
+        // Phần ngày lẻ đang tích lũy từ kỳ trả gần nhất đến hôm nay
+        if (accrualEndIso > prevCursor) {
+          const remDays = daysBetweenISO(prevCursor, accrualEndIso);
+          unpaidGross = Math.round(principal * (rate / 100) * (remDays / 365));
+          unpaidNet = Math.round(unpaidGross * netFactor);
+        }
+      }
+
+      const totalEarnedGross = paidGrossTotal + unpaidGross;
+      const totalEarnedNet = paidNetTotal + unpaidNet;
+      const totalTaxDeducted = totalEarnedGross - totalEarnedNet;
+
+      // Phương án A: Giá trị sổ trên Net Worth = Gốc + phần lãi chưa trả ra ví
+      const bookValue = principal + unpaidNet;
+
+      // Nếu rút trước hạn ngay hôm nay (khi có kỳ hạn và chưa đáo hạn)
+      const effectiveEarlyRate = termMonths === 0 ? rate : earlyRate;
+      const earlyGross = isMatured
+        ? totalEarnedGross
+        : Math.round(principal * (effectiveEarlyRate / 100) * (heldDays / 365));
+      const earlyNet = isMatured
+        ? totalEarnedNet
+        : Math.round(earlyGross * netFactor);
+      const forfeitedIfEarly = (!isMatured && termMonths > 0)
+        ? Math.max(0, totalEarnedNet - earlyNet)
+        : 0;
+      // Số tiền mặt thực thu về khi tất toán sổ ngay hôm nay (nếu đã nhận lãi hàng tháng thì ngân hàng/app khấu trừ lại phần chênh lệch)
+      const redeemCashToday = isMatured
+        ? bookValue
+        : (principal + earlyNet - paidNetTotal);
+
+      const feePct = principal > 0 ? ((Number(lot.fee) || 0) / principal) * 100 : 0;
+      const { netAnnualRate, effectiveApy } = computeAnnualizedSavingsRates({
+        rate,
+        termMonths,
+        payoutType,
+        tax5Pct,
+        feePct,
+        startDate
+      });
+
+      return {
+        principal,
+        rate,
+        netAnnualRate,
+        effectiveApy,
+        termMonths,
+        payoutType,
+        payoutDay,
+        tax5Pct,
+        earlyRate,
+        isMonthly,
+        maturityDate,
+        isMatured,
+        heldDays,
+        totalTermDays,
+        remainingDays,
+        paidEvents,
+        paidNetTotal,
+        unpaidNet,
+        totalEarnedNet,
+        totalTaxDeducted,
+        bookValue,
+        earlyNet,
+        forfeitedIfEarly,
+        redeemCashToday
+      };
+    }
+
+    function getUnsyncedSavingsEvents(asset) {
+      if (!asset || asset.channel !== 'tiet_kiem') return [];
+      const existingTxIds = new Set((store.transactions || []).map((t) => t.id));
+      const evAsset = evaluateAsset(asset);
+      const pending = [];
+      (evAsset.detailedLots || []).forEach((lot) => {
+        const sm = lot.savMetrics;
+        if (!sm || !sm.isMonthly) return;
+        sm.paidEvents.forEach((ev) => {
+          if (ev.net > 0 && !existingTxIds.has(ev.txId)) {
+            pending.push({ ...ev, assetName: asset.name });
+          }
+        });
+      });
+      return pending.sort((a, b) => a.date.localeCompare(b.date));
+    }
+
+    function syncSavingsPayoutsToCashflow(assetId) {
+      const asset = store.assets.find((a) => a.id === assetId);
+      if (!asset) return;
+      const pending = getUnsyncedSavingsEvents(asset);
+      if (!pending.length) {
+        showToast('Tất cả kỳ lãi đã được ghi nhận vào Cashflow');
+        return;
+      }
+      let sumNet = 0;
+      pending.forEach((ev) => {
+        sumNet += ev.net;
+        store.transactions.unshift({
+          id: ev.txId,
+          date: ev.date,
+          hour: '',
+          type: 'income',
+          category: 'dau_tu',
+          amount: ev.net,
+          note: `Lãi định kỳ ${asset.name} (${formatDateDMY(ev.date)})`
+        });
+      });
+      persistStore();
+      renderAll();
+      showToast(`Đã ghi nhận ${pending.length} kỳ lãi (+${formatVND(sumNet)}) vào Cashflow`);
+    }
+
     function computeAnnualizedCagr(cashflows, terminalValue) {
       if (!cashflows.length || terminalValue <= 0) return null;
       let totalOutflow = 0;
@@ -2353,6 +2793,18 @@
       let totalQty = 0;
       let totalCost = 0;
       let totalVal = 0;
+      let totalCagrTerminal = 0;
+      let savPaidNetTotal = 0;
+      let savUnpaidNetTotal = 0;
+      let savTotalEarned = 0;
+      let savEarlyNetTotal = 0;
+      let savForfeitedIfEarly = 0;
+      let savTaxDeductedTotal = 0;
+      let savPaidPeriodsCount = 0;
+      let savHasMonthly = false;
+      let savWeightedNetRateSum = 0;
+      let savWeightedApySum = 0;
+      let savPrincipalSum = 0;
       const cashflows = [];
 
       const detailedLots = rawLots
@@ -2369,22 +2821,40 @@
           const cost = Math.round(qty * uPrice + fee);
           const days = daysBetweenISO(lot.date, DEFAULT_TODAY);
           let val = 0;
+          let cagrTerminal = 0;
+          let savMetrics = null;
+
           if (isSavings) {
-            const rate = Number(lot.interestRate ?? asset.interestRate ?? 5.6);
-            val = Math.round(cost * (1 + (rate / 100) * (days / 365)));
+            savMetrics = computeSavingsLotMetrics(lot, asset, DEFAULT_TODAY);
+            val = savMetrics.bookValue; // Phương án A: Gốc + Lãi chưa trả ra ví
+            cagrTerminal = savMetrics.principal + savMetrics.totalEarnedNet; // Tổng hiệu suất sinh lời thực của khoản gửi
+            savPaidNetTotal += savMetrics.paidNetTotal;
+            savUnpaidNetTotal += savMetrics.unpaidNet;
+            savTotalEarned += savMetrics.totalEarnedNet;
+            savEarlyNetTotal += savMetrics.earlyNet;
+            savForfeitedIfEarly += savMetrics.forfeitedIfEarly;
+            savTaxDeductedTotal += savMetrics.totalTaxDeducted;
+            savPaidPeriodsCount += savMetrics.paidEvents.length;
+            savWeightedNetRateSum += savMetrics.principal * savMetrics.netAnnualRate;
+            savWeightedApySum += savMetrics.principal * savMetrics.effectiveApy;
+            savPrincipalSum += savMetrics.principal;
+            if (savMetrics.isMonthly) savHasMonthly = true;
           } else {
             val = Math.round(qty * mPrice);
+            cagrTerminal = val;
           }
+
           const pnl = val - cost;
-          const roi = cost > 0 ? (pnl / cost) * 100 : 0;
-          const lotCagr = computeAnnualizedCagr([{ cost, days }], val);
+          const roi = cost > 0 ? ((isSavings ? savMetrics.totalEarnedNet : pnl) / cost) * 100 : 0;
+          const lotCagr = computeAnnualizedCagr([{ cost, days: isSavings ? savMetrics.heldDays : days }], cagrTerminal);
 
           totalQty += qty;
           totalCost += cost;
           totalVal += val;
-          if (cost > 0) cashflows.push({ cost, days });
+          totalCagrTerminal += cagrTerminal;
+          if (cost > 0) cashflows.push({ cost, days: isSavings ? savMetrics.heldDays : days });
 
-          return { ...lot, qty, uPrice, fee, cost, val, pnl, roi, days, lotCagr };
+          return { ...lot, qty, uPrice, fee, cost, val, pnl, roi, days, lotCagr, savMetrics };
         })
         .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
@@ -2397,9 +2867,52 @@
       const avgCost = totalQty > 0 ? totalCost / totalQty : 0;
       const pnl = totalVal - totalCost;
       const roi = totalCost > 0 ? (pnl / totalCost) * 100 : 0;
-      const cagr = computeAnnualizedCagr(cashflows, totalVal);
+      const savTotalRoi = (isSavings && totalCost > 0) ? (savTotalEarned / totalCost) * 100 : roi;
+      const savNetRate = savPrincipalSum > 0 ? (savWeightedNetRateSum / savPrincipalSum) : 0;
+      const savEffectiveApy = savPrincipalSum > 0 ? (savWeightedApySum / savPrincipalSum) : 0;
+      const cagr = computeAnnualizedCagr(cashflows, totalCagrTerminal);
 
-      return { ...asset, detailedLots, totalQty, totalCost, avgCost, totalVal, pnl, roi, cagr, cashflows, taxDragTotal };
+      return {
+        ...asset,
+        detailedLots,
+        totalQty,
+        totalCost,
+        avgCost,
+        totalVal,
+        totalCagrTerminal,
+        pnl,
+        roi,
+        savTotalRoi,
+        savNetRate,
+        savEffectiveApy,
+        savPaidNetTotal,
+        savUnpaidNetTotal,
+        savTotalEarned,
+        savEarlyNetTotal,
+        savForfeitedIfEarly,
+        savTaxDeductedTotal,
+        savPaidPeriodsCount,
+        savHasMonthly,
+        cagr,
+        cashflows,
+        taxDragTotal
+      };
+    }
+
+    function onToggleIncludeCash(checked) {
+      store.includeCashInAllocation = Boolean(checked);
+      persistStore();
+      renderPortfolioTab();
+    }
+
+    function onQuickCashInput(el) {
+      formatInputWithDots(el);
+      store.cashBalance = parseDigits(el.value);
+      renderPortfolioTab();
+    }
+
+    function commitQuickCashInput() {
+      persistStore();
     }
 
     function setPortfolioSubView(view) {
@@ -2470,7 +2983,18 @@
       const totalRoiAll = totalCostAll > 0 ? (totalPnLAll / totalCostAll) * 100 : 0;
       const totalRealizedAll = (store.salesHistory || []).reduce((s, x) => s + (Number(x.realizedPnL) || 0), 0);
 
-      document.getElementById('pfNetWorth').textContent = formatVND(totalValAll);
+      const cashAmt = Math.max(0, Number(store.cashBalance) || 0);
+      const includeCash = Boolean(store.includeCashInAllocation);
+      const displayedNetWorth = totalValAll + (includeCash ? cashAmt : 0);
+
+      const cashCheckEl = document.getElementById('pfIncludeCashCheck');
+      if (cashCheckEl) cashCheckEl.checked = includeCash;
+      const cashInpEl = document.getElementById('pfQuickCashInput');
+      if (cashInpEl && document.activeElement !== cashInpEl) {
+        cashInpEl.value = cashAmt > 0 ? cashAmt.toLocaleString('vi-VN') : '';
+      }
+
+      document.getElementById('pfNetWorth').textContent = formatVND(displayedNetWorth);
       document.getElementById('pfTotalCost').textContent = formatVND(totalCostAll);
       const pnlEl = document.getElementById('pfTotalPnL');
       pnlEl.textContent = `${formatVND(totalPnLAll, true)} (${totalPnLAll >= 0 ? '+' : ''}${totalRoiAll.toFixed(2)}%)`;
@@ -2486,13 +3010,19 @@
         realRow.classList.add('hidden');
       }
 
-      const activeChannels = Object.values(chTotals).filter((c) => c.val > 0).sort((a, b) => b.val - a.val);
+      const activeChannels = Object.values(chTotals).filter((c) => c.val > 0);
+      if (includeCash && cashAmt > 0) {
+        activeChannels.push({ id: 'cash', name: 'Cash', color: '#0891B2', val: cashAmt });
+      }
+      activeChannels.sort((a, b) => b.val - a.val);
+      const allocDenominator = displayedNetWorth;
+
       document.getElementById('pfAllocationBar').innerHTML = activeChannels.map((c) => {
-        const pct = totalValAll > 0 ? (c.val / totalValAll) * 100 : 0;
+        const pct = allocDenominator > 0 ? (c.val / allocDenominator) * 100 : 0;
         return `<div style="width:${pct}%; background-color:${c.color};"></div>`;
       }).join('');
       document.getElementById('pfAllocationLegend').innerHTML = activeChannels.map((c) => {
-        const pct = totalValAll > 0 ? (c.val / totalValAll) * 100 : 0;
+        const pct = allocDenominator > 0 ? (c.val / allocDenominator) * 100 : 0;
         return `<span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background-color:${c.color}"></span><span>${escapeHtml(c.name)} ${pct.toFixed(1)}%</span></span>`;
       }).join('');
 
@@ -2511,6 +3041,8 @@
           const ch = getChannelMeta(a.channel);
           const isSavings = a.channel === 'tiet_kiem';
           const expanded = expandedAssetIds.has(a.id);
+          const pendingSavEvents = isSavings ? getUnsyncedSavingsEvents(a) : [];
+          const pendingSavSum = pendingSavEvents.reduce((s, e) => s + e.net, 0);
           return `
             <div class="surface-card rounded-2xl overflow-hidden">
               <div class="p-4 space-y-3">
@@ -2526,26 +3058,80 @@
                   <button type="button" onclick="promptDeleteAsset('${a.id}')" class="text-[11px] text-muted-label hover:text-negative font-semibold">Delete</button>
                 </div>
 
-                <div class="surface-elevated rounded-xl p-3 space-y-1.5 text-xs">
-                  ${!isSavings ? `
+                ${!isSavings ? `
+                  <div class="surface-elevated rounded-xl p-3 space-y-1.5 text-xs">
                     <div class="flex justify-between"><span class="text-dim">Holdings</span><span class="font-bold tabular-nums">${formatQty(a.totalQty)} ${escapeHtml(a.unit)}</span></div>
                     <div class="flex justify-between"><span class="text-dim">Avg Cost</span><span class="font-semibold tabular-nums">${formatVND(a.avgCost)} / ${escapeHtml(a.unit)}</span></div>
                     <div class="flex justify-between"><span class="text-dim">Market Price</span><span class="font-bold tabular-nums">${formatVND(a.marketPrice)} / ${escapeHtml(a.unit)}</span></div>
-                  ` : ''}
-                  <div class="flex justify-between pt-1 hairline-t"><span class="text-dim">Invested</span><span class="font-semibold tabular-nums">${formatVND(a.totalCost)}</span></div>
-                  ${a.taxDragTotal > 0 ? `<div class="flex justify-between text-[11px]"><span class="text-muted-label">Incl. 5% Dividend Tax Loss</span><span class="text-negative tabular-nums">-${formatVND(a.taxDragTotal)}</span></div>` : ''}
-                  <div class="flex justify-between"><span class="text-dim">Current Value</span><span class="font-extrabold tabular-nums">${formatVND(a.totalVal)}</span></div>
-                  <div class="flex justify-between">
-                    <span class="text-dim">Unrealized P&amp;L</span>
-                    <span class="font-extrabold tabular-nums ${a.pnl >= 0 ? 'text-positive' : 'text-negative'}">${formatVND(a.pnl, true)} (${a.pnl >= 0 ? '+' : ''}${a.roi.toFixed(2)}%)</span>
+                    <div class="flex justify-between pt-1 hairline-t"><span class="text-dim">Invested</span><span class="font-semibold tabular-nums">${formatVND(a.totalCost)}</span></div>
+                    ${a.taxDragTotal > 0 ? `<div class="flex justify-between text-[11px]"><span class="text-muted-label">Incl. 5% Dividend Tax Loss</span><span class="text-negative tabular-nums">-${formatVND(a.taxDragTotal)}</span></div>` : ''}
+                    <div class="flex justify-between"><span class="text-dim">Current Value</span><span class="font-extrabold tabular-nums">${formatVND(a.totalVal)}</span></div>
+                    <div class="flex justify-between">
+                      <span class="text-dim">Unrealized P&amp;L</span>
+                      <span class="font-extrabold tabular-nums ${a.pnl >= 0 ? 'text-positive' : 'text-negative'}">${formatVND(a.pnl, true)} (${a.pnl >= 0 ? '+' : ''}${a.roi.toFixed(2)}%)</span>
+                    </div>
                   </div>
-                </div>
+                ` : `
+                  <div class="surface-elevated rounded-xl p-3 space-y-1.5 text-xs">
+                    <div class="flex justify-between">
+                      <span class="text-dim">Principal</span>
+                      <span class="font-semibold tabular-nums">${formatVND(a.totalCost)}</span>
+                    </div>
+                    <div class="flex justify-between">
+                      <span class="text-dim">Net Rate <span class="text-[10px] text-muted-label">(after tax/fee)</span></span>
+                      <span class="font-bold tabular-nums text-positive">${a.savNetRate.toFixed(2)}%/yr <span class="text-[11px] font-semibold text-dim">• APY ${a.savEffectiveApy.toFixed(2)}%</span></span>
+                    </div>
+                    <div class="flex justify-between">
+                      <span class="text-dim">Book Value ${a.savHasMonthly ? '<span class="text-[10px] text-muted-label">(Principal + unpaid)</span>' : ''}</span>
+                      <span class="font-extrabold tabular-nums">${formatVND(a.totalVal)}</span>
+                    </div>
+                    <div class="pt-1.5 hairline-t space-y-1">
+                      <div class="flex justify-between items-baseline gap-2">
+                        <span class="text-dim font-medium">Accrued Interest <span class="text-[10px] text-muted-label">(Hold to Maturity)</span></span>
+                        <span class="font-extrabold tabular-nums text-positive">+${formatVND(a.savTotalEarned)} (${a.savTotalRoi >= 0 ? '+' : ''}${a.savTotalRoi.toFixed(2)}%)</span>
+                      </div>
+                      ${a.savTaxDeductedTotal > 0 ? `
+                        <div class="flex justify-between text-[11px]">
+                          <span class="text-muted-label">• 5% Tax Withheld</span>
+                          <span class="text-negative tabular-nums">-${formatVND(a.savTaxDeductedTotal)}</span>
+                        </div>
+                      ` : ''}
+                      ${a.savHasMonthly ? `
+                        <div class="flex justify-between text-[11px]">
+                          <span class="text-muted-label">• Paid Out (${a.savPaidPeriodsCount} periods)</span>
+                          <span class="font-semibold text-positive tabular-nums">+${formatVND(a.savPaidNetTotal)}</span>
+                        </div>
+                        <div class="flex justify-between text-[11px]">
+                          <span class="text-muted-label">• Unpaid Accrued (in book)</span>
+                          <span class="font-semibold tabular-nums">+${formatVND(a.savUnpaidNetTotal)}</span>
+                        </div>
+                      ` : ''}
+                      ${a.savForfeitedIfEarly > 0 ? `
+                        <div class="flex justify-between text-[11px] pt-1 hairline-t">
+                          <span class="text-muted-label">Early Exit Today:</span>
+                          <span class="tabular-nums text-dim">interest <strong>+${formatVND(a.savEarlyNetTotal)}</strong> <span class="text-negative">(-${formatVND(a.savForfeitedIfEarly)})</span></span>
+                        </div>
+                      ` : ''}
+                    </div>
+                  </div>
+                  ${pendingSavEvents.length > 0 ? `
+                    <button type="button" onclick="syncSavingsPayoutsToCashflow('${a.id}')" class="w-full py-2 px-3 rounded-xl btn-ghost text-[11px] font-bold flex items-center justify-between" style="border-color: var(--positive);">
+                      <span>Sync ${pendingSavEvents.length} Paid Periods to Cashflow</span>
+                      <span class="text-positive tabular-nums">+${formatVND(pendingSavSum)} &rarr;</span>
+                    </button>
+                  ` : (a.savHasMonthly && a.savPaidPeriodsCount > 0 ? `
+                    <div class="px-3 py-1.5 rounded-xl surface-elevated text-[11px] text-positive font-semibold flex items-center justify-between">
+                      <span>✓ Synced ${a.savPaidPeriodsCount} payouts to Cashflow</span>
+                      <span class="tabular-nums">+${formatVND(a.savPaidNetTotal)}</span>
+                    </div>
+                  ` : '')}
+                `}
 
                 <div class="grid ${isSavings ? 'grid-cols-2' : (a.channel === 'co_phieu' || a.channel === 'quy_dau_tu' ? 'grid-cols-4' : 'grid-cols-3')} gap-1.5">
                   ${!isSavings ? `<button type="button" onclick="openMarketPriceModal('${a.id}')" class="btn-ghost py-2 rounded-xl text-[11px] font-bold">Price</button>` : ''}
                   <button type="button" onclick="openLotModal('${a.id}')" class="btn-primary py-2 rounded-xl text-[11px] font-bold">+ Lot</button>
                   ${(a.channel === 'co_phieu' || a.channel === 'quy_dau_tu') ? `<button type="button" onclick="openDividendModal('${a.id}')" class="btn-ghost py-2 rounded-xl text-[11px] font-bold">Dividend</button>` : ''}
-                  <button type="button" onclick="openSellAssetModal('${a.id}')" class="btn-ghost py-2 rounded-xl text-[11px] font-bold">Sell</button>
+                  <button type="button" onclick="openSellAssetModal('${a.id}')" class="btn-ghost py-2 rounded-xl text-[11px] font-bold">${isSavings ? 'Redeem' : 'Sell'}</button>
                 </div>
 
                 <button type="button" onclick="toggleExpandAsset('${a.id}')" class="w-full py-1.5 px-3 rounded-xl surface-elevated text-[11px] font-semibold text-dim flex items-center justify-between">
@@ -2556,7 +3142,9 @@
 
               ${expanded ? `
                 <div class="p-3.5 pt-0 space-y-2">
-                  ${a.detailedLots.map((lot, idx) => `
+                  ${a.detailedLots.map((lot, idx) => {
+                    const sm = lot.savMetrics;
+                    return `
                     <div class="surface-elevated rounded-xl p-2.5 text-xs space-y-1">
                       <div class="flex items-center justify-between">
                         <span class="font-bold tabular-nums">Lot #${a.detailedLots.length - idx} • ${formatDateDMY(lot.date)}</span>
@@ -2565,16 +3153,38 @@
                           <button type="button" onclick="promptDeleteLot('${a.id}','${lot.id}')" class="text-negative font-semibold">Remove</button>
                         </div>
                       </div>
-                      <div class="flex justify-between text-[11px] text-dim">
-                        <span>${isSavings ? 'Principal' : `${formatQty(lot.qty)} ${escapeHtml(a.unit)} @ ${formatVND(lot.uPrice)}${lot.fee > 0 ? ` (+fee ${formatVND(lot.fee)})` : ''}`}</span>
-                        <span class="tabular-nums font-semibold" style="color:var(--text-main)">${formatVND(lot.cost)}</span>
-                      </div>
-                      <div class="flex justify-between text-[11px]">
-                        <span class="text-dim">${lot.note ? escapeHtml(lot.note) : `${lot.days}d held`}</span>
-                        <span class="font-bold tabular-nums ${lot.pnl >= 0 ? 'text-positive' : 'text-negative'}">${formatVND(lot.pnl, true)} (${formatCagrLabel(lot.lotCagr)})</span>
-                      </div>
+                      ${!isSavings ? `
+                        <div class="flex justify-between text-[11px] text-dim">
+                          <span>${formatQty(lot.qty)} ${escapeHtml(a.unit)} @ ${formatVND(lot.uPrice)}${lot.fee > 0 ? ` (+fee ${formatVND(lot.fee)})` : ''}</span>
+                          <span class="tabular-nums font-semibold" style="color:var(--text-main)">${formatVND(lot.cost)}</span>
+                        </div>
+                        <div class="flex justify-between text-[11px]">
+                          <span class="text-dim">${lot.note ? escapeHtml(lot.note) : `${lot.days}d held`}</span>
+                          <span class="font-bold tabular-nums ${lot.pnl >= 0 ? 'text-positive' : 'text-negative'}">${formatVND(lot.pnl, true)} (${formatCagrLabel(lot.lotCagr)})</span>
+                        </div>
+                      ` : `
+                        <div class="flex justify-between text-[11px] text-dim">
+                          <span>${sm.rate}%/yr &rarr; <strong class="text-positive">Net ${sm.netAnnualRate.toFixed(2)}%</strong> (APY ${sm.effectiveApy.toFixed(2)}%) • ${sm.termMonths > 0 ? `${sm.termMonths}M` : 'Non-term'}</span>
+                          <span class="tabular-nums font-bold" style="color:var(--text-main)">${formatVND(lot.cost)}</span>
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-1 text-[10px] text-muted-label">
+                          <span>${escapeHtml(formatSavingsPayoutLabel(sm.payoutType, sm.payoutDay))}${sm.tax5Pct ? ' • 5% Tax' : ''}</span>
+                          <span>${sm.maturityDate ? (sm.isMatured ? `Matured ${formatDateDMY(sm.maturityDate)}` : `Matures ${formatDateDMY(sm.maturityDate)} • ${sm.remainingDays}d left`) : `Held ${sm.heldDays}d`}</span>
+                        </div>
+                        <div class="flex justify-between text-[11px] pt-1 hairline-t">
+                          <span class="text-dim">Accrued (${sm.heldDays}${sm.totalTermDays ? '/' + sm.totalTermDays : ''}d):</span>
+                          <span class="font-bold tabular-nums text-positive">+${formatVND(sm.totalEarnedNet)}</span>
+                        </div>
+                        ${sm.isMonthly ? `
+                          <div class="flex justify-between text-[10px] text-muted-label">
+                            <span>Paid (${sm.paidEvents.length}): +${formatVND(sm.paidNetTotal)}</span>
+                            <span>Unpaid: +${formatVND(sm.unpaidNet)}</span>
+                          </div>
+                        ` : ''}
+                        ${lot.note ? `<div class="text-[10px] text-muted-label truncate">${escapeHtml(lot.note)}</div>` : ''}
+                      `}
                     </div>
-                  `).join('')}
+                  `;}).join('')}
                 </div>
               ` : ''}
             </div>
@@ -2621,6 +3231,7 @@
         if (byCh[a.channel]) {
           byCh[a.channel].cost += a.totalCost;
           byCh[a.channel].val += a.totalVal;
+          byCh[a.channel].cagrVal = (byCh[a.channel].cagrVal || 0) + (a.totalCagrTerminal || a.totalVal);
           byCh[a.channel].flows.push(...a.cashflows);
           byCh[a.channel].count += 1;
         }
@@ -2637,8 +3248,8 @@
 
       const sumPnL = sumVal - sumCost;
       const sumRoi = sumCost > 0 ? (sumPnL / sumCost) * 100 : 0;
-      const overallCagr = computeAnnualizedCagr(allFlows, sumVal);
-
+      const totalCagrValAll = evalFiltered.reduce((acc, a) => acc + (a.totalCagrTerminal || a.totalVal), 0);
+      const overallCagr = computeAnnualizedCagr(allFlows, totalCagrValAll);
       document.getElementById('invOverallCagrBadge').textContent = `CAGR: ${formatCagrLabel(overallCagr)}`;
       document.getElementById('invSummaryCost').textContent = formatVND(sumCost);
       document.getElementById('invSummaryValue').textContent = formatVND(sumVal);
@@ -2665,7 +3276,7 @@
         chEl.innerHTML = chRows.map((c) => {
           const pnl = c.val - c.cost;
           const roi = c.cost > 0 ? (pnl / c.cost) * 100 : 0;
-          const cagr = computeAnnualizedCagr(c.flows, c.val);
+          const cagr = computeAnnualizedCagr(c.flows, c.cagrVal || c.val);
           const active = invSelectedChannel === c.id;
           return `
             <button type="button" onclick="toggleInvChannelFilter('${c.id}')" class="w-full text-left p-3 rounded-xl border transition ${active ? 'surface-elevated' : 'surface-card'}" style="border-color: ${active ? 'var(--border-strong)' : 'var(--border-hairline)'}">
@@ -2693,31 +3304,51 @@
       if (!breakdownAssets.length) {
         assetListEl.innerHTML = `<p class="text-xs text-muted-label py-2">No matching assets.</p>`;
       } else {
-        assetListEl.innerHTML = breakdownAssets.map((a) => `
-          <div class="surface-elevated rounded-xl p-3 space-y-1 text-xs">
-            <div class="flex items-center justify-between">
-              <span class="font-bold">${escapeHtml(a.name)}</span>
-              <span class="text-[11px] font-bold tabular-nums">${formatCagrLabel(a.cagr)}</span>
+        assetListEl.innerHTML = breakdownAssets.map((a) => {
+          const ch = getChannelMeta(a.channel);
+          const isSavings = a.channel === 'tiet_kiem';
+          const displayPnl = isSavings ? a.savTotalEarned : a.pnl;
+          const displayRoi = isSavings ? a.savTotalRoi : a.roi;
+          return `
+            <div class="surface-elevated rounded-xl p-3 space-y-1.5 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="w-2 h-2 rounded-full shrink-0" style="background-color:${ch.color}"></span>
+                  <span class="font-bold truncate">${escapeHtml(a.name)}</span>
+                </div>
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold surface-card tabular-nums shrink-0">CAGR: ${formatCagrLabel(a.cagr)}</span>
+              </div>
+              <div class="grid grid-cols-3 gap-2 text-[11px] tabular-nums">
+                <div><span class="text-muted-label block">Cost</span><span class="font-semibold">${formatVND(a.totalCost)}</span></div>
+                <div><span class="text-muted-label block">Value</span><span class="font-bold">${formatVND(a.totalVal)}</span></div>
+                <div class="text-right"><span class="text-muted-label block">${isSavings ? 'Earned' : 'P&amp;L'}</span><span class="font-extrabold ${displayPnl >= 0 ? 'text-positive' : 'text-negative'}">${formatVND(displayPnl, true)} (${displayPnl >= 0 ? '+' : ''}${displayRoi.toFixed(1)}%)</span></div>
+              </div>
             </div>
-            <div class="flex items-center justify-between text-[11px] tabular-nums">
-              <span class="text-dim">Cost: ${formatVND(a.totalCost)} &rarr; ${formatVND(a.totalVal)}</span>
-              <span class="font-bold ${a.pnl >= 0 ? 'text-positive' : 'text-negative'}">${formatVND(a.pnl, true)} (${a.pnl >= 0 ? '+' : ''}${a.roi.toFixed(1)}%)</span>
-            </div>
-          </div>
-        `).join('');
+          `;
+        }).join('');
       }
     }
 
-    // ==================== PORTFOLIO MODALS (PRICE, LOT, NEW, SELL, SYNC) ====================
     function openMarketPriceModal(assetId) {
       const asset = store.assets.find((a) => a.id === assetId);
       if (!asset) return;
-      const ev = evaluateAsset(asset);
       document.getElementById('mpAssetId').value = asset.id;
-      document.getElementById('mpAssetMeta').textContent = `${asset.name} • Avg Cost: ${formatVND(ev.avgCost)} / ${asset.unit}`;
-      document.getElementById('mpPriceLabel').textContent = `Market Price per 1 ${asset.unit} (VNĐ)`;
+      document.getElementById('mpAssetMeta').textContent = `${asset.name} • Current: ${formatVND(asset.marketPrice)} / ${asset.unit}`;
+      document.getElementById('mpPriceLabel').textContent = `New Market Price per 1 ${asset.unit} (VNĐ)`;
       document.getElementById('mpPriceInput').value = asset.marketPrice ? Number(asset.marketPrice).toLocaleString('vi-VN') : '';
       openModal('marketPriceModal');
+    }
+
+    function onLotPayoutTypeChange() {
+      const pt = document.getElementById('lotPayoutTypeSelect')?.value || 'maturity';
+      const box = document.getElementById('lotFixedDayBox');
+      if (box) box.classList.toggle('hidden', pt !== 'monthly_fixed');
+    }
+
+    function onNewAssetPayoutTypeChange() {
+      const pt = document.getElementById('naFirstPayoutType')?.value || 'maturity';
+      const box = document.getElementById('naFirstFixedDayBox');
+      if (box) box.classList.toggle('hidden', pt !== 'monthly_fixed');
     }
 
     function openLotModal(assetId, lotId = '') {
@@ -2736,10 +3367,27 @@
 
       document.getElementById('lotQtyField').classList.toggle('hidden', isSavings);
       document.getElementById('lotRateField').classList.toggle('hidden', !isSavings);
+      document.getElementById('lotSavingsOptionsBox').classList.toggle('hidden', !isSavings);
       document.getElementById('lotQtyLabel').textContent = `Quantity (${asset.unit})`;
       document.getElementById('lotQtyInput').required = !isSavings;
       document.getElementById('lotQtyInput').value = existing ? String(existing.quantity) : (isSavings ? '1' : '');
       document.getElementById('lotRateInput').value = String(existing?.interestRate ?? asset.interestRate ?? 5.6);
+
+      if (isSavings) {
+        const termVal = String(existing?.termMonths ?? asset.termMonths ?? 12);
+        const termSel = document.getElementById('lotTermSelect');
+        if (!Array.from(termSel.options).some((o) => o.value === termVal)) {
+          termSel.insertAdjacentHTML('beforeend', `<option value="${termVal}">${termVal} tháng</option>`);
+        }
+        termSel.value = termVal;
+        const pType = existing?.payoutType || asset.payoutType || 'maturity';
+        document.getElementById('lotPayoutTypeSelect').value = pType;
+        populatePayoutDaySelect('lotPayoutDaySelect', existing?.payoutDay || asset.payoutDay || 1);
+        document.getElementById('lotEarlyRateInput').value = String(existing?.earlyRate ?? asset.earlyRate ?? 0.1);
+        document.getElementById('lotTax5Check').checked = Boolean(existing?.tax5Pct ?? asset.tax5Pct ?? false);
+        onLotPayoutTypeChange();
+        updateLotSavingsYieldPreview();
+      }
 
       document.getElementById('lotPriceLabel').textContent = isSavings ? 'Principal Amount (VNĐ)' : `Buy Price per 1 ${asset.unit} (VNĐ)`;
       document.getElementById('lotPriceInput').value = existing?.unitPrice ? Number(existing.unitPrice).toLocaleString('vi-VN') : (asset.marketPrice ? Number(asset.marketPrice).toLocaleString('vi-VN') : '');
@@ -2844,9 +3492,15 @@
       document.getElementById('naUnit').value = ch.defaultUnit;
       document.getElementById('naFirstQtyBox').classList.toggle('hidden', isSavings);
       document.getElementById('naFirstRateBox').classList.toggle('hidden', !isSavings);
+      document.getElementById('naSavingsOptionsBox').classList.toggle('hidden', !isSavings);
       document.getElementById('naFirstFeeBox').classList.toggle('hidden', isSavings);
       document.getElementById('naFirstFeePct').value = chId === 'co_phieu' ? '0.03' : '0';
       document.getElementById('naFirstPriceLabel').textContent = isSavings ? 'Principal Amount (VNĐ)' : `Buy Price (VNĐ / ${ch.defaultUnit})`;
+      if (isSavings) {
+        populatePayoutDaySelect('naFirstPayoutDay', 1);
+        onNewAssetPayoutTypeChange();
+        updateNewAssetSavingsYieldPreview();
+      }
       onNewAssetNameInput();
     }
 
@@ -2891,12 +3545,13 @@
       sel.innerHTML = opts;
 
       const isSavings = asset.channel === 'tiet_kiem';
+      document.getElementById('sellModalTitle').textContent = isSavings ? `Redeem • ${asset.name}` : `Sell • ${asset.name}`;
       document.getElementById('sellDateInput').value = DEFAULT_TODAY;
       document.getElementById('sellDateDisplay').value = formatDateDMY(DEFAULT_TODAY);
       document.getElementById('sellQtyLabel').textContent = `Sell Quantity (${asset.unit})`;
       document.getElementById('sellQtyInput').value = String(ev.totalQty);
-      document.getElementById('sellPriceLabel').textContent = isSavings ? 'Maturity / Redemption Total (VNĐ)' : `Sell Price (VNĐ / ${asset.unit})`;
-      const defaultSellPrice = isSavings ? ev.totalVal : (asset.marketPrice || Math.round(ev.avgCost));
+      document.getElementById('sellPriceLabel').textContent = isSavings ? 'Total Settlement Amount (Principal + Remaining Interest)' : `Sell Price (VNĐ / ${asset.unit})`;
+      const defaultSellPrice = isSavings ? Math.round(ev.totalVal / Math.max(1, ev.totalQty)) : (asset.marketPrice || Math.round(ev.avgCost));
       document.getElementById('sellPriceInput').value = defaultSellPrice ? Number(defaultSellPrice).toLocaleString('vi-VN') : '';
 
       const sellFeeBox = document.getElementById('sellFeeBox');
@@ -3518,6 +4173,8 @@
         onOk: () => {
           store = {
             ...createSampleStore(),
+            cashBalance: 0,
+            includeCashInAllocation: false,
             transactions: [],
             assets: [],
             salesHistory: []
@@ -3680,6 +4337,11 @@
           feePct: isSavings ? 0 : (parseDecimal(document.getElementById('lotFeePctInput').value) || 0),
           fee: isSavings ? 0 : Math.round(qty * uPrice * ((parseDecimal(document.getElementById('lotFeePctInput').value) || 0) / 100)),
           interestRate: isSavings ? rate : undefined,
+          termMonths: isSavings ? parseInt(document.getElementById('lotTermSelect').value, 10) : undefined,
+          payoutType: isSavings ? document.getElementById('lotPayoutTypeSelect').value : undefined,
+          payoutDay: isSavings ? parseInt(document.getElementById('lotPayoutDaySelect').value || '1', 10) : undefined,
+          earlyRate: isSavings ? parseDecimal(document.getElementById('lotEarlyRateInput').value) : undefined,
+          tax5Pct: isSavings ? document.getElementById('lotTax5Check').checked : undefined,
           note: document.getElementById('lotNoteInput').value.trim()
         };
         if (lotId) {
@@ -3706,6 +4368,11 @@
         const mPrice = isSavings ? 0 : firstPrice;
         const qty = isSavings ? 1 : (parseDecimal(document.getElementById('naFirstQty').value) || 1);
         const rate = parseDecimal(document.getElementById('naFirstRate').value) || 5.6;
+        const termMonths = isSavings ? parseInt(document.getElementById('naFirstTermSelect').value, 10) : undefined;
+        const payoutType = isSavings ? document.getElementById('naFirstPayoutType').value : undefined;
+        const payoutDay = isSavings ? parseInt(document.getElementById('naFirstPayoutDay').value || '1', 10) : undefined;
+        const earlyRate = isSavings ? parseDecimal(document.getElementById('naFirstEarlyRate').value) : undefined;
+        const tax5Pct = isSavings ? document.getElementById('naFirstTax5Check').checked : undefined;
         const buyFeePct = isSavings ? 0 : (parseDecimal(document.getElementById('naFirstFeePct').value) || 0);
         const buyFeeAmt = isSavings ? 0 : Math.round(qty * firstPrice * (buyFeePct / 100));
 
@@ -3721,6 +4388,11 @@
           unit,
           marketPrice: mPrice,
           interestRate: isSavings ? rate : undefined,
+          termMonths,
+          payoutType,
+          payoutDay,
+          earlyRate,
+          tax5Pct,
           lots: [
             {
               id: makeId('lot'),
@@ -3730,6 +4402,11 @@
               feePct: buyFeePct,
               fee: buyFeeAmt,
               interestRate: isSavings ? rate : undefined,
+              termMonths,
+              payoutType,
+              payoutDay,
+              earlyRate,
+              tax5Pct,
               note: document.getElementById('naFirstNote').value.trim()
             }
           ]
