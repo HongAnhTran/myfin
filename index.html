@@ -7,7 +7,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="MyFin" />
-  <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22MyFin%22%2C%22short_name%22%3A%22MyFin%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%23F4F4F6%22%2C%22theme_color%22%3A%22%23F4F4F6%22%7D" />
+  <link rel="icon" type="image/png" href="./icon-512.png" />
+  <link rel="apple-touch-icon" href="./icon-512.png" />
+  <link rel="manifest" href="./manifest.json" />
   <title>MyFin — Personal Finance &amp; Portfolio</title>
 
   <!-- Tailwind CSS -->
@@ -4596,7 +4598,12 @@
       switchTab('quick_add');
     }
 
-    window.addEventListener('load', initApp);
+    window.addEventListener('load', () => {
+      initApp();
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+    });
   </script>
 
   <!-- =========================================================================
