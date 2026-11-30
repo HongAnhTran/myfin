@@ -233,8 +233,8 @@
 
           <div class="flex items-center gap-1.5">
             <div class="relative">
-              <input type="text" id="qaDateDisplay" readonly onclick="triggerNativeDatePicker('qaDateInput')" class="input-minimal h-8 w-[98px] px-2.5 rounded-xl text-[11px] font-semibold tabular-nums text-center cursor-pointer" />
-              <input type="date" id="qaDateInput" onchange="onQaDateChange()" class="sr-only" tabindex="-1" />
+              <input type="text" id="qaDateDisplay" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" autocomplete="off" onfocus="this.select()" oninput="onDmyFieldInput(this, 'qaDateInput', 'qa')" onblur="onDmyFieldBlur(this, 'qaDateInput', 'qa')" class="input-minimal h-8 w-[104px] px-2.5 rounded-xl text-[11px] font-semibold tabular-nums text-center" title="Nhập ngày theo dd/mm/yyyy (VD: 20/11/2026)" />
+              <input type="hidden" id="qaDateInput" />
             </div>
             <select id="qaHourSelect" onchange="onQaHourChange()" class="input-minimal h-8 px-2 rounded-xl text-[11px] font-semibold tabular-nums cursor-pointer" title="Transaction Hour (Optional)">
               <!-- Populated by JS -->
@@ -250,7 +250,7 @@
           </div>
 
           <div class="flex items-center justify-between gap-2">
-            <input type="text" id="qaAmountInput" inputmode="numeric" placeholder="0" autocomplete="off" class="w-full bg-transparent text-3xl font-extrabold tracking-tight tabular-nums outline-none" />
+            <input type="text" id="qaAmountInput" inputmode="decimal" placeholder="0" autocomplete="off" class="w-full bg-transparent text-3xl font-extrabold tracking-tight tabular-nums outline-none" />
             <span class="text-lg font-bold text-muted-label shrink-0">₫</span>
           </div>
 
@@ -330,7 +330,8 @@
             <button type="button" onclick="qaKeypad('CLEAR')" class="btn-ghost h-11 rounded-xl text-xs font-semibold text-dim">Clear</button>
 
             <button type="button" onclick="qaKeypad('0')" class="btn-ghost h-12 rounded-xl text-base font-bold">0</button>
-            <button type="button" id="qaSaveBtn" onclick="saveQuickAdd()" class="col-span-3 btn-primary h-12 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5">
+            <button type="button" onclick="qaKeypad('.')" class="btn-ghost h-12 rounded-xl text-lg font-extrabold">.</button>
+            <button type="button" id="qaSaveBtn" onclick="saveQuickAdd()" class="col-span-2 btn-primary h-12 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5">
               <span id="saveBtnIconSlot"></span>
               <span id="qaSaveBtnText">Save Expense</span>
             </button>
@@ -411,7 +412,7 @@
 
           <div id="cfBudgetBox" class="pt-2 hairline-t space-y-1.5">
             <div class="flex items-center justify-between text-[11px]">
-              <span id="cfBudgetLabel" class="text-muted-label">Budget: 15.000.000 ₫</span>
+              <span id="cfBudgetLabel" class="text-muted-label">Budget: 15,000,000 ₫</span>
               <span id="cfBudgetPct" class="font-bold tabular-nums">0%</span>
             </div>
             <div class="w-full h-1.5 rounded-full overflow-hidden" style="background-color: var(--bg-input);">
@@ -447,7 +448,7 @@
               Expense
             </button>
             <button type="button" data-cf-filter="large" onclick="setCfTypeFilter('large')" class="cf-filter-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold btn-ghost shrink-0">
-              Over 1.000.000 ₫
+              Over 1,000,000 ₫
             </button>
           </div>
 
@@ -539,9 +540,9 @@
                 <input
                   type="text"
                   id="pfQuickCashInput"
-                  inputmode="numeric"
+                  inputmode="decimal"
                   placeholder="Cash balance..."
-                  oninput="onQuickCashInput(this)"
+                  oninput="onQuickCashInput(this, event)"
                   onblur="commitQuickCashInput()"
                   class="input-minimal w-full h-8 pl-2.5 pr-6 rounded-xl text-xs font-bold tabular-nums text-right"
                 />
@@ -596,15 +597,15 @@
               <div>
                 <label class="text-[10px] text-muted-label block mb-1">From (dd/mm/yyyy)</label>
                 <div class="relative">
-                  <input type="text" id="invStartDateDisplay" readonly onclick="triggerNativeDatePicker('invStartDateInput')" class="input-minimal w-full h-8 px-2.5 rounded-xl text-xs font-medium tabular-nums cursor-pointer" />
-                  <input type="date" id="invStartDateInput" onchange="onInvCustomDateChange()" class="sr-only" tabindex="-1" />
+                  <input type="text" id="invStartDateDisplay" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" autocomplete="off" onfocus="this.select()" oninput="onDmyFieldInput(this, 'invStartDateInput', 'invCustom')" onblur="onDmyFieldBlur(this, 'invStartDateInput', 'invCustom')" class="input-minimal w-full h-8 px-2.5 rounded-xl text-xs font-medium tabular-nums" />
+                  <input type="hidden" id="invStartDateInput" />
                 </div>
               </div>
               <div>
                 <label class="text-[10px] text-muted-label block mb-1">To (dd/mm/yyyy)</label>
                 <div class="relative">
-                  <input type="text" id="invEndDateDisplay" readonly onclick="triggerNativeDatePicker('invEndDateInput')" class="input-minimal w-full h-8 px-2.5 rounded-xl text-xs font-medium tabular-nums cursor-pointer" />
-                  <input type="date" id="invEndDateInput" onchange="onInvCustomDateChange()" class="sr-only" tabindex="-1" />
+                  <input type="text" id="invEndDateDisplay" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" autocomplete="off" onfocus="this.select()" oninput="onDmyFieldInput(this, 'invEndDateInput', 'invCustom')" onblur="onDmyFieldBlur(this, 'invEndDateInput', 'invCustom')" class="input-minimal w-full h-8 px-2.5 rounded-xl text-xs font-medium tabular-nums" />
+                  <input type="hidden" id="invEndDateInput" />
                 </div>
               </div>
             </div>
@@ -707,7 +708,7 @@
               <button type="button" id="editTxSignBtn" onclick="toggleEditTxSign()" class="hidden btn-ghost h-10 px-3 rounded-xl text-xs font-extrabold tabular-nums shrink-0" title="Toggle Positive / Negative Income">
                 +/-
               </button>
-              <input type="text" id="editTxAmount" inputmode="numeric" required oninput="formatSignedInputWithDots(this)" class="input-minimal w-full h-10 px-3 rounded-xl text-base font-bold tabular-nums" />
+              <input type="text" id="editTxAmount" inputmode="decimal" required oninput="formatSignedInputWithDots(this, event)" class="input-minimal w-full h-10 px-3 rounded-xl text-base font-bold tabular-nums" />
             </div>
           </div>
 
@@ -715,8 +716,8 @@
             <div>
               <label class="text-[11px] text-muted-label block mb-1">Date (dd/mm/yyyy)</label>
               <div class="relative">
-                <input type="text" id="editTxDateDisplay" readonly onclick="triggerNativeDatePicker('editTxDateInput')" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold tabular-nums cursor-pointer" />
-                <input type="date" id="editTxDateInput" onchange="syncDateDisplay('editTxDateInput','editTxDateDisplay')" class="sr-only" tabindex="-1" />
+                <input type="text" id="editTxDateDisplay" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" autocomplete="off" onfocus="this.select()" oninput="onDmyFieldInput(this, 'editTxDateInput')" onblur="onDmyFieldBlur(this, 'editTxDateInput')" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold tabular-nums" />
+                <input type="hidden" id="editTxDateInput" />
               </div>
             </div>
             <div>
@@ -755,7 +756,7 @@
           <input type="hidden" id="mpAssetId" />
           <div>
             <label id="mpPriceLabel" class="text-[11px] text-muted-label block mb-1">New Market Price (VNĐ)</label>
-            <input type="text" id="mpPriceInput" inputmode="numeric" required oninput="formatInputWithDots(this)" class="input-minimal w-full h-11 px-3 rounded-xl text-lg font-extrabold tabular-nums" />
+            <input type="text" id="mpPriceInput" inputmode="decimal" required oninput="formatInputWithDots(this, event)" class="input-minimal w-full h-11 px-3 rounded-xl text-lg font-extrabold tabular-nums" />
           </div>
           <button type="submit" class="btn-primary w-full h-10 rounded-xl text-xs font-bold">Update Price</button>
         </form>
@@ -777,23 +778,23 @@
             <div>
               <label class="text-[11px] text-muted-label block mb-1">Purchase Date (dd/mm/yyyy)</label>
               <div class="relative">
-                <input type="text" id="lotDateDisplay" readonly onclick="triggerNativeDatePicker('lotDateInput')" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold tabular-nums cursor-pointer" />
-                <input type="date" id="lotDateInput" onchange="syncDateDisplay('lotDateInput','lotDateDisplay')" class="sr-only" tabindex="-1" />
+                <input type="text" id="lotDateDisplay" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" autocomplete="off" onfocus="this.select()" oninput="onDmyFieldInput(this, 'lotDateInput', 'lotSavings')" onblur="onDmyFieldBlur(this, 'lotDateInput', 'lotSavings')" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold tabular-nums" />
+                <input type="hidden" id="lotDateInput" />
               </div>
             </div>
             <div id="lotQtyField">
               <label id="lotQtyLabel" class="text-[11px] text-muted-label block mb-1">Quantity</label>
-              <input type="text" id="lotQtyInput" inputmode="decimal" required placeholder="e.g. 2" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+              <input type="text" id="lotQtyInput" inputmode="decimal" required oninput="formatInputWithDots(this, event)" placeholder="e.g. 2 or 348.63" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
             </div>
             <div id="lotRateField" class="hidden">
               <label class="text-[11px] text-muted-label block mb-1">Gross Rate (%/yr)</label>
-              <input type="text" id="lotRateInput" inputmode="decimal" value="5.6" oninput="updateLotSavingsYieldPreview()" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+              <input type="text" id="lotRateInput" inputmode="decimal" value="5.6" oninput="normalizeRateInput(this); updateLotSavingsYieldPreview();" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
             </div>
           </div>
 
           <div>
             <label id="lotPriceLabel" class="text-[11px] text-muted-label block mb-1">Buy Price (VNĐ)</label>
-            <input type="text" id="lotPriceInput" inputmode="numeric" required oninput="formatInputWithDots(this); updateLotSavingsYieldPreview();" placeholder="e.g. 8.250.000" class="input-minimal w-full h-10 px-3 rounded-xl text-sm font-bold tabular-nums" />
+            <input type="text" id="lotPriceInput" inputmode="decimal" required oninput="formatInputWithDots(this, event); updateLotSavingsYieldPreview();" placeholder="e.g. 8,250,000 or 28,683.45" class="input-minimal w-full h-10 px-3 rounded-xl text-sm font-bold tabular-nums" />
           </div>
 
           <!-- Advanced Savings Parameters (Term, Payout Schedule, Fixed Day, Early Rate, 5% Tax, Net APY) -->
@@ -818,7 +819,7 @@
               </div>
               <div>
                 <label class="text-[11px] text-muted-label block mb-1">Early Exit Rate (%/yr)</label>
-                <input type="text" id="lotEarlyRateInput" inputmode="decimal" value="0.1" placeholder="0.1" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+                <input type="text" id="lotEarlyRateInput" inputmode="decimal" value="0.1" oninput="normalizeRateInput(this)" placeholder="0.1" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
               </div>
             </div>
 
@@ -849,7 +850,7 @@
               <label class="text-[11px] text-muted-label">Buy Fee (%)</label>
               <span id="lotFeeHint" class="text-[10px] text-muted-label">0.03% VN Stock Exchange</span>
             </div>
-            <input type="text" id="lotFeePctInput" inputmode="decimal" value="0" placeholder="0.03" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+            <input type="text" id="lotFeePctInput" inputmode="decimal" value="0" oninput="normalizeRateInput(this)" placeholder="0.03" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
           </div>
 
           <div>
@@ -905,23 +906,23 @@
               <div>
                 <label class="text-[11px] text-muted-label block mb-1">Purchase Date (dd/mm/yyyy)</label>
                 <div class="relative">
-                  <input type="text" id="naFirstDateDisplay" readonly onclick="triggerNativeDatePicker('naFirstDateInput')" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold tabular-nums cursor-pointer" />
-                  <input type="date" id="naFirstDateInput" onchange="syncDateDisplay('naFirstDateInput','naFirstDateDisplay')" class="sr-only" tabindex="-1" />
+                  <input type="text" id="naFirstDateDisplay" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" autocomplete="off" onfocus="this.select()" oninput="onDmyFieldInput(this, 'naFirstDateInput', 'naSavings')" onblur="onDmyFieldBlur(this, 'naFirstDateInput', 'naSavings')" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold tabular-nums" />
+                  <input type="hidden" id="naFirstDateInput" />
                 </div>
               </div>
               <div id="naFirstQtyBox">
                 <label class="text-[11px] text-muted-label block mb-1">Quantity</label>
-                <input type="text" id="naFirstQty" inputmode="decimal" placeholder="e.g. 2" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+                <input type="text" id="naFirstQty" inputmode="decimal" oninput="formatInputWithDots(this, event)" placeholder="e.g. 2 or 348.63" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
               </div>
               <div id="naFirstRateBox" class="hidden">
                 <label class="text-[11px] text-muted-label block mb-1">Gross Rate (%/yr)</label>
-                <input type="text" id="naFirstRate" inputmode="decimal" value="5.6" oninput="updateNewAssetSavingsYieldPreview()" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+                <input type="text" id="naFirstRate" inputmode="decimal" value="5.6" oninput="normalizeRateInput(this); updateNewAssetSavingsYieldPreview();" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
               </div>
             </div>
 
             <div>
               <label id="naFirstPriceLabel" class="text-[11px] text-muted-label block mb-1">Buy Price (VNĐ / unit)</label>
-              <input type="text" id="naFirstPrice" inputmode="numeric" required oninput="formatInputWithDots(this); updateNewAssetSavingsYieldPreview();" placeholder="e.g. 8.200.000" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+              <input type="text" id="naFirstPrice" inputmode="decimal" required oninput="formatInputWithDots(this, event); updateNewAssetSavingsYieldPreview();" placeholder="e.g. 8,200,000 or 28,683.45" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
             </div>
 
             <!-- Advanced Savings Parameters on New Asset -->
@@ -946,7 +947,7 @@
                 </div>
                 <div>
                   <label class="text-[11px] text-muted-label block mb-1">Early Exit Rate (%/yr)</label>
-                  <input type="text" id="naFirstEarlyRate" inputmode="decimal" value="0.1" placeholder="0.1" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+                  <input type="text" id="naFirstEarlyRate" inputmode="decimal" value="0.1" oninput="normalizeRateInput(this)" placeholder="0.1" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
                 </div>
               </div>
 
@@ -977,7 +978,7 @@
                 <label class="text-[11px] text-muted-label">Buy Fee (%)</label>
                 <span class="text-[10px] text-muted-label">Auto 0.03% for Stocks</span>
               </div>
-              <input type="text" id="naFirstFeePct" inputmode="decimal" value="0" placeholder="0.03" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+              <input type="text" id="naFirstFeePct" inputmode="decimal" value="0" oninput="normalizeRateInput(this)" placeholder="0.03" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
             </div>
 
             <div>
@@ -1013,19 +1014,19 @@
             <div>
               <label class="text-[11px] text-muted-label block mb-1">Sell Date (dd/mm/yyyy)</label>
               <div class="relative">
-                <input type="text" id="sellDateDisplay" readonly onclick="triggerNativeDatePicker('sellDateInput')" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold tabular-nums cursor-pointer" />
-                <input type="date" id="sellDateInput" onchange="syncDateDisplay('sellDateInput','sellDateDisplay')" class="sr-only" tabindex="-1" />
+                <input type="text" id="sellDateDisplay" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" autocomplete="off" onfocus="this.select()" oninput="onDmyFieldInput(this, 'sellDateInput')" onblur="onDmyFieldBlur(this, 'sellDateInput')" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold tabular-nums" />
+                <input type="hidden" id="sellDateInput" />
               </div>
             </div>
             <div>
               <label id="sellQtyLabel" class="text-[11px] text-muted-label block mb-1">Sell Quantity</label>
-              <input type="text" id="sellQtyInput" inputmode="decimal" required oninput="updateSellPreview()" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+              <input type="text" id="sellQtyInput" inputmode="decimal" required oninput="formatInputWithDots(this, event); updateSellPreview();" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
             </div>
           </div>
 
           <div>
             <label id="sellPriceLabel" class="text-[11px] text-muted-label block mb-1">Sell Price (VNĐ / unit)</label>
-            <input type="text" id="sellPriceInput" inputmode="numeric" required oninput="formatInputWithDots(this); updateSellPreview();" class="input-minimal w-full h-10 px-3 rounded-xl text-sm font-bold tabular-nums" />
+            <input type="text" id="sellPriceInput" inputmode="decimal" required oninput="formatInputWithDots(this, event); updateSellPreview();" class="input-minimal w-full h-10 px-3 rounded-xl text-sm font-bold tabular-nums" />
           </div>
 
           <div id="sellFeeBox">
@@ -1033,7 +1034,7 @@
               <label class="text-[11px] text-muted-label">Sell Fee &amp; Tax (%)</label>
               <span id="sellFeeHint" class="text-[10px] text-muted-label">0.03% Fee + 0.1% Tax</span>
             </div>
-            <input type="text" id="sellFeePctInput" inputmode="decimal" value="0" oninput="updateSellPreview()" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+            <input type="text" id="sellFeePctInput" inputmode="decimal" value="0" oninput="normalizeRateInput(this); updateSellPreview();" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
           </div>
 
           <div id="sellPreviewBox" class="surface-elevated rounded-xl p-3 text-xs space-y-1"></div>
@@ -1074,8 +1075,8 @@
           <div>
             <label class="text-[11px] text-muted-label block mb-1">Ex-Dividend / Payment Date (dd/mm/yyyy)</label>
             <div class="relative">
-              <input type="text" id="divDateDisplay" readonly onclick="triggerNativeDatePicker('divDateInput')" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold tabular-nums cursor-pointer" />
-              <input type="date" id="divDateInput" onchange="syncDateDisplay('divDateInput','divDateDisplay')" class="sr-only" tabindex="-1" />
+              <input type="text" id="divDateDisplay" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" autocomplete="off" onfocus="this.select()" oninput="onDmyFieldInput(this, 'divDateInput')" onblur="onDmyFieldBlur(this, 'divDateInput')" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold tabular-nums" />
+              <input type="hidden" id="divDateInput" />
             </div>
           </div>
 
@@ -1083,7 +1084,7 @@
           <div id="divCashFields" class="space-y-2.5">
             <div>
               <label class="text-[11px] text-muted-label block mb-1">Gross Cash Dividend per Share (VNĐ)</label>
-              <input type="text" id="divCashPerShareInput" inputmode="numeric" oninput="formatInputWithDots(this); updateDividendPreview();" placeholder="e.g. 2.000" class="input-minimal w-full h-10 px-3 rounded-xl text-sm font-bold tabular-nums" />
+              <input type="text" id="divCashPerShareInput" inputmode="decimal" oninput="formatInputWithDots(this, event); updateDividendPreview();" placeholder="e.g. 2,000 or 1,250.5" class="input-minimal w-full h-10 px-3 rounded-xl text-sm font-bold tabular-nums" />
             </div>
           </div>
 
@@ -1091,7 +1092,7 @@
           <div id="divStockFields" class="hidden space-y-2.5">
             <div>
               <label class="text-[11px] text-muted-label block mb-1">Bonus / Dividend Shares Received</label>
-              <input type="text" id="divBonusSharesInput" inputmode="decimal" oninput="updateDividendPreview()" placeholder="e.g. 200 (for 100:20 on 1.000 shares)" class="input-minimal w-full h-10 px-3 rounded-xl text-sm font-bold tabular-nums" />
+              <input type="text" id="divBonusSharesInput" inputmode="decimal" oninput="formatInputWithDots(this, event); updateDividendPreview();" placeholder="e.g. 200 (for 100:20 on 1,000 shares)" class="input-minimal w-full h-10 px-3 rounded-xl text-sm font-bold tabular-nums" />
             </div>
             <label class="flex items-center gap-2 text-xs cursor-pointer">
               <input type="checkbox" id="divReserveStockTaxCheck" checked onchange="updateDividendPreview()" class="rounded" />
@@ -1117,7 +1118,7 @@
         <div class="space-y-1.5">
           <label class="text-xs font-bold block">Monthly Budget (VNĐ)</label>
           <div class="flex gap-2">
-            <input type="text" id="settingsBudgetInput" inputmode="numeric" oninput="formatInputWithDots(this)" class="input-minimal flex-1 h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+            <input type="text" id="settingsBudgetInput" inputmode="decimal" oninput="formatInputWithDots(this, event)" class="input-minimal flex-1 h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
             <button type="button" onclick="saveSettingsBudget()" class="btn-primary px-4 h-9 rounded-xl text-xs font-bold">Save</button>
           </div>
         </div>
@@ -1554,31 +1555,93 @@
         .replace(/'/g, '&#39;');
     }
 
-    function parseDigits(val) {
-      const cleaned = String(val ?? '').replace(/[^\d]/g, '');
-      return cleaned ? parseInt(cleaned, 10) : 0;
+    function roundMoney(val, decimals = 2) {
+      const n = Number(val) || 0;
+      const factor = Math.pow(10, decimals);
+      return Math.round((n + Number.EPSILON) * factor) / factor;
     }
 
-    function parseSignedDigits(val) {
-      const str = String(val ?? '').trim();
-      const isNeg = str.startsWith('-');
-      const mag = parseDigits(str);
-      if (!mag) return 0;
-      return isNeg ? -mag : mag;
+    function formatNumberEN(val, maxDecimals = 2) {
+      const n = roundMoney(val, maxDecimals);
+      return n.toLocaleString('en-US', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: maxDecimals
+      });
     }
 
-    function parseDecimal(val) {
-      const normalized = String(val ?? '').replace(',', '.').replace(/[^0-9.]/g, '');
+    // Đọc giá trị số/tiền với dấu phẩy (,) là hàng nghìn và dấu chấm (.) là thập phân
+    function parseMoney(val) {
+      const cleaned = String(val ?? '').replace(/,/g, '').replace(/[^0-9.]/g, '');
+      if (!cleaned) return 0;
+      const dotIdx = cleaned.indexOf('.');
+      const normalized = dotIdx >= 0
+        ? cleaned.slice(0, dotIdx + 1) + cleaned.slice(dotIdx + 1).replace(/\./g, '')
+        : cleaned;
       const num = parseFloat(normalized);
       return Number.isFinite(num) ? num : 0;
     }
 
-    function formatVND(amount, showSign = false) {
-      const n = Math.round(Number(amount) || 0);
-      const absStr = Math.abs(n).toLocaleString('vi-VN') + ' ₫';
+    function parseSignedMoney(val) {
+      const str = String(val ?? '').trim();
+      const isNeg = str.startsWith('-');
+      const mag = parseMoney(str);
+      if (!mag) return 0;
+      return isNeg ? -mag : mag;
+    }
+
+    function parseDigits(val) {
+      return parseMoney(val);
+    }
+
+    function parseSignedDigits(val) {
+      return parseSignedMoney(val);
+    }
+
+    function parseRate(val) {
+      const normalized = String(val ?? '').replace(/,/g, '.').replace(/[^0-9.]/g, '');
+      const dotIdx = normalized.indexOf('.');
+      const clean = dotIdx >= 0
+        ? normalized.slice(0, dotIdx + 1) + normalized.slice(dotIdx + 1).replace(/\./g, '')
+        : normalized;
+      const num = parseFloat(clean);
+      return Number.isFinite(num) ? num : 0;
+    }
+
+    function parseDecimal(val) {
+      const raw = String(val ?? '').trim();
+      if (!raw) return 0;
+      // Nếu vừa có dấu phẩy vừa có dấu chấm hoặc định dạng hàng nghìn bằng dấu phẩy -> bỏ dấu phẩy
+      if (raw.includes('.') || /,\d{3}(\D|$)/.test(raw)) {
+        return parseMoney(raw);
+      }
+      // Nếu người dùng gõ lãi suất/phí kiểu 5,6 -> đổi thành 5.6
+      return parseRate(raw);
+    }
+
+    function normalizeRateInput(el) {
+      if (!el) return;
+      let s = String(el.value ?? '').replace(/,/g, '.').replace(/[^0-9.]/g, '');
+      const dotIdx = s.indexOf('.');
+      if (dotIdx >= 0) {
+        s = s.slice(0, dotIdx + 1) + s.slice(dotIdx + 1).replace(/\./g, '');
+      }
+      if (s.startsWith('.')) s = '0' + s;
+      if (el.value !== s) el.value = s;
+    }
+
+    function formatVND(amount, showSign = false, maxDecimals = 2) {
+      const n = roundMoney(amount, maxDecimals);
+      const absStr = Math.abs(n).toLocaleString('en-US', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: maxDecimals
+      }) + ' ₫';
       if (n < 0) return '-' + absStr;
       if (showSign && n > 0) return '+' + absStr;
       return absStr;
+    }
+
+    function formatUnitVND(amount) {
+      return formatVND(amount, false, 4);
     }
 
     function formatTxSignedVND(tx) {
@@ -1594,30 +1657,87 @@
     }
 
     function formatQty(q) {
-      const n = Number(q) || 0;
-      return Number.isInteger(n) ? n.toLocaleString('vi-VN') : n.toLocaleString('vi-VN', { maximumFractionDigits: 3 });
+      const n = roundMoney(q, 4);
+      return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 4 });
     }
 
-    function formatInputWithDots(el) {
-      if (!el) return;
-      const n = parseDigits(el.value);
-      el.value = n > 0 ? n.toLocaleString('vi-VN') : '';
+    // Định dạng chuỗi số: dấu phẩy (,) phân tách hàng nghìn, dấu chấm (.) phân tách thập phân (giữ nguyên dấu "." đang gõ dở)
+    function formatMoneyRawString(rawStr, allowNegative = false, maxDecimals = 4) {
+      let s = String(rawStr ?? '');
+      if (!s) return '';
+
+      const isNeg = allowNegative && s.trim().startsWith('-');
+      s = s.replace(/[^0-9.]/g, '');
+      if (!s) return isNeg ? '-' : '';
+
+      const dotIdx = s.indexOf('.');
+      let intPart = dotIdx >= 0 ? s.slice(0, dotIdx) : s;
+      let decPart = dotIdx >= 0 ? s.slice(dotIdx + 1).replace(/\./g, '') : null;
+
+      if (decPart !== null && maxDecimals >= 0) {
+        decPart = decPart.slice(0, maxDecimals);
+      }
+
+      if (intPart === '' && decPart !== null) {
+        intPart = '0';
+      }
+
+      if (intPart.length > 1) {
+        intPart = intPart.replace(/^0+/, '') || '0';
+      }
+
+      const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+      const signPrefix = isNeg ? '-' : '';
+
+      if (decPart !== null && maxDecimals > 0) {
+        return `${signPrefix}${formattedInt}.${decPart}`;
+      }
+      return `${signPrefix}${formattedInt}`;
     }
 
-    function formatSignedInputWithDots(el) {
+    function formatMoneyInput(el, allowNegative = false, maxDecimals = 4, evt = null) {
       if (!el) return;
-      const raw = String(el.value ?? '').trim();
-      if (raw === '-' && editTxTypeState === 'income') {
-        el.value = '-';
-        return;
+      const activeEvt = evt || (typeof window !== 'undefined' ? window.event : null);
+      let val = String(el.value ?? '');
+      let cursor = typeof el.selectionStart === 'number' ? el.selectionStart : val.length;
+
+      // Nếu bàn phím điện thoại (VD: iOS tiếng Việt) chỉ hiện phím ',' và người dùng vừa bấm ',' -> tự đổi sang dấu chấm thập phân '.'
+      if (activeEvt && activeEvt.data === ',' && !val.includes('.') && maxDecimals > 0) {
+        const commaPos = cursor - 1;
+        if (commaPos >= 0 && val[commaPos] === ',') {
+          val = val.slice(0, commaPos) + '.' + val.slice(commaPos + 1);
+        }
       }
-      const isNeg = editTxTypeState === 'income' && raw.startsWith('-');
-      const mag = parseDigits(raw);
-      if (!mag) {
-        el.value = '';
-        return;
+
+      const leftSlice = val.slice(0, cursor);
+      const rawNoComma = val.replace(/,/g, '');
+      const prependedZero = /^\s*-?\./.test(rawNoComma);
+      let meaningfulLeft = (leftSlice.match(allowNegative ? /[-0-9.]/g : /[0-9.]/g) || []).length;
+      if (prependedZero && leftSlice.includes('.')) {
+        meaningfulLeft += 1;
       }
-      el.value = (isNeg ? '-' : '') + mag.toLocaleString('vi-VN');
+
+      const formatted = formatMoneyRawString(val, allowNegative, maxDecimals);
+      if (el.value !== formatted) {
+        el.value = formatted;
+        try {
+          let newCursor = 0;
+          let seen = 0;
+          while (newCursor < formatted.length && seen < meaningfulLeft) {
+            if (formatted[newCursor] !== ',') seen++;
+            newCursor++;
+          }
+          el.setSelectionRange(newCursor, newCursor);
+        } catch (_) {}
+      }
+    }
+
+    function formatInputWithDots(el, evt = null) {
+      formatMoneyInput(el, false, 4, evt);
+    }
+
+    function formatSignedInputWithDots(el, evt = null) {
+      formatMoneyInput(el, editTxTypeState === 'income', 2, evt);
     }
 
     function formatDateDMY(isoStr) {
@@ -1650,20 +1770,137 @@
       return `${y + deltaYears}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     }
 
-    function triggerNativeDatePicker(inputId) {
-      const el = document.getElementById(inputId);
-      if (!el) return;
-      if (typeof el.showPicker === 'function') {
-        try { el.showPicker(); return; } catch (_) {}
+    // Tự động chèn dấu '/' khi người dùng gõ số dd/mm/yyyy (VD: 20112026 -> 20/11/2026) mà không kẹt phím xóa
+    function formatDMYMask(rawVal) {
+      const cleaned = String(rawVal || '').replace(/[^\d/]/g, '').replace(/\/+/g, '/');
+      const rawParts = cleaned.split('/');
+      const out = [];
+      for (let i = 0; i < rawParts.length && out.length < 3; i++) {
+        let seg = rawParts[i];
+        while (out.length < 2 && seg.length > 2) {
+          out.push(seg.slice(0, 2));
+          seg = seg.slice(2);
+        }
+        if (out.length === 2) {
+          seg = seg.slice(0, 4);
+        }
+        out.push(seg);
       }
-      el.focus();
-      el.click();
+      return out.slice(0, 3).join('/');
+    }
+
+    // Kiểm tra và chuyển đổi chuỗi dd/mm/yyyy hợp lệ sang chuẩn lưu trữ nội bộ YYYY-MM-DD
+    function parseDMYToISO(rawStr, allowShorthand = false) {
+      const trimmed = String(rawStr || '').trim();
+      if (!trimmed) return null;
+      const parts = trimmed.split('/');
+      let dayStr = parts[0] || '';
+      let monthStr = parts[1] || '';
+      let yearStr = parts[2] || '';
+
+      if (allowShorthand) {
+        if (parts.length === 2 && dayStr && monthStr) {
+          yearStr = String(REAL_NOW.getFullYear());
+        } else if (parts.length === 3 && yearStr.length === 2) {
+          yearStr = String(2000 + parseInt(yearStr, 10));
+        }
+      }
+
+      if (!dayStr || !monthStr || yearStr.length !== 4) return null;
+      const day = parseInt(dayStr, 10);
+      const month = parseInt(monthStr, 10);
+      const year = parseInt(yearStr, 10);
+      if (!Number.isFinite(day) || !Number.isFinite(month) || !Number.isFinite(year)) return null;
+      if (year < 1900 || year > 2100 || month < 1 || month > 12) return null;
+
+      const maxDay = new Date(year, month, 0).getDate();
+      if (day < 1 || day > maxDay) return null;
+
+      return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    }
+
+    function runDateContextHook(contextKey, isoVal) {
+      if (contextKey === 'qa') {
+        qaDate = isoVal;
+        renderQuickAddTab();
+      } else if (contextKey === 'invCustom') {
+        onInvCustomDateChange();
+      } else if (contextKey === 'lotSavings') {
+        updateLotSavingsYieldPreview();
+      } else if (contextKey === 'naSavings') {
+        updateNewAssetSavingsYieldPreview();
+      }
+    }
+
+    function onDmyFieldInput(displayEl, hiddenId, contextKey = '') {
+      if (!displayEl) return;
+      const masked = formatDMYMask(displayEl.value);
+      if (displayEl.value !== masked) {
+        displayEl.value = masked;
+      }
+      displayEl.classList.remove('input-error');
+      const iso = parseDMYToISO(masked, false);
+      if (iso) {
+        const hiddenEl = document.getElementById(hiddenId);
+        if (hiddenEl) hiddenEl.value = iso;
+        runDateContextHook(contextKey, iso);
+      }
+    }
+
+    function onDmyFieldBlur(displayEl, hiddenId, contextKey = '') {
+      if (!displayEl) return;
+      const hiddenEl = document.getElementById(hiddenId);
+      const raw = displayEl.value.trim();
+      if (!raw) {
+        const fallback = (hiddenEl && hiddenEl.value) ? hiddenEl.value : DEFAULT_TODAY;
+        if (hiddenEl) hiddenEl.value = fallback;
+        displayEl.value = formatDateDMY(fallback);
+        displayEl.classList.remove('input-error');
+        runDateContextHook(contextKey, fallback);
+        return;
+      }
+
+      const iso = parseDMYToISO(raw, true);
+      if (!iso) {
+        displayEl.classList.add('input-error');
+        showToast('Ngày không hợp lệ — hãy nhập theo dd/mm/yyyy (VD: 20/11/2026)', true);
+        return;
+      }
+
+      displayEl.classList.remove('input-error');
+      displayEl.value = formatDateDMY(iso);
+      if (hiddenEl) hiddenEl.value = iso;
+      runDateContextHook(contextKey, iso);
+    }
+
+    function resolveValidatedDatePair(displayId, hiddenId) {
+      const disp = document.getElementById(displayId);
+      const hid = document.getElementById(hiddenId);
+      const raw = disp ? disp.value.trim() : '';
+      const iso = parseDMYToISO(raw, true);
+      if (!iso) {
+        if (disp) {
+          disp.classList.add('input-error');
+          disp.focus();
+        }
+        showToast('Ngày không hợp lệ — hãy nhập theo dd/mm/yyyy (VD: 20/11/2026)', true);
+        return null;
+      }
+      if (disp) {
+        disp.classList.remove('input-error');
+        disp.value = formatDateDMY(iso);
+      }
+      if (hid) hid.value = iso;
+      return iso;
     }
 
     function syncDateDisplay(inputId, displayId) {
       const inp = document.getElementById(inputId);
       const disp = document.getElementById(displayId);
-      if (inp && disp) disp.value = formatDateDMY(inp.value);
+      if (inp && disp) {
+        disp.value = formatDateDMY(inp.value);
+        disp.classList.remove('input-error');
+      }
     }
 
     function populateHourSelect(selectId, selectedVal = '') {
@@ -1870,10 +2107,10 @@
 
     function tapDenom(amount) {
       const inp = document.getElementById('qaAmountInput');
-      const current = parseDigits(inp.value);
-      const next = qaDenomMode === 'replace' ? amount : current + amount;
+      const current = parseMoney(inp.value);
+      const next = qaDenomMode === 'replace' ? amount : roundMoney(current + amount, 2);
       if (next <= 99999999999) {
-        inp.value = next.toLocaleString('vi-VN');
+        inp.value = formatNumberEN(next, 2);
       }
     }
 
@@ -1936,19 +2173,38 @@
 
     function qaKeypad(key) {
       const inp = document.getElementById('qaAmountInput');
-      const raw = String(parseDigits(inp.value) || '');
-      let nextStr = raw === '0' ? '' : raw;
-      if (key === 'CLEAR') nextStr = '';
-      else if (key === 'BACKSPACE') nextStr = nextStr.slice(0, -1);
-      else {
-        if (!nextStr && (key === '0' || key === '000')) nextStr = '';
-        else if ((nextStr + key).length <= 11) nextStr = nextStr + key;
+      const raw = String(inp.value || '').replace(/,/g, '');
+      let nextStr = raw;
+      if (key === 'CLEAR') {
+        nextStr = '';
+      } else if (key === 'BACKSPACE') {
+        nextStr = nextStr.slice(0, -1);
+      } else if (key === '.') {
+        if (!nextStr.includes('.')) {
+          nextStr = (nextStr || '0') + '.';
+        }
+      } else if (key === '000') {
+        if (!nextStr.includes('.') && nextStr && nextStr !== '0' && (nextStr + '000').length <= 12) {
+          nextStr = nextStr + '000';
+        }
+      } else {
+        if (nextStr === '0') {
+          nextStr = key === '0' ? '0' : key;
+        } else if (nextStr.includes('.')) {
+          const decPart = nextStr.split('.')[1] || '';
+          if (decPart.length < 2) nextStr = nextStr + key;
+        } else if ((nextStr + key).length <= 12) {
+          nextStr = nextStr + key;
+        }
       }
-      const num = parseDigits(nextStr);
-      inp.value = num > 0 ? num.toLocaleString('vi-VN') : '';
+      inp.value = formatMoneyRawString(nextStr, false, 2);
     }
 
     function saveQuickAdd() {
+      const validQaDate = resolveValidatedDatePair('qaDateDisplay', 'qaDateInput');
+      if (!validQaDate) return;
+      qaDate = validQaDate;
+
       const amount = parseDigits(document.getElementById('qaAmountInput').value);
       if (amount <= 0) {
         showToast('Please enter an amount greater than 0 ₫', true);
@@ -2022,7 +2278,11 @@
       document.getElementById('qaBtnYesterday').className = qaDate === yesterdayIso ? 'px-2.5 py-1.5 rounded-xl text-[11px] font-semibold btn-primary' : 'px-2.5 py-1.5 rounded-xl text-[11px] font-medium btn-ghost';
 
       document.getElementById('qaDateInput').value = qaDate;
-      document.getElementById('qaDateDisplay').value = formatDateDMY(qaDate);
+      const qaDispEl = document.getElementById('qaDateDisplay');
+      if (qaDispEl && document.activeElement !== qaDispEl) {
+        qaDispEl.value = formatDateDMY(qaDate);
+        qaDispEl.classList.remove('input-error');
+      }
       document.getElementById('qaHourSelect').value = qaHour;
 
       const activeCat = getCategoryMeta(qaType, qaCategoryId);
@@ -2034,7 +2294,7 @@
 
       const denoms = isExp ? EXPENSE_DENOMS : INCOME_DENOMS;
       document.getElementById('qaDenomGrid').innerHTML = denoms.map((d) =>
-        `<button type="button" onclick="tapDenom(${d})" class="btn-ghost py-1.5 px-2 rounded-xl text-[11px] font-bold tabular-nums">${qaDenomMode === 'accumulate' ? '+' : ''}${d.toLocaleString('vi-VN')}</button>`
+        `<button type="button" onclick="tapDenom(${d})" class="btn-ghost py-1.5 px-2 rounded-xl text-[11px] font-bold tabular-nums">${qaDenomMode === 'accumulate' ? '+' : ''}${d.toLocaleString('en-US')}</button>`
       ).join('');
 
       const cats = getActiveCategoryList();
@@ -2361,10 +2621,10 @@
       setEditTxType(tx.type, tx.category);
       const amtNum = Number(tx.amount) || 0;
       document.getElementById('editTxAmount').value = amtNum < 0
-        ? '-' + Math.abs(amtNum).toLocaleString('vi-VN')
-        : Math.abs(amtNum).toLocaleString('vi-VN');
+        ? '-' + formatNumberEN(Math.abs(amtNum), 2)
+        : formatNumberEN(Math.abs(amtNum), 2);
       document.getElementById('editTxDateInput').value = tx.date;
-      document.getElementById('editTxDateDisplay').value = formatDateDMY(tx.date);
+      syncDateDisplay('editTxDateInput', 'editTxDateDisplay');
       populateHourSelect('editTxHour', normalizeHourOnly(tx.hour));
       document.getElementById('editTxNote').value = tx.note || '';
       openModal('editTxModal');
@@ -2378,7 +2638,7 @@
       if (signBtn) signBtn.classList.toggle('hidden', type !== 'income');
       if (type === 'expense') {
         const inp = document.getElementById('editTxAmount');
-        if (inp) formatInputWithDots(inp);
+        if (inp) formatMoneyInput(inp, false, 2);
       }
       const list = getActiveCategoryList(type);
       const sel = document.getElementById('editTxCategory');
@@ -2388,14 +2648,14 @@
     function toggleEditTxSign() {
       if (editTxTypeState !== 'income') return;
       const inp = document.getElementById('editTxAmount');
-      const current = parseSignedDigits(inp.value);
+      const current = parseSignedMoney(inp.value);
       if (current === 0) {
         inp.value = inp.value.startsWith('-') ? '' : '-';
         inp.focus();
         return;
       }
       const flipped = -current;
-      inp.value = (flipped < 0 ? '-' : '') + Math.abs(flipped).toLocaleString('vi-VN');
+      inp.value = (flipped < 0 ? '-' : '') + formatNumberEN(Math.abs(flipped), 2);
     }
 
     function deleteEditingTx() {
@@ -2504,7 +2764,7 @@
 
     function updateLotSavingsYieldPreview() {
       renderSavingsYieldPreviewBox('lotNetYieldPreview', {
-        rate: parseDecimal(document.getElementById('lotRateInput')?.value),
+        rate: parseRate(document.getElementById('lotRateInput')?.value),
         termMonths: parseInt(document.getElementById('lotTermSelect')?.value || '12', 10),
         payoutType: document.getElementById('lotPayoutTypeSelect')?.value || 'maturity',
         tax5Pct: Boolean(document.getElementById('lotTax5Check')?.checked),
@@ -2515,7 +2775,7 @@
 
     function updateNewAssetSavingsYieldPreview() {
       renderSavingsYieldPreviewBox('naNetYieldPreview', {
-        rate: parseDecimal(document.getElementById('naFirstRate')?.value),
+        rate: parseRate(document.getElementById('naFirstRate')?.value),
         termMonths: parseInt(document.getElementById('naFirstTermSelect')?.value || '12', 10),
         payoutType: document.getElementById('naFirstPayoutType')?.value || 'maturity',
         tax5Pct: Boolean(document.getElementById('naFirstTax5Check')?.checked),
@@ -2535,7 +2795,7 @@
     function computeSavingsLotMetrics(lot, asset, asOfIso = DEFAULT_TODAY) {
       const qty = Number(lot.quantity) || 1;
       const uPrice = Number(lot.unitPrice) || 0;
-      const principal = Math.round(qty * uPrice);
+      const principal = roundMoney(qty * uPrice, 2);
       const startDate = lot.date || asOfIso;
       const rate = Number(lot.interestRate ?? asset.interestRate ?? 5.6);
       const termMonths = lot.termMonths !== undefined
@@ -2638,7 +2898,7 @@
       const totalTaxDeducted = totalEarnedGross - totalEarnedNet;
 
       // Phương án A: Giá trị sổ trên Net Worth = Gốc + phần lãi chưa trả ra ví
-      const bookValue = principal + unpaidNet;
+      const bookValue = roundMoney(principal + unpaidNet, 2);
 
       // Nếu rút trước hạn ngay hôm nay (khi có kỳ hạn và chưa đáo hạn)
       const effectiveEarlyRate = termMonths === 0 ? rate : earlyRate;
@@ -2654,7 +2914,7 @@
       // Số tiền mặt thực thu về khi tất toán sổ ngay hôm nay (nếu đã nhận lãi hàng tháng thì ngân hàng/app khấu trừ lại phần chênh lệch)
       const redeemCashToday = isMatured
         ? bookValue
-        : (principal + earlyNet - paidNetTotal);
+        : roundMoney(principal + earlyNet - paidNetTotal, 2);
 
       const feePct = principal > 0 ? ((Number(lot.fee) || 0) / principal) * 100 : 0;
       const { netAnnualRate, effectiveApy } = computeAnnualizedSavingsRates({
@@ -2820,7 +3080,7 @@
           const qty = Number(lot.quantity) || 0;
           const uPrice = Number(lot.unitPrice) || 0;
           const fee = Number(lot.fee) || 0;
-          const cost = Math.round(qty * uPrice + fee);
+          const cost = roundMoney(qty * uPrice + fee, 2);
           const days = daysBetweenISO(lot.date, DEFAULT_TODAY);
           let val = 0;
           let cagrTerminal = 0;
@@ -2829,7 +3089,7 @@
           if (isSavings) {
             savMetrics = computeSavingsLotMetrics(lot, asset, DEFAULT_TODAY);
             val = savMetrics.bookValue; // Phương án A: Gốc + Lãi chưa trả ra ví
-            cagrTerminal = savMetrics.principal + savMetrics.totalEarnedNet; // Tổng hiệu suất sinh lời thực của khoản gửi
+            cagrTerminal = roundMoney(savMetrics.principal + savMetrics.totalEarnedNet, 2); // Tổng hiệu suất sinh lời thực của khoản gửi
             savPaidNetTotal += savMetrics.paidNetTotal;
             savUnpaidNetTotal += savMetrics.unpaidNet;
             savTotalEarned += savMetrics.totalEarnedNet;
@@ -2842,18 +3102,18 @@
             savPrincipalSum += savMetrics.principal;
             if (savMetrics.isMonthly) savHasMonthly = true;
           } else {
-            val = Math.round(qty * mPrice);
+            val = roundMoney(qty * mPrice, 2);
             cagrTerminal = val;
           }
 
-          const pnl = val - cost;
+          const pnl = roundMoney(val - cost, 2);
           const roi = cost > 0 ? ((isSavings ? savMetrics.totalEarnedNet : pnl) / cost) * 100 : 0;
           const lotCagr = computeAnnualizedCagr([{ cost, days: isSavings ? savMetrics.heldDays : days }], cagrTerminal);
 
-          totalQty += qty;
-          totalCost += cost;
-          totalVal += val;
-          totalCagrTerminal += cagrTerminal;
+          totalQty = roundMoney(totalQty + qty, 4);
+          totalCost = roundMoney(totalCost + cost, 2);
+          totalVal = roundMoney(totalVal + val, 2);
+          totalCagrTerminal = roundMoney(totalCagrTerminal + cagrTerminal, 2);
           if (cost > 0) cashflows.push({ cost, days: isSavings ? savMetrics.heldDays : days });
 
           return { ...lot, qty, uPrice, fee, cost, val, pnl, roi, days, lotCagr, savMetrics };
@@ -2861,13 +3121,13 @@
         .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
       if (taxDragTotal > 0) {
-        totalCost += taxDragTotal;
+        totalCost = roundMoney(totalCost + taxDragTotal, 2);
         const earliestDate = detailedLots.length ? detailedLots[detailedLots.length - 1].date : DEFAULT_TODAY;
         cashflows.push({ cost: taxDragTotal, days: daysBetweenISO(earliestDate, DEFAULT_TODAY) });
       }
 
       const avgCost = totalQty > 0 ? totalCost / totalQty : 0;
-      const pnl = totalVal - totalCost;
+      const pnl = roundMoney(totalVal - totalCost, 2);
       const roi = totalCost > 0 ? (pnl / totalCost) * 100 : 0;
       const savTotalRoi = (isSavings && totalCost > 0) ? (savTotalEarned / totalCost) * 100 : roi;
       const savNetRate = savPrincipalSum > 0 ? (savWeightedNetRateSum / savPrincipalSum) : 0;
@@ -2907,9 +3167,9 @@
       renderPortfolioTab();
     }
 
-    function onQuickCashInput(el) {
-      formatInputWithDots(el);
-      store.cashBalance = parseDigits(el.value);
+    function onQuickCashInput(el, evt = null) {
+      formatMoneyInput(el, false, 2, evt);
+      store.cashBalance = parseMoney(el.value);
       renderPortfolioTab();
     }
 
@@ -2942,8 +3202,6 @@
       const e = document.getElementById('invEndDateInput').value;
       if (s) invCustomStart = s;
       if (e) invCustomEnd = e;
-      syncDateDisplay('invStartDateInput', 'invStartDateDisplay');
-      syncDateDisplay('invEndDateInput', 'invEndDateDisplay');
       renderPortfolioTab();
     }
 
@@ -2993,7 +3251,7 @@
       if (cashCheckEl) cashCheckEl.checked = includeCash;
       const cashInpEl = document.getElementById('pfQuickCashInput');
       if (cashInpEl && document.activeElement !== cashInpEl) {
-        cashInpEl.value = cashAmt > 0 ? cashAmt.toLocaleString('vi-VN') : '';
+        cashInpEl.value = cashAmt > 0 ? formatNumberEN(cashAmt, 2) : '';
       }
 
       document.getElementById('pfNetWorth').textContent = formatVND(displayedNetWorth);
@@ -3064,7 +3322,7 @@
                   <div class="surface-elevated rounded-xl p-3 space-y-1.5 text-xs">
                     <div class="flex justify-between"><span class="text-dim">Holdings</span><span class="font-bold tabular-nums">${formatQty(a.totalQty)} ${escapeHtml(a.unit)}</span></div>
                     <div class="flex justify-between"><span class="text-dim">Avg Cost</span><span class="font-semibold tabular-nums">${formatVND(a.avgCost)} / ${escapeHtml(a.unit)}</span></div>
-                    <div class="flex justify-between"><span class="text-dim">Market Price</span><span class="font-bold tabular-nums">${formatVND(a.marketPrice)} / ${escapeHtml(a.unit)}</span></div>
+                    <div class="flex justify-between"><span class="text-dim">Market Price</span><span class="font-bold tabular-nums">${formatUnitVND(a.marketPrice)} / ${escapeHtml(a.unit)}</span></div>
                     <div class="flex justify-between pt-1 hairline-t"><span class="text-dim">Invested</span><span class="font-semibold tabular-nums">${formatVND(a.totalCost)}</span></div>
                     ${a.taxDragTotal > 0 ? `<div class="flex justify-between text-[11px]"><span class="text-muted-label">Incl. 5% Dividend Tax Loss</span><span class="text-negative tabular-nums">-${formatVND(a.taxDragTotal)}</span></div>` : ''}
                     <div class="flex justify-between"><span class="text-dim">Current Value</span><span class="font-extrabold tabular-nums">${formatVND(a.totalVal)}</span></div>
@@ -3157,7 +3415,7 @@
                       </div>
                       ${!isSavings ? `
                         <div class="flex justify-between text-[11px] text-dim">
-                          <span>${formatQty(lot.qty)} ${escapeHtml(a.unit)} @ ${formatVND(lot.uPrice)}${lot.fee > 0 ? ` (+fee ${formatVND(lot.fee)})` : ''}</span>
+                          <span>${formatQty(lot.qty)} ${escapeHtml(a.unit)} @ ${formatUnitVND(lot.uPrice)}${lot.fee > 0 ? ` (+fee ${formatVND(lot.fee)})` : ''}</span>
                           <span class="tabular-nums font-semibold" style="color:var(--text-main)">${formatVND(lot.cost)}</span>
                         </div>
                         <div class="flex justify-between text-[11px]">
@@ -3207,10 +3465,18 @@
 
       const customBox = document.getElementById('invCustomRangeBox');
       customBox.classList.toggle('hidden', invTimeRange !== 'custom');
+      const invStartDisp = document.getElementById('invStartDateDisplay');
+      const invEndDisp = document.getElementById('invEndDateDisplay');
       document.getElementById('invStartDateInput').value = invCustomStart;
-      document.getElementById('invStartDateDisplay').value = formatDateDMY(invCustomStart);
+      if (invStartDisp && document.activeElement !== invStartDisp) {
+        invStartDisp.value = formatDateDMY(invCustomStart);
+        invStartDisp.classList.remove('input-error');
+      }
       document.getElementById('invEndDateInput').value = invCustomEnd;
-      document.getElementById('invEndDateDisplay').value = formatDateDMY(invCustomEnd);
+      if (invEndDisp && document.activeElement !== invEndDisp) {
+        invEndDisp.value = formatDateDMY(invCustomEnd);
+        invEndDisp.classList.remove('input-error');
+      }
 
       const bounds = getActiveInvDateBounds();
       document.getElementById('invScopeCaption').textContent = bounds.label;
@@ -3335,9 +3601,9 @@
       const asset = store.assets.find((a) => a.id === assetId);
       if (!asset) return;
       document.getElementById('mpAssetId').value = asset.id;
-      document.getElementById('mpAssetMeta').textContent = `${asset.name} • Current: ${formatVND(asset.marketPrice)} / ${asset.unit}`;
+      document.getElementById('mpAssetMeta').textContent = `${asset.name} • Current: ${formatUnitVND(asset.marketPrice)} / ${asset.unit}`;
       document.getElementById('mpPriceLabel').textContent = `New Market Price per 1 ${asset.unit} (VNĐ)`;
-      document.getElementById('mpPriceInput').value = asset.marketPrice ? Number(asset.marketPrice).toLocaleString('vi-VN') : '';
+      document.getElementById('mpPriceInput').value = asset.marketPrice ? formatNumberEN(asset.marketPrice, 4) : '';
       openModal('marketPriceModal');
     }
 
@@ -3365,14 +3631,14 @@
 
       const dVal = existing?.date || DEFAULT_TODAY;
       document.getElementById('lotDateInput').value = dVal;
-      document.getElementById('lotDateDisplay').value = formatDateDMY(dVal);
+      syncDateDisplay('lotDateInput', 'lotDateDisplay');
 
       document.getElementById('lotQtyField').classList.toggle('hidden', isSavings);
       document.getElementById('lotRateField').classList.toggle('hidden', !isSavings);
       document.getElementById('lotSavingsOptionsBox').classList.toggle('hidden', !isSavings);
       document.getElementById('lotQtyLabel').textContent = `Quantity (${asset.unit})`;
       document.getElementById('lotQtyInput').required = !isSavings;
-      document.getElementById('lotQtyInput').value = existing ? String(existing.quantity) : (isSavings ? '1' : '');
+      document.getElementById('lotQtyInput').value = existing ? formatNumberEN(existing.quantity, 4) : (isSavings ? '1' : '');
       document.getElementById('lotRateInput').value = String(existing?.interestRate ?? asset.interestRate ?? 5.6);
 
       if (isSavings) {
@@ -3392,7 +3658,7 @@
       }
 
       document.getElementById('lotPriceLabel').textContent = isSavings ? 'Principal Amount (VNĐ)' : `Buy Price per 1 ${asset.unit} (VNĐ)`;
-      document.getElementById('lotPriceInput').value = existing?.unitPrice ? Number(existing.unitPrice).toLocaleString('vi-VN') : (asset.marketPrice ? Number(asset.marketPrice).toLocaleString('vi-VN') : '');
+      document.getElementById('lotPriceInput').value = existing?.unitPrice ? formatNumberEN(existing.unitPrice, 4) : (asset.marketPrice ? formatNumberEN(asset.marketPrice, 4) : '');
 
       const feeBox = document.getElementById('lotFeeField');
       feeBox.classList.toggle('hidden', isSavings);
@@ -3444,7 +3710,7 @@
       document.getElementById('naName').value = '';
       document.getElementById('naTicker').value = '';
       document.getElementById('naFirstDateInput').value = DEFAULT_TODAY;
-      document.getElementById('naFirstDateDisplay').value = formatDateDMY(DEFAULT_TODAY);
+      syncDateDisplay('naFirstDateInput', 'naFirstDateDisplay');
       document.getElementById('naFirstQty').value = '';
       document.getElementById('naFirstPrice').value = '';
       document.getElementById('naFirstNote').value = '';
@@ -3549,12 +3815,12 @@
       const isSavings = asset.channel === 'tiet_kiem';
       document.getElementById('sellModalTitle').textContent = isSavings ? `Redeem • ${asset.name}` : `Sell • ${asset.name}`;
       document.getElementById('sellDateInput').value = DEFAULT_TODAY;
-      document.getElementById('sellDateDisplay').value = formatDateDMY(DEFAULT_TODAY);
+      syncDateDisplay('sellDateInput', 'sellDateDisplay');
       document.getElementById('sellQtyLabel').textContent = `Sell Quantity (${asset.unit})`;
-      document.getElementById('sellQtyInput').value = String(ev.totalQty);
+      document.getElementById('sellQtyInput').value = formatNumberEN(ev.totalQty, 4);
       document.getElementById('sellPriceLabel').textContent = isSavings ? 'Total Settlement Amount (Principal + Remaining Interest)' : `Sell Price (VNĐ / ${asset.unit})`;
-      const defaultSellPrice = isSavings ? Math.round(ev.totalVal / Math.max(1, ev.totalQty)) : (asset.marketPrice || Math.round(ev.avgCost));
-      document.getElementById('sellPriceInput').value = defaultSellPrice ? Number(defaultSellPrice).toLocaleString('vi-VN') : '';
+      const defaultSellPrice = isSavings ? roundMoney(ev.totalVal / Math.max(1, ev.totalQty), 2) : (asset.marketPrice || roundMoney(ev.avgCost, 4));
+      document.getElementById('sellPriceInput').value = defaultSellPrice ? formatNumberEN(defaultSellPrice, 4) : '';
 
       const sellFeeBox = document.getElementById('sellFeeBox');
       sellFeeBox.classList.toggle('hidden', isSavings);
@@ -3573,10 +3839,10 @@
       const ev = evaluateAsset(asset);
       const lotMode = document.getElementById('sellLotSelect').value;
       if (lotMode === 'avg') {
-        document.getElementById('sellQtyInput').value = String(ev.totalQty);
+        document.getElementById('sellQtyInput').value = formatNumberEN(ev.totalQty, 4);
       } else {
         const lot = (asset.lots || []).find((l) => l.id === lotMode);
-        if (lot) document.getElementById('sellQtyInput').value = String(lot.quantity);
+        if (lot) document.getElementById('sellQtyInput').value = formatNumberEN(lot.quantity, 4);
       }
       updateSellPreview();
     }
@@ -3587,9 +3853,9 @@
       if (!asset) return;
       const ev = evaluateAsset(asset);
       const lotMode = document.getElementById('sellLotSelect').value;
-      const sellQty = parseDecimal(document.getElementById('sellQtyInput').value);
-      const sellPrice = parseDigits(document.getElementById('sellPriceInput').value);
-      const sellFeePct = asset.channel === 'tiet_kiem' ? 0 : (parseDecimal(document.getElementById('sellFeePctInput').value) || 0);
+      const sellQty = parseMoney(document.getElementById('sellQtyInput').value);
+      const sellPrice = parseMoney(document.getElementById('sellPriceInput').value);
+      const sellFeePct = asset.channel === 'tiet_kiem' ? 0 : (parseRate(document.getElementById('sellFeePctInput').value) || 0);
 
       let unitCost = ev.avgCost;
       if (lotMode !== 'avg') {
@@ -3599,11 +3865,11 @@
         }
       }
 
-      const costBasis = Math.round(sellQty * unitCost);
-      const grossProceeds = Math.round(sellQty * sellPrice);
-      const feeAmt = Math.round(grossProceeds * (sellFeePct / 100));
-      const netProceeds = grossProceeds - feeAmt;
-      const realized = netProceeds - costBasis;
+      const costBasis = roundMoney(sellQty * unitCost, 2);
+      const grossProceeds = roundMoney(sellQty * sellPrice, 2);
+      const feeAmt = roundMoney(grossProceeds * (sellFeePct / 100), 2);
+      const netProceeds = roundMoney(grossProceeds - feeAmt, 2);
+      const realized = roundMoney(netProceeds - costBasis, 2);
       const roi = costBasis > 0 ? (realized / costBasis) * 100 : 0;
 
       document.getElementById('sellPreviewBox').innerHTML = `
@@ -3625,10 +3891,10 @@
       document.getElementById('divAssetId').value = asset.id;
       document.getElementById('divAssetSummary').innerHTML = `
         <div class="flex justify-between"><span>Eligible Holdings:</span><strong>${formatQty(ev.totalQty)} ${escapeHtml(asset.unit)}</strong></div>
-        <div class="flex justify-between"><span>Current Market Price:</span><strong>${formatVND(asset.marketPrice)} / ${escapeHtml(asset.unit)}</strong></div>
+        <div class="flex justify-between"><span>Current Market Price:</span><strong>${formatUnitVND(asset.marketPrice)} / ${escapeHtml(asset.unit)}</strong></div>
       `;
       document.getElementById('divDateInput').value = DEFAULT_TODAY;
-      document.getElementById('divDateDisplay').value = formatDateDMY(DEFAULT_TODAY);
+      syncDateDisplay('divDateInput', 'divDateDisplay');
       document.getElementById('divCashPerShareInput').value = '';
       document.getElementById('divBonusSharesInput').value = '';
       document.getElementById('divReserveStockTaxCheck').checked = true;
@@ -3653,20 +3919,20 @@
       const box = document.getElementById('divPreviewBox');
 
       if (divModalType === 'cash') {
-        const grossPerShare = parseDigits(document.getElementById('divCashPerShareInput').value);
-        const grossTotal = Math.round(grossPerShare * ev.totalQty);
-        const tax5 = Math.round(grossTotal * 0.05);
-        const netCash = grossTotal - tax5;
+        const grossPerShare = parseMoney(document.getElementById('divCashPerShareInput').value);
+        const grossTotal = roundMoney(grossPerShare * ev.totalQty, 2);
+        const tax5 = roundMoney(grossTotal * 0.05, 2);
+        const netCash = roundMoney(grossTotal - tax5, 2);
         box.innerHTML = `
           <div class="flex justify-between"><span class="text-dim">Gross Cash Dividend:</span><span class="font-semibold tabular-nums">${formatVND(grossTotal)}</span></div>
           <div class="flex justify-between"><span class="text-dim">5% PIT Tax:</span><span class="font-semibold text-negative tabular-nums">-${formatVND(tax5)}</span></div>
           <div class="flex justify-between pt-1 hairline-t"><span class="text-dim">Net Cash to Cashflow:</span><span class="font-extrabold text-positive tabular-nums">+${formatVND(netCash)}</span></div>
         `;
       } else {
-        const bonusQty = parseDecimal(document.getElementById('divBonusSharesInput').value);
+        const bonusQty = parseMoney(document.getElementById('divBonusSharesInput').value);
         const reserveTax = document.getElementById('divReserveStockTaxCheck').checked;
-        const taxReserveTotal = reserveTax ? Math.round(bonusQty * 500) : 0;
-        const newTotalQty = ev.totalQty + bonusQty;
+        const taxReserveTotal = reserveTax ? roundMoney(bonusQty * 500, 2) : 0;
+        const newTotalQty = roundMoney(ev.totalQty + bonusQty, 4);
         const newAvgCost = newTotalQty > 0 ? (ev.totalCost + taxReserveTotal) / newTotalQty : 0;
         box.innerHTML = `
           <div class="flex justify-between"><span class="text-dim">New Holdings:</span><span class="font-bold tabular-nums">${formatQty(newTotalQty)} ${escapeHtml(asset.unit)}</span></div>
@@ -3730,7 +3996,7 @@
       }
       if (status === 'synced') {
         if (oldPrice > 0 && diff !== 0) {
-          return `<span class="text-[11px] font-semibold text-positive">✓ Tự động cập nhật</span> <span class="text-[10px] text-muted-label tabular-nums">(Cũ: ${oldPrice.toLocaleString('vi-VN')} ₫)</span>`;
+          return `<span class="text-[11px] font-semibold text-positive">✓ Tự động cập nhật</span> <span class="text-[10px] text-muted-label tabular-nums">(Cũ: ${formatNumberEN(oldPrice, 4)} ₫)</span>`;
         }
         return `<span class="text-[11px] font-semibold text-positive">✓ Đã khớp giá mới nhất</span>`;
       }
@@ -3822,7 +4088,7 @@
             const lookupKey = resolvedKeyByAsset[a.id];
             const liveVal = lookupKey ? Number(livePrices[lookupKey]) : 0;
             if (liveVal > 0) {
-              liveResultByAsset[a.id] = Math.round(liveVal);
+              liveResultByAsset[a.id] = roundMoney(liveVal, 4);
             }
           });
         }
@@ -3856,7 +4122,7 @@
             const tk = String(tickerGetter(a) || a.unit || '').toUpperCase().trim();
             const cgId = cryptoMap[tk];
             if (cgId && cgData[cgId]?.vnd > 0) {
-              liveResultByAsset[a.id] = Math.round(cgData[cgId].vnd);
+              liveResultByAsset[a.id] = roundMoney(cgData[cgId].vnd, 4);
             }
           });
         }
@@ -3934,9 +4200,9 @@
       }
     }
 
-    function onQuickPriceManualEdit(assetId, inputEl) {
-      formatInputWithDots(inputEl);
-      syncDraftPrices[assetId] = parseDigits(inputEl.value);
+    function onQuickPriceManualEdit(assetId, inputEl, evt = null) {
+      formatMoneyInput(inputEl, false, 4, evt);
+      syncDraftPrices[assetId] = parseMoney(inputEl.value);
       syncRowStatus[assetId] = 'edited';
       const statusSlot = document.querySelector(`[data-qp-status="${assetId}"]`);
       const asset = store.assets.find((x) => x.id === assetId);
@@ -4059,10 +4325,10 @@
                 <div class="relative">
                   <input
                     type="text"
-                    inputmode="numeric"
+                    inputmode="decimal"
                     data-qp-price="${a.id}"
-                    value="${draftVal > 0 ? Number(draftVal).toLocaleString('vi-VN') : ''}"
-                    oninput="onQuickPriceManualEdit('${a.id}', this)"
+                    value="${draftVal > 0 ? formatNumberEN(draftVal, 4) : ''}"
+                    oninput="onQuickPriceManualEdit('${a.id}', this, event)"
                     style="${borderStyle}"
                     class="input-minimal w-full h-9 pl-2.5 pr-6 rounded-xl text-xs font-extrabold tabular-nums text-right"
                   />
@@ -4101,7 +4367,7 @@
 
     // ==================== SETTINGS & BACKUP ====================
     function openSettingsModal() {
-      document.getElementById('settingsBudgetInput').value = store.monthlyBudget ? Number(store.monthlyBudget).toLocaleString('vi-VN') : '';
+      document.getElementById('settingsBudgetInput').value = store.monthlyBudget ? formatNumberEN(store.monthlyBudget, 2) : '';
       openModal('settingsModal');
     }
 
@@ -4262,7 +4528,7 @@
       populateCashflowYearSelect();
 
       const qaAmt = document.getElementById('qaAmountInput');
-      qaAmt.addEventListener('input', () => formatInputWithDots(qaAmt));
+      qaAmt.addEventListener('input', (e) => formatMoneyInput(qaAmt, false, 2, e));
 
       const qaNote = document.getElementById('qaNoteInput');
       qaNote.addEventListener('input', () => {
@@ -4275,6 +4541,8 @@
 
       document.getElementById('editTxForm').addEventListener('submit', (e) => {
         e.preventDefault();
+        const validTxDate = resolveValidatedDatePair('editTxDateDisplay', 'editTxDateInput');
+        if (!validTxDate) return;
         const id = document.getElementById('editTxId').value;
         const amt = editTxTypeState === 'income'
           ? parseSignedDigits(document.getElementById('editTxAmount').value)
@@ -4290,7 +4558,7 @@
             ...store.transactions[idx],
             type: editTxTypeState,
             amount: amt,
-            date: document.getElementById('editTxDateInput').value || DEFAULT_TODAY,
+            date: validTxDate,
             hour: document.getElementById('editTxHour').value || '',
             category: document.getElementById('editTxCategory').value,
             note
@@ -4319,30 +4587,33 @@
 
       document.getElementById('lotEditorForm').addEventListener('submit', (e) => {
         e.preventDefault();
+        const validLotDate = resolveValidatedDatePair('lotDateDisplay', 'lotDateInput');
+        if (!validLotDate) return;
         const assetId = document.getElementById('lotAssetId').value;
         const lotId = document.getElementById('lotEditId').value;
         const asset = store.assets.find((a) => a.id === assetId);
         if (!asset) return;
         const isSavings = asset.channel === 'tiet_kiem';
-        const qty = isSavings ? 1 : parseDecimal(document.getElementById('lotQtyInput').value);
-        const uPrice = parseDigits(document.getElementById('lotPriceInput').value);
-        const rate = parseDecimal(document.getElementById('lotRateInput').value) || 5.6;
+        const qty = isSavings ? 1 : parseMoney(document.getElementById('lotQtyInput').value);
+        const uPrice = parseMoney(document.getElementById('lotPriceInput').value);
+        const rate = parseRate(document.getElementById('lotRateInput').value) || 5.6;
         if (qty <= 0 || uPrice <= 0) {
           showToast('Please enter valid quantity and buy price', true);
           return;
         }
+        const feePctVal = isSavings ? 0 : (parseRate(document.getElementById('lotFeePctInput').value) || 0);
         const lotObj = {
           id: lotId || makeId('lot'),
-          date: document.getElementById('lotDateInput').value || DEFAULT_TODAY,
+          date: validLotDate,
           quantity: qty,
           unitPrice: uPrice,
-          feePct: isSavings ? 0 : (parseDecimal(document.getElementById('lotFeePctInput').value) || 0),
-          fee: isSavings ? 0 : Math.round(qty * uPrice * ((parseDecimal(document.getElementById('lotFeePctInput').value) || 0) / 100)),
+          feePct: feePctVal,
+          fee: isSavings ? 0 : roundMoney(qty * uPrice * (feePctVal / 100), 2),
           interestRate: isSavings ? rate : undefined,
           termMonths: isSavings ? parseInt(document.getElementById('lotTermSelect').value, 10) : undefined,
           payoutType: isSavings ? document.getElementById('lotPayoutTypeSelect').value : undefined,
           payoutDay: isSavings ? parseInt(document.getElementById('lotPayoutDaySelect').value || '1', 10) : undefined,
-          earlyRate: isSavings ? parseDecimal(document.getElementById('lotEarlyRateInput').value) : undefined,
+          earlyRate: isSavings ? parseRate(document.getElementById('lotEarlyRateInput').value) : undefined,
           tax5Pct: isSavings ? document.getElementById('lotTax5Check').checked : undefined,
           note: document.getElementById('lotNoteInput').value.trim()
         };
@@ -4360,24 +4631,25 @@
 
       document.getElementById('newAssetForm').addEventListener('submit', (e) => {
         e.preventDefault();
+        const validFirstDate = resolveValidatedDatePair('naFirstDateDisplay', 'naFirstDateInput');
+        if (!validFirstDate) return;
         const chId = document.getElementById('naChannel').value;
         const isSavings = chId === 'tiet_kiem';
         const name = document.getElementById('naName').value.trim();
         const manualTicker = document.getElementById('naTicker').value.trim().toUpperCase();
         const ticker = manualTicker || inferTickerFromAssetName(name, chId);
         const unit = document.getElementById('naUnit').value.trim() || 'unit';
-        const firstPrice = parseDigits(document.getElementById('naFirstPrice').value);
+        const firstPrice = parseMoney(document.getElementById('naFirstPrice').value);
         const mPrice = isSavings ? 0 : firstPrice;
-        const qty = isSavings ? 1 : (parseDecimal(document.getElementById('naFirstQty').value) || 1);
-        const rate = parseDecimal(document.getElementById('naFirstRate').value) || 5.6;
+        const qty = isSavings ? 1 : (parseMoney(document.getElementById('naFirstQty').value) || 1);
+        const rate = parseRate(document.getElementById('naFirstRate').value) || 5.6;
         const termMonths = isSavings ? parseInt(document.getElementById('naFirstTermSelect').value, 10) : undefined;
         const payoutType = isSavings ? document.getElementById('naFirstPayoutType').value : undefined;
         const payoutDay = isSavings ? parseInt(document.getElementById('naFirstPayoutDay').value || '1', 10) : undefined;
-        const earlyRate = isSavings ? parseDecimal(document.getElementById('naFirstEarlyRate').value) : undefined;
+        const earlyRate = isSavings ? parseRate(document.getElementById('naFirstEarlyRate').value) : undefined;
         const tax5Pct = isSavings ? document.getElementById('naFirstTax5Check').checked : undefined;
-        const buyFeePct = isSavings ? 0 : (parseDecimal(document.getElementById('naFirstFeePct').value) || 0);
-        const buyFeeAmt = isSavings ? 0 : Math.round(qty * firstPrice * (buyFeePct / 100));
-
+        const buyFeePct = isSavings ? 0 : (parseRate(document.getElementById('naFirstFeePct').value) || 0);
+        const buyFeeAmt = isSavings ? 0 : roundMoney(qty * firstPrice * (buyFeePct / 100), 2);
         if (!name || firstPrice <= 0) {
           showToast('Please enter asset name and buy price', true);
           return;
@@ -4398,7 +4670,7 @@
           lots: [
             {
               id: makeId('lot'),
-              date: document.getElementById('naFirstDateInput').value || DEFAULT_TODAY,
+              date: validFirstDate,
               quantity: qty,
               unitPrice: firstPrice,
               feePct: buyFeePct,
@@ -4424,14 +4696,15 @@
 
       document.getElementById('sellAssetForm').addEventListener('submit', (e) => {
         e.preventDefault();
+        const sellDate = resolveValidatedDatePair('sellDateDisplay', 'sellDateInput');
+        if (!sellDate) return;
         const assetId = document.getElementById('sellAssetId').value;
         const asset = store.assets.find((a) => a.id === assetId);
         if (!asset) return;
         const ev = evaluateAsset(asset);
         const lotMode = document.getElementById('sellLotSelect').value;
-        const sellQty = parseDecimal(document.getElementById('sellQtyInput').value);
-        const sellPrice = parseDigits(document.getElementById('sellPriceInput').value);
-        const sellDate = document.getElementById('sellDateInput').value || DEFAULT_TODAY;
+        const sellQty = parseMoney(document.getElementById('sellQtyInput').value);
+        const sellPrice = parseMoney(document.getElementById('sellPriceInput').value);
 
         if (sellQty <= 0 || sellQty > ev.totalQty + 1e-6) {
           showToast('Sell quantity exceeds holdings', true);
@@ -4440,7 +4713,7 @@
 
         let costBasis = 0;
         if (lotMode === 'avg') {
-          costBasis = Math.round(sellQty * ev.avgCost);
+          costBasis = roundMoney(sellQty * ev.avgCost, 2);
           const ratioKeep = (ev.totalQty - sellQty) / ev.totalQty;
           if (ratioKeep <= 1e-6) {
             asset.lots = [];
@@ -4449,10 +4722,10 @@
             asset.lots = (asset.lots || []).map((l) => ({
               ...l,
               quantity: Number((Number(l.quantity) * ratioKeep).toFixed(4)),
-              fee: Math.round((Number(l.fee) || 0) * ratioKeep)
+              fee: roundMoney((Number(l.fee) || 0) * ratioKeep, 2)
             }));
             if (asset.dividendTaxDrag) {
-              asset.dividendTaxDrag = Math.round(Number(asset.dividendTaxDrag) * ratioKeep);
+              asset.dividendTaxDrag = roundMoney(Number(asset.dividendTaxDrag) * ratioKeep, 2);
             }
           }
         } else {
@@ -4463,22 +4736,22 @@
           }
           const origQty = Number(targetLot.quantity) || 1;
           const unitCostWithFee = ((origQty * Number(targetLot.unitPrice)) + (Number(targetLot.fee) || 0)) / origQty;
-          costBasis = Math.round(sellQty * unitCostWithFee);
+          costBasis = roundMoney(sellQty * unitCostWithFee, 2);
           const rem = origQty - sellQty;
           if (rem <= 1e-6) {
             asset.lots = asset.lots.filter((l) => l.id !== lotMode);
             if (!asset.lots.length) asset.dividendTaxDrag = 0;
           } else {
-            targetLot.fee = Math.round((Number(targetLot.fee) || 0) * (rem / origQty));
+            targetLot.fee = roundMoney((Number(targetLot.fee) || 0) * (rem / origQty), 2);
             targetLot.quantity = Number(rem.toFixed(4));
           }
         }
 
-        const grossProceeds = Math.round(sellQty * sellPrice);
-        const sellFeePct = asset.channel === 'tiet_kiem' ? 0 : (parseDecimal(document.getElementById('sellFeePctInput').value) || 0);
-        const sellFeeAmt = Math.round(grossProceeds * (sellFeePct / 100));
-        const proceeds = grossProceeds - sellFeeAmt;
-        const realizedPnL = proceeds - costBasis;
+        const grossProceeds = roundMoney(sellQty * sellPrice, 2);
+        const sellFeePct = asset.channel === 'tiet_kiem' ? 0 : (parseRate(document.getElementById('sellFeePctInput').value) || 0);
+        const sellFeeAmt = roundMoney(grossProceeds * (sellFeePct / 100), 2);
+        const proceeds = roundMoney(grossProceeds - sellFeeAmt, 2);
+        const realizedPnL = roundMoney(proceeds - costBasis, 2);
         store.salesHistory.unshift({
           id: makeId('sale'),
           assetId: asset.id,
@@ -4512,23 +4785,24 @@
 
       document.getElementById('dividendForm').addEventListener('submit', (e) => {
         e.preventDefault();
+        const divDate = resolveValidatedDatePair('divDateDisplay', 'divDateInput');
+        if (!divDate) return;
         const assetId = document.getElementById('divAssetId').value;
         const asset = store.assets.find((a) => a.id === assetId);
         if (!asset) return;
         const ev = evaluateAsset(asset);
-        const divDate = document.getElementById('divDateInput').value || DEFAULT_TODAY;
 
         if (divModalType === 'cash') {
-          const grossPerShare = parseDigits(document.getElementById('divCashPerShareInput').value);
+          const grossPerShare = parseMoney(document.getElementById('divCashPerShareInput').value);
           if (grossPerShare <= 0) {
             showToast('Please enter cash dividend per share', true);
             return;
           }
-          const grossTotal = Math.round(grossPerShare * ev.totalQty);
-          const tax5Pct = Math.round(grossTotal * 0.05);
-          const netCash = grossTotal - tax5Pct;
+          const grossTotal = roundMoney(grossPerShare * ev.totalQty, 2);
+          const tax5Pct = roundMoney(grossTotal * 0.05, 2);
+          const netCash = roundMoney(grossTotal - tax5Pct, 2);
 
-          asset.dividendTaxDrag = (Number(asset.dividendTaxDrag) || 0) + tax5Pct;
+          asset.dividendTaxDrag = roundMoney((Number(asset.dividendTaxDrag) || 0) + tax5Pct, 2);
           store.transactions.unshift({
             id: makeId('tx'),
             date: divDate,
@@ -4543,7 +4817,7 @@
           renderAll();
           showToast(`Recorded +${formatVND(netCash)} & -${formatVND(tax5Pct)} tax drag`);
         } else {
-          const bonusQty = parseDecimal(document.getElementById('divBonusSharesInput').value);
+          const bonusQty = parseMoney(document.getElementById('divBonusSharesInput').value);
           if (bonusQty <= 0) {
             showToast('Please enter bonus shares received', true);
             return;
