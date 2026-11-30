@@ -530,23 +530,35 @@
               <span id="pfTotalRealizedPnL" class="font-bold tabular-nums">0 ₫</span>
             </div>
 
-            <!-- Include Cash Toggle + Quick Cash Balance Input -->
-            <div class="pt-2.5 hairline-t flex items-center justify-between gap-2">
-              <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer select-none">
-                <input type="checkbox" id="pfIncludeCashCheck" onchange="onToggleIncludeCash(this.checked)" class="rounded cursor-pointer" />
-                <span>Include Cash</span>
-              </label>
-              <div class="relative w-[164px]">
-                <input
-                  type="text"
-                  id="pfQuickCashInput"
-                  inputmode="decimal"
-                  placeholder="Cash balance..."
-                  oninput="onQuickCashInput(this, event)"
-                  onblur="commitQuickCashInput()"
-                  class="input-minimal w-full h-8 pl-2.5 pr-6 rounded-xl text-xs font-bold tabular-nums text-right"
-                />
-                <span class="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted-label pointer-events-none">₫</span>
+            <!-- Include Cash + Auto-Sync Cash + Quick Cash Balance Anchor -->
+            <div class="pt-2.5 hairline-t space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer select-none">
+                  <input type="checkbox" id="pfIncludeCashCheck" onchange="onToggleIncludeCash(this.checked)" class="rounded cursor-pointer" />
+                  <span>Include Cash</span>
+                </label>
+                <div class="relative w-[168px]">
+                  <input
+                    type="text"
+                    id="pfQuickCashInput"
+                    inputmode="decimal"
+                    placeholder="Cash balance..."
+                    oninput="onQuickCashInput(this, event)"
+                    onkeydown="onQuickCashKeydown(event)"
+                    onblur="commitQuickCashInput()"
+                    class="input-minimal w-full h-8 pl-2.5 pr-6 rounded-xl text-xs font-bold tabular-nums text-right"
+                    title="Gõ số dư thực tế để đặt lại mốc chuẩn (Anchor)"
+                  />
+                  <span class="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted-label pointer-events-none">₫</span>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 text-[11px]">
+                <label class="flex items-center gap-1.5 text-dim font-medium cursor-pointer select-none">
+                  <input type="checkbox" id="pfAutoSyncCashCheck" onchange="onToggleAutoSyncCash(this.checked)" class="rounded cursor-pointer" />
+                  <span>Auto-sync Cash <span class="text-muted-label">(± Thu/Chi &amp; Mua/Bán)</span></span>
+                </label>
+                <span id="pfCashAnchorHint" class="text-[10px] text-muted-label tabular-nums shrink-0">Live</span>
               </div>
             </div>
 
@@ -858,6 +870,11 @@
             <input type="text" id="lotNoteInput" placeholder="e.g. Bảo Tín Minh Châu, PNJ, SSI..." class="input-minimal w-full h-9 px-3 rounded-xl text-xs" />
           </div>
 
+          <label class="flex items-center gap-2 text-xs cursor-pointer pt-0.5">
+            <input type="checkbox" id="lotDeductCashCheck" class="rounded" />
+            <span>Deduct purchase cost from Cash</span>
+          </label>
+
           <button type="submit" class="btn-primary w-full h-10 rounded-xl text-xs font-bold">Save Lot</button>
         </form>
       </div>
@@ -985,6 +1002,11 @@
               <label class="text-[11px] text-muted-label block mb-1">Note</label>
               <input type="text" id="naFirstNote" placeholder="e.g. Bảo Tín Minh Châu, Vietcombank..." class="input-minimal w-full h-9 px-3 rounded-xl text-xs" />
             </div>
+
+            <label class="flex items-center gap-2 text-xs cursor-pointer pt-0.5">
+              <input type="checkbox" id="naDeductCashCheck" class="rounded" />
+              <span>Deduct initial purchase cost from Cash</span>
+            </label>
           </div>
 
           <button type="submit" class="btn-primary w-full h-10 rounded-xl text-xs font-bold">Create Asset</button>
@@ -1038,6 +1060,11 @@
           </div>
 
           <div id="sellPreviewBox" class="surface-elevated rounded-xl p-3 text-xs space-y-1"></div>
+
+          <label class="flex items-center gap-2 text-xs cursor-pointer">
+            <input type="checkbox" id="sellAddProceedsToCashCheck" checked class="rounded" />
+            <span>Add Net Proceeds back to Cash</span>
+          </label>
 
           <label class="flex items-center gap-2 text-xs cursor-pointer">
             <input type="checkbox" id="sellRecordIncomeCheck" checked class="rounded" />
@@ -1391,6 +1418,8 @@
         monthlyBudget: 15000000,
         cashBalance: 25000000,
         includeCashInAllocation: false,
+        autoSyncCash: true,
+        cashAnchorAt: '',
         lastPriceSync: '',
         chipUsage: { 'Cà phê': 6, 'Ăn sáng': 5, 'Gửi xe': 5, 'Tiền nhà': 3, 'Lương tháng về': 4 },
         expenseCategories: JSON.parse(JSON.stringify(DEFAULT_EXPENSE_CATEGORIES)),
@@ -1409,16 +1438,16 @@
           }
         ],
         transactions: [
-          { id: 'tx_1', date: `${ym}-05`, hour: '09h', type: 'income', category: 'luong_chinh', amount: 30000000, note: 'Lương tháng về' },
-          { id: 'tx_2', date: `${ym}-06`, hour: '10h', type: 'expense', category: 'nha', amount: 5500000, note: 'Tiền nhà' },
-          { id: 'tx_3', date: `${ym}-07`, hour: '08h', type: 'expense', category: 'nha', amount: 890000, note: 'Điện nước & Internet' },
-          { id: 'tx_4', date: `${ym}-10`, hour: '14h', type: 'income', category: 'freelance', amount: 4500000, note: 'Khách tất toán' },
-          { id: 'tx_5', date: `${ym}-12`, hour: '19h', type: 'expense', category: 'an_uong', amount: 1250000, note: 'Siêu thị cuối tuần' },
-          { id: 'tx_6', date: `${ym}-15`, hour: '18h', type: 'expense', category: 'suc_khoe', amount: 750000, note: 'Tập Gym' },
-          { id: 'tx_7', date: `${ym}-18`, hour: '10h', type: 'income', category: 'dau_tu', amount: 2400000, note: 'Cổ tức tiền mặt FPT' },
-          { id: 'tx_8', date: `${ym}-20`, hour: '20h', type: 'expense', category: 'phat_trien', amount: 1350000, note: 'Khóa học chuyên môn' },
-          { id: 'tx_9', date: `${ym}-25`, hour: '08h', type: 'expense', category: 'di_chuyen', amount: 95000, note: 'Đổ xăng' },
-          { id: 'tx_11', date: DEFAULT_TODAY, hour: '09h', type: 'expense', category: 'an_uong', amount: 35000, note: 'Cà phê' }
+          { id: 'tx_1', date: `${ym}-05`, hour: '09h', type: 'income', category: 'luong_chinh', amount: 30000000, note: 'Lương tháng về', beforeCashAnchor: true },
+          { id: 'tx_2', date: `${ym}-06`, hour: '10h', type: 'expense', category: 'nha', amount: 5500000, note: 'Tiền nhà', beforeCashAnchor: true },
+          { id: 'tx_3', date: `${ym}-07`, hour: '08h', type: 'expense', category: 'nha', amount: 890000, note: 'Điện nước & Internet', beforeCashAnchor: true },
+          { id: 'tx_4', date: `${ym}-10`, hour: '14h', type: 'income', category: 'freelance', amount: 4500000, note: 'Khách tất toán', beforeCashAnchor: true },
+          { id: 'tx_5', date: `${ym}-12`, hour: '19h', type: 'expense', category: 'an_uong', amount: 1250000, note: 'Siêu thị cuối tuần', beforeCashAnchor: true },
+          { id: 'tx_6', date: `${ym}-15`, hour: '18h', type: 'expense', category: 'suc_khoe', amount: 750000, note: 'Tập Gym', beforeCashAnchor: true },
+          { id: 'tx_7', date: `${ym}-18`, hour: '10h', type: 'income', category: 'dau_tu', amount: 2400000, note: 'Cổ tức tiền mặt FPT', beforeCashAnchor: true },
+          { id: 'tx_8', date: `${ym}-20`, hour: '20h', type: 'expense', category: 'phat_trien', amount: 1350000, note: 'Khóa học chuyên môn', beforeCashAnchor: true },
+          { id: 'tx_9', date: `${ym}-25`, hour: '08h', type: 'expense', category: 'di_chuyen', amount: 95000, note: 'Đổ xăng', beforeCashAnchor: true },
+          { id: 'tx_11', date: DEFAULT_TODAY, hour: '09h', type: 'expense', category: 'an_uong', amount: 35000, note: 'Cà phê', beforeCashAnchor: true }
         ],
         assets: [
           {
@@ -1544,6 +1573,28 @@
     let syncDraftTickers = {};
     let syncOpenTickerEditorIds = new Set();
     let syncInProgress = false;
+    let cashInputDirty = false;
+
+    // ==================== AUTO-CASH (ANCHOR + DELTA SYNC) HELPERS ====================
+    function applyCashDelta(delta) {
+      const d = roundMoney(delta, 2);
+      if (!d) return;
+      store.cashBalance = roundMoney((Number(store.cashBalance) || 0) + d, 2);
+    }
+
+    // Đặt mốc chuẩn Cash mới khi người dùng tự gõ lại số dư thực tế trong ví/ngân hàng
+    function markCurrentStateAsCashAnchor() {
+      (store.transactions || []).forEach((tx) => {
+        tx.cashSyncedEffect = 0;
+        tx.beforeCashAnchor = true;
+      });
+      (store.assets || []).forEach((a) => {
+        (a.lots || []).forEach((l) => {
+          l.cashDeducted = 0;
+        });
+      });
+      store.cashAnchorAt = formatDateDMY(getRealTodayISO());
+    }
 
     // ==================== FORMATTING & DATE HELPERS ====================
     function escapeHtml(str) {
@@ -1932,6 +1983,7 @@
     // ==================== DATA MIGRATION & HYBRID LOCAL+CLOUD PERSISTENCE ====================
     function migrateStoreIfNeeded(incoming) {
       const base = createSampleStore();
+      const isFirstAutoCashUpgrade = Boolean(incoming && incoming.autoSyncCash === undefined);
       const merged = { ...base, ...(incoming || {}) };
       if (!Array.isArray(merged.expenseCategories) || merged.expenseCategories.length !== 6) {
         merged.expenseCategories = JSON.parse(JSON.stringify(DEFAULT_EXPENSE_CATEGORIES));
@@ -1949,14 +2001,18 @@
       if (!Array.isArray(merged.assets)) merged.assets = [];
       if (!Array.isArray(merged.salesHistory)) merged.salesHistory = [];
       if (!merged.chipUsage || typeof merged.chipUsage !== 'object') merged.chipUsage = {};
-      merged.cashBalance = Math.max(0, Number(merged.cashBalance) || 0);
+      merged.cashBalance = roundMoney(Number(merged.cashBalance) || 0, 2);
       merged.includeCashInAllocation = Boolean(merged.includeCashInAllocation);
+      merged.autoSyncCash = merged.autoSyncCash !== undefined ? Boolean(merged.autoSyncCash) : true;
+      merged.cashAnchorAt = String(merged.cashAnchorAt || '');
 
       const catMap = { nha_o: 'nha', di_lai: 'di_chuyen', sinh_hoat: 'nha', giai_tri: 'khac', mua_sam: 'khac' };
       merged.transactions = merged.transactions.map((t) => ({
         ...t,
         category: t.type === 'expense' && catMap[t.category] ? catMap[t.category] : t.category,
-        hour: normalizeHourOnly(t.hour || t.arrivalTime || '')
+        hour: normalizeHourOnly(t.hour || t.arrivalTime || ''),
+        beforeCashAnchor: isFirstAutoCashUpgrade ? true : Boolean(t.beforeCashAnchor),
+        cashSyncedEffect: isFirstAutoCashUpgrade ? 0 : (Number(t.cashSyncedEffect) || 0)
       }));
       return merged;
     }
@@ -2223,6 +2279,9 @@
       document.getElementById('qaNoteError').classList.add('hidden');
 
       store.chipUsage[note] = (store.chipUsage[note] || 0) + 1;
+      const cashDelta = store.autoSyncCash ? (qaType === 'income' ? amount : -amount) : 0;
+      if (cashDelta !== 0) applyCashDelta(cashDelta);
+
       const newTx = {
         id: makeId('tx'),
         date: qaDate,
@@ -2230,7 +2289,8 @@
         type: qaType,
         category: qaCategoryId,
         amount,
-        note
+        note,
+        cashSyncedEffect: cashDelta
       };
       store.transactions.unshift(newTx);
       document.getElementById('qaAmountInput').value = '';
@@ -2666,6 +2726,11 @@
         confirmText: 'Delete',
         danger: true,
         onOk: () => {
+          const target = store.transactions.find((t) => t.id === id);
+          const prevEffect = Number(target?.cashSyncedEffect) || 0;
+          if (prevEffect !== 0) {
+            applyCashDelta(-prevEffect);
+          }
           store.transactions = store.transactions.filter((t) => t.id !== id);
           closeModal('editTxModal');
           persistStore();
@@ -2982,6 +3047,8 @@
       let sumNet = 0;
       pending.forEach((ev) => {
         sumNet += ev.net;
+        const cashEffect = store.autoSyncCash ? ev.net : 0;
+        if (cashEffect !== 0) applyCashDelta(cashEffect);
         store.transactions.unshift({
           id: ev.txId,
           date: ev.date,
@@ -2989,7 +3056,8 @@
           type: 'income',
           category: 'dau_tu',
           amount: ev.net,
-          note: `Lãi định kỳ ${asset.name} (${formatDateDMY(ev.date)})`
+          note: `Lãi định kỳ ${asset.name} (${formatDateDMY(ev.date)})`,
+          cashSyncedEffect: cashEffect
         });
       });
       persistStore();
@@ -3167,14 +3235,38 @@
       renderPortfolioTab();
     }
 
+    function onToggleAutoSyncCash(checked) {
+      store.autoSyncCash = Boolean(checked);
+      persistStore();
+      renderPortfolioTab();
+      showToast(store.autoSyncCash ? 'Auto-sync Cash: ON' : 'Auto-sync Cash: OFF');
+    }
+
     function onQuickCashInput(el, evt = null) {
-      formatMoneyInput(el, false, 2, evt);
-      store.cashBalance = parseMoney(el.value);
+      cashInputDirty = true;
+      formatMoneyInput(el, true, 2, evt);
+      store.cashBalance = parseSignedMoney(el.value);
       renderPortfolioTab();
     }
 
+    function onQuickCashKeydown(evt) {
+      if (evt && evt.key === 'Enter') {
+        evt.preventDefault();
+        evt.target.blur();
+      }
+    }
+
     function commitQuickCashInput() {
+      if (!cashInputDirty) return;
+      cashInputDirty = false;
+      const inp = document.getElementById('pfQuickCashInput');
+      if (inp) {
+        store.cashBalance = parseSignedMoney(inp.value);
+      }
+      markCurrentStateAsCashAnchor();
       persistStore();
+      renderPortfolioTab();
+      showToast(`Cash anchored at ${formatVND(store.cashBalance)}`);
     }
 
     function setPortfolioSubView(view) {
@@ -3243,15 +3335,33 @@
       const totalRoiAll = totalCostAll > 0 ? (totalPnLAll / totalCostAll) * 100 : 0;
       const totalRealizedAll = (store.salesHistory || []).reduce((s, x) => s + (Number(x.realizedPnL) || 0), 0);
 
-      const cashAmt = Math.max(0, Number(store.cashBalance) || 0);
+      const rawCashAmt = roundMoney(Number(store.cashBalance) || 0, 2);
+      const positiveCashForChart = Math.max(0, rawCashAmt);
       const includeCash = Boolean(store.includeCashInAllocation);
-      const displayedNetWorth = totalValAll + (includeCash ? cashAmt : 0);
+      const displayedNetWorth = totalValAll + (includeCash ? rawCashAmt : 0);
 
       const cashCheckEl = document.getElementById('pfIncludeCashCheck');
       if (cashCheckEl) cashCheckEl.checked = includeCash;
+      const autoCashCheckEl = document.getElementById('pfAutoSyncCashCheck');
+      if (autoCashCheckEl) autoCashCheckEl.checked = Boolean(store.autoSyncCash);
+      const anchorHintEl = document.getElementById('pfCashAnchorHint');
+      if (anchorHintEl) {
+        if (!store.autoSyncCash) {
+          anchorHintEl.textContent = 'Manual mode';
+        } else if (store.cashAnchorAt) {
+          anchorHintEl.textContent = `Anchor: ${store.cashAnchorAt}`;
+        } else {
+          anchorHintEl.textContent = 'Auto-sync ON';
+        }
+      }
       const cashInpEl = document.getElementById('pfQuickCashInput');
-      if (cashInpEl && document.activeElement !== cashInpEl) {
-        cashInpEl.value = cashAmt > 0 ? formatNumberEN(cashAmt, 2) : '';
+      if (cashInpEl) {
+        cashInpEl.classList.toggle('text-negative', rawCashAmt < 0);
+        if (document.activeElement !== cashInpEl) {
+          cashInpEl.value = rawCashAmt !== 0
+            ? ((rawCashAmt < 0 ? '-' : '') + formatNumberEN(Math.abs(rawCashAmt), 2))
+            : '';
+        }
       }
 
       document.getElementById('pfNetWorth').textContent = formatVND(displayedNetWorth);
@@ -3271,11 +3381,11 @@
       }
 
       const activeChannels = Object.values(chTotals).filter((c) => c.val > 0);
-      if (includeCash && cashAmt > 0) {
-        activeChannels.push({ id: 'cash', name: 'Cash', color: '#0891B2', val: cashAmt });
+      if (includeCash && positiveCashForChart > 0) {
+        activeChannels.push({ id: 'cash', name: 'Cash', color: '#0891B2', val: positiveCashForChart });
       }
       activeChannels.sort((a, b) => b.val - a.val);
-      const allocDenominator = displayedNetWorth;
+      const allocDenominator = totalValAll + (includeCash ? positiveCashForChart : 0);
 
       document.getElementById('pfAllocationBar').innerHTML = activeChannels.map((c) => {
         const pct = allocDenominator > 0 ? (c.val / allocDenominator) * 100 : 0;
@@ -3673,6 +3783,11 @@
       document.getElementById('lotFeePctInput').value = String(resolvedFeePct);
       document.getElementById('lotFeeHint').textContent = asset.channel === 'co_phieu' ? 'Default 0.03% Exchange Fee' : 'Optional (0% default)';
 
+      const deductCheck = document.getElementById('lotDeductCashCheck');
+      if (deductCheck) {
+        deductCheck.checked = existing ? Boolean(Number(existing.cashDeducted) > 0) : Boolean(store.autoSyncCash);
+      }
+
       document.getElementById('lotNoteInput').value = existing?.note || '';
       openModal('lotEditorModal');
     }
@@ -3686,6 +3801,11 @@
         onOk: () => {
           const asset = store.assets.find((a) => a.id === assetId);
           if (asset) {
+            const targetLot = (asset.lots || []).find((l) => l.id === lotId);
+            const refundedCash = Number(targetLot?.cashDeducted) || 0;
+            if (refundedCash > 0) {
+              applyCashDelta(refundedCash);
+            }
             asset.lots = (asset.lots || []).filter((l) => l.id !== lotId);
             persistStore();
             renderPortfolioTab();
@@ -3714,6 +3834,8 @@
       document.getElementById('naFirstQty').value = '';
       document.getElementById('naFirstPrice').value = '';
       document.getElementById('naFirstNote').value = '';
+      const naDeductEl = document.getElementById('naDeductCashCheck');
+      if (naDeductEl) naDeductEl.checked = Boolean(store.autoSyncCash);
       onNewAssetChannelChange();
       openModal('newAssetModal');
     }
@@ -3826,6 +3948,8 @@
       sellFeeBox.classList.toggle('hidden', isSavings);
       document.getElementById('sellFeePctInput').value = asset.channel === 'co_phieu' ? '0.13' : '0';
       document.getElementById('sellFeeHint').textContent = asset.channel === 'co_phieu' ? '0.03% Fee + 0.1% Tax' : 'Optional (0% default)';
+      const addProceedsEl = document.getElementById('sellAddProceedsToCashCheck');
+      if (addProceedsEl) addProceedsEl.checked = Boolean(store.autoSyncCash);
       document.getElementById('sellRecordIncomeCheck').checked = true;
 
       updateSellPreview();
@@ -4443,6 +4567,8 @@
             ...createSampleStore(),
             cashBalance: 0,
             includeCashInAllocation: false,
+            autoSyncCash: true,
+            cashAnchorAt: '',
             transactions: [],
             assets: [],
             salesHistory: []
@@ -4554,14 +4680,23 @@
         }
         const idx = store.transactions.findIndex((t) => t.id === id);
         if (idx !== -1) {
+          const prevTx = store.transactions[idx];
+          const prevEffect = Number(prevTx.cashSyncedEffect) || 0;
+          let nextEffect = prevEffect;
+          if (!prevTx.beforeCashAnchor) {
+            nextEffect = store.autoSyncCash ? (editTxTypeState === 'income' ? amt : -Math.abs(amt)) : 0;
+            const deltaDiff = roundMoney(nextEffect - prevEffect, 2);
+            if (deltaDiff !== 0) applyCashDelta(deltaDiff);
+          }
           store.transactions[idx] = {
-            ...store.transactions[idx],
+            ...prevTx,
             type: editTxTypeState,
             amount: amt,
             date: validTxDate,
             hour: document.getElementById('editTxHour').value || '',
             category: document.getElementById('editTxCategory').value,
-            note
+            note,
+            cashSyncedEffect: nextEffect
           };
           persistStore();
           closeModal('editTxModal');
@@ -4602,13 +4737,23 @@
           return;
         }
         const feePctVal = isSavings ? 0 : (parseRate(document.getElementById('lotFeePctInput').value) || 0);
+        const feeAmtVal = isSavings ? 0 : roundMoney(qty * uPrice * (feePctVal / 100), 2);
+        const totalLotCost = roundMoney(qty * uPrice + feeAmtVal, 2);
+        const existingLot = lotId ? (asset.lots || []).find((l) => l.id === lotId) : null;
+        const prevDeducted = Number(existingLot?.cashDeducted) || 0;
+        const shouldDeductCash = Boolean(document.getElementById('lotDeductCashCheck')?.checked);
+        const nextDeducted = shouldDeductCash ? totalLotCost : 0;
+        const cashDiff = roundMoney(prevDeducted - nextDeducted, 2);
+        if (cashDiff !== 0) applyCashDelta(cashDiff);
+
         const lotObj = {
           id: lotId || makeId('lot'),
           date: validLotDate,
           quantity: qty,
           unitPrice: uPrice,
           feePct: feePctVal,
-          fee: isSavings ? 0 : roundMoney(qty * uPrice * (feePctVal / 100), 2),
+          fee: feeAmtVal,
+          cashDeducted: nextDeducted,
           interestRate: isSavings ? rate : undefined,
           termMonths: isSavings ? parseInt(document.getElementById('lotTermSelect').value, 10) : undefined,
           payoutType: isSavings ? document.getElementById('lotPayoutTypeSelect').value : undefined,
@@ -4654,6 +4799,11 @@
           showToast('Please enter asset name and buy price', true);
           return;
         }
+        const initialCostTotal = roundMoney(qty * firstPrice + buyFeeAmt, 2);
+        const deductInitialCash = Boolean(document.getElementById('naDeductCashCheck')?.checked);
+        if (deductInitialCash && initialCostTotal > 0) {
+          applyCashDelta(-initialCostTotal);
+        }
         const newAsset = {
           id: makeId('asset'),
           name,
@@ -4675,6 +4825,7 @@
               unitPrice: firstPrice,
               feePct: buyFeePct,
               fee: buyFeeAmt,
+              cashDeducted: deductInitialCash ? initialCostTotal : 0,
               interestRate: isSavings ? rate : undefined,
               termMonths,
               payoutType,
@@ -4752,6 +4903,9 @@
         const sellFeeAmt = roundMoney(grossProceeds * (sellFeePct / 100), 2);
         const proceeds = roundMoney(grossProceeds - sellFeeAmt, 2);
         const realizedPnL = roundMoney(proceeds - costBasis, 2);
+        if (document.getElementById('sellAddProceedsToCashCheck')?.checked && proceeds > 0) {
+          applyCashDelta(proceeds);
+        }
         store.salesHistory.unshift({
           id: makeId('sale'),
           assetId: asset.id,
@@ -4773,7 +4927,10 @@
             type: 'income',
             category: 'dau_tu',
             amount: realizedPnL,
-            note: `${realizedPnL >= 0 ? 'Chốt lời' : 'Chốt lỗ'} ${formatQty(sellQty)} ${asset.unit} ${asset.name}`
+            note: `${realizedPnL >= 0 ? 'Chốt lời' : 'Chốt lỗ'} ${formatQty(sellQty)} ${asset.unit} ${asset.name}`,
+            // Đã cộng toàn bộ tiền thu về (Net Proceeds = Gốc + Lãi) vào Cash ở trên nên đánh dấu không cộng trùng phần Lãi
+            beforeCashAnchor: true,
+            cashSyncedEffect: 0
           });
         }
 
@@ -4801,6 +4958,8 @@
           const grossTotal = roundMoney(grossPerShare * ev.totalQty, 2);
           const tax5Pct = roundMoney(grossTotal * 0.05, 2);
           const netCash = roundMoney(grossTotal - tax5Pct, 2);
+          const divCashEffect = store.autoSyncCash ? netCash : 0;
+          if (divCashEffect !== 0) applyCashDelta(divCashEffect);
 
           asset.dividendTaxDrag = roundMoney((Number(asset.dividendTaxDrag) || 0) + tax5Pct, 2);
           store.transactions.unshift({
@@ -4810,7 +4969,8 @@
             type: 'income',
             category: 'dau_tu',
             amount: netCash,
-            note: `Cổ tức tiền mặt ${asset.ticker || asset.name} (sau thuế 5%)`
+            note: `Cổ tức tiền mặt ${asset.ticker || asset.name} (sau thuế 5%)`,
+            cashSyncedEffect: divCashEffect
           });
           persistStore();
           closeModal('dividendModal');
