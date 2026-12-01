@@ -13,8 +13,10 @@
   <link rel="manifest" href="./manifest.json" />
   <title>MyFin — Personal Finance &amp; Portfolio</title>
 
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tailwind CSS (đã biên dịch sẵn -> không cần tải Tailwind CDN mỗi lần mở app).
+       Nếu sau này thêm class Tailwind mới mà không thấy hiệu lực: tạm bật lại dòng dưới hoặc build lại CSS.
+  <script src="https://cdn.tailwindcss.com"></script> -->
+  <style id="tw-build">*,:after,:before{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgba(59,130,246,.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/*! tailwindcss v3.4.19 | MIT License | https://tailwindcss.com*/*,:after,:before{box-sizing:border-box;border:0 solid #e5e7eb}:after,:before{--tw-content:""}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;-o-tab-size:4;tab-size:4;font-family:ui-sans-serif,system-ui,sans-serif,Apple Color Emoji,Segoe UI Emoji,Segoe UI Symbol,Noto Color Emoji;font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0}fieldset,legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::-moz-placeholder,textarea::-moz-placeholder{opacity:1;color:#9ca3af}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.container{width:100%}@media (min-width:640px){.container{max-width:640px}}@media (min-width:768px){.container{max-width:768px}}@media (min-width:1024px){.container{max-width:1024px}}@media (min-width:1280px){.container{max-width:1280px}}@media (min-width:1536px){.container{max-width:1536px}}.pointer-events-none{pointer-events:none}.visible{visibility:visible}.fixed{position:fixed}.absolute{position:absolute}.relative{position:relative}.sticky{position:sticky}.inset-0{inset:0}.inset-x-0{left:0;right:0}.inset-x-4{left:1rem;right:1rem}.bottom-0{bottom:0}.left-3{left:.75rem}.right-2{right:.5rem}.top-0{top:0}.top-1\/2{top:50%}.top-16{top:4rem}.z-30{z-index:30}.z-50{z-index:50}.col-span-2{grid-column:span 2/span 2}.col-span-3{grid-column:span 3/span 3}.col-span-9{grid-column:span 9/span 9}.mx-auto{margin-left:auto;margin-right:auto}.my-2{margin-top:.5rem;margin-bottom:.5rem}.mb-0\.5{margin-bottom:.125rem}.mb-1{margin-bottom:.25rem}.mb-1\.5{margin-bottom:.375rem}.mt-0\.5{margin-top:.125rem}.mt-1{margin-top:.25rem}.mt-1\.5{margin-top:.375rem}.mt-2{margin-top:.5rem}.block{display:block}.inline{display:inline}.flex{display:flex}.inline-flex{display:inline-flex}.grid{display:grid}.hidden{display:none}.h-1\.5{height:.375rem}.h-10{height:2.5rem}.h-11{height:2.75rem}.h-12{height:3rem}.h-2{height:.5rem}.h-2\.5{height:.625rem}.h-3{height:.75rem}.h-4{height:1rem}.h-6{height:1.5rem}.h-7{height:1.75rem}.h-8{height:2rem}.h-9{height:2.25rem}.h-full{height:100%}.max-h-\[380px\]{max-height:380px}.max-h-\[88vh\]{max-height:88vh}.max-h-\[90vh\]{max-height:90vh}.max-h-\[92vh\]{max-height:92vh}.min-h-\[120px\]{min-height:120px}.min-h-screen{min-height:100vh}.w-1\.5{width:.375rem}.w-12{width:3rem}.w-2{width:.5rem}.w-2\.5{width:.625rem}.w-3{width:.75rem}.w-4{width:1rem}.w-6{width:1.5rem}.w-8{width:2rem}.w-\[102px\]{width:102px}.w-\[118px\]{width:118px}.w-\[138px\]{width:138px}.w-\[158px\]{width:158px}.w-full{width:100%}.min-w-0{min-width:0}.max-w-\[260px\]{max-width:260px}.max-w-\[340px\]{max-width:340px}.max-w-\[380px\]{max-width:380px}.max-w-\[400px\]{max-width:400px}.max-w-\[420px\]{max-width:420px}.max-w-\[430px\]{max-width:430px}.max-w-\[92px\]{max-width:92px}.flex-1{flex:1 1 0%}.shrink-0{flex-shrink:0}.-translate-y-1\/2{--tw-translate-y:-50%}.-translate-y-1\/2,.transform{transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}@keyframes pulse{50%{opacity:.5}}.animate-pulse{animation:pulse 2s cubic-bezier(.4,0,.6,1) infinite}.cursor-not-allowed{cursor:not-allowed}.cursor-pointer{cursor:pointer}.select-none{-webkit-user-select:none;-moz-user-select:none;user-select:none}.grid-cols-12{grid-template-columns:repeat(12,minmax(0,1fr))}.grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}.grid-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}.grid-cols-6{grid-template-columns:repeat(6,minmax(0,1fr))}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.items-start{align-items:flex-start}.items-end{align-items:flex-end}.items-center{align-items:center}.items-baseline{align-items:baseline}.justify-end{justify-content:flex-end}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-0\.5{gap:.125rem}.gap-1{gap:.25rem}.gap-1\.5{gap:.375rem}.gap-2{gap:.5rem}.gap-2\.5{gap:.625rem}.gap-3{gap:.75rem}.gap-x-2\.5{-moz-column-gap:.625rem;column-gap:.625rem}.gap-x-3{-moz-column-gap:.75rem;column-gap:.75rem}.gap-y-0\.5{row-gap:.125rem}.gap-y-1{row-gap:.25rem}.gap-y-2{row-gap:.5rem}.space-y-0\.5>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(.125rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.125rem*var(--tw-space-y-reverse))}.space-y-1>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(.25rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.25rem*var(--tw-space-y-reverse))}.space-y-1\.5>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(.375rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.375rem*var(--tw-space-y-reverse))}.space-y-2>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(.5rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.5rem*var(--tw-space-y-reverse))}.space-y-2\.5>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(.625rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.625rem*var(--tw-space-y-reverse))}.space-y-3>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(.75rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.75rem*var(--tw-space-y-reverse))}.space-y-3\.5>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(.875rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.875rem*var(--tw-space-y-reverse))}.space-y-4>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1rem*var(--tw-space-y-reverse))}.divide-y>:not([hidden])~:not([hidden]){--tw-divide-y-reverse:0;border-top-width:calc(1px*(1 - var(--tw-divide-y-reverse)));border-bottom-width:calc(1px*var(--tw-divide-y-reverse))}.overflow-hidden{overflow:hidden}.overflow-x-auto{overflow-x:auto}.overflow-y-auto{overflow-y:auto}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.break-all{word-break:break-all}.rounded{border-radius:.25rem}.rounded-2xl{border-radius:1rem}.rounded-full{border-radius:9999px}.rounded-lg{border-radius:.5rem}.rounded-md{border-radius:.375rem}.rounded-xl{border-radius:.75rem}.border{border-width:1px}.bg-black\/70{background-color:rgba(0,0,0,.7)}.bg-black\/75{background-color:rgba(0,0,0,.75)}.bg-transparent{background-color:transparent}.p-0\.5{padding:.125rem}.p-1{padding:.25rem}.p-2{padding:.5rem}.p-2\.5{padding:.625rem}.p-3{padding:.75rem}.p-3\.5{padding:.875rem}.p-4{padding:1rem}.p-5{padding:1.25rem}.p-8{padding:2rem}.px-0\.5{padding-left:.125rem;padding-right:.125rem}.px-1\.5{padding-left:.375rem;padding-right:.375rem}.px-2{padding-left:.5rem;padding-right:.5rem}.px-2\.5{padding-left:.625rem;padding-right:.625rem}.px-3{padding-left:.75rem;padding-right:.75rem}.px-3\.5{padding-left:.875rem;padding-right:.875rem}.px-4{padding-left:1rem;padding-right:1rem}.py-0\.5{padding-top:.125rem;padding-bottom:.125rem}.py-1{padding-top:.25rem;padding-bottom:.25rem}.py-1\.5{padding-top:.375rem;padding-bottom:.375rem}.py-2{padding-top:.5rem;padding-bottom:.5rem}.py-2\.5{padding-top:.625rem;padding-bottom:.625rem}.py-3{padding-top:.75rem;padding-bottom:.75rem}.py-8{padding-top:2rem;padding-bottom:2rem}.pb-0\.5{padding-bottom:.125rem}.pb-1{padding-bottom:.25rem}.pb-1\.5{padding-bottom:.375rem}.pb-2\.5{padding-bottom:.625rem}.pb-24{padding-bottom:6rem}.pb-3\.5{padding-bottom:.875rem}.pl-2\.5{padding-left:.625rem}.pl-9{padding-left:2.25rem}.pr-0\.5{padding-right:.125rem}.pr-6{padding-right:1.5rem}.pr-8{padding-right:2rem}.pt-0\.5{padding-top:.125rem}.pt-1{padding-top:.25rem}.pt-1\.5{padding-top:.375rem}.pt-2{padding-top:.5rem}.pt-2\.5{padding-top:.625rem}.text-left{text-align:left}.text-center{text-align:center}.text-right{text-align:right}.text-2xl{font-size:1.5rem;line-height:2rem}.text-\[10px\]{font-size:10px}.text-\[11px\]{font-size:11px}.text-\[9px\]{font-size:9px}.text-base{font-size:1rem;line-height:1.5rem}.text-lg{font-size:1.125rem;line-height:1.75rem}.text-sm{font-size:.875rem;line-height:1.25rem}.text-xs{font-size:.75rem;line-height:1rem}.font-bold{font-weight:700}.font-extrabold{font-weight:800}.font-medium{font-weight:500}.font-normal{font-weight:400}.font-semibold{font-weight:600}.uppercase{text-transform:uppercase}.tabular-nums{--tw-numeric-spacing:tabular-nums;font-variant-numeric:var(--tw-ordinal) var(--tw-slashed-zero) var(--tw-numeric-figure) var(--tw-numeric-spacing) var(--tw-numeric-fraction)}.leading-none{line-height:1}.leading-relaxed{line-height:1.625}.leading-snug{line-height:1.375}.leading-tight{line-height:1.25}.tracking-tight{letter-spacing:-.025em}.tracking-wider{letter-spacing:.05em}.tracking-widest{letter-spacing:.1em}.text-white{--tw-text-opacity:1;color:rgb(255 255 255/var(--tw-text-opacity,1))}.underline{text-decoration-line:underline}.decoration-dotted{text-decoration-style:dotted}.underline-offset-2{text-underline-offset:2px}.opacity-30{opacity:.3}.opacity-40{opacity:.4}.opacity-70{opacity:.7}.shadow-2xl{--tw-shadow:0 25px 50px -12px rgba(0,0,0,.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color)}.shadow-2xl,.shadow-xl{box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.shadow-xl{--tw-shadow:0 20px 25px -5px rgba(0,0,0,.1),0 8px 10px -6px rgba(0,0,0,.1);--tw-shadow-colored:0 20px 25px -5px var(--tw-shadow-color),0 8px 10px -6px var(--tw-shadow-color)}.outline-none{outline:2px solid transparent;outline-offset:2px}.outline{outline-style:solid}.blur{--tw-blur:blur(8px)}.blur,.filter{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.transition{transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,-webkit-backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter,-webkit-backdrop-filter;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:.15s}.transition-all{transition-property:all;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:.15s}.hover\:underline:hover{text-decoration-line:underline}.hover\:opacity-80:hover{opacity:.8}.hover\:opacity-85:hover{opacity:.85}.hover\:opacity-90:hover{opacity:.9}@media (min-width:640px){.sm\:absolute{position:absolute}.sm\:sticky{position:sticky}.sm\:min-h-\[840px\]{min-height:840px}.sm\:w-\[172px\]{width:172px}.sm\:max-w-\[440px\]{max-width:440px}.sm\:items-center{align-items:center}.sm\:rounded-\[28px\]{border-radius:28px}.sm\:py-4{padding-top:1rem;padding-bottom:1rem}}</style>
   <!-- Google Fonts: Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -459,12 +461,42 @@
 
           <div class="relative">
             <span id="searchIconSlot" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted-label"></span>
-            <input type="text" id="cfSearchInput" oninput="renderCashflowTab()" placeholder="Search by note or category..." class="input-minimal w-full h-9 pl-9 pr-3 rounded-xl text-xs" />
+            <input type="text" id="cfSearchInput" oninput="onCfSearchInput()" placeholder="Tìm: gui xe, ca phe... (không cần dấu, dấu phẩy = hoặc)" class="input-minimal w-full h-9 pl-9 pr-8 rounded-xl text-xs" />
+            <button type="button" id="cfSearchClearBtn" onclick="clearCfSearch()" class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg text-dim text-sm font-bold">&times;</button>
           </div>
 
-          <div id="cfFilterSummary" class="hidden surface-elevated rounded-xl px-3 py-2 flex items-center justify-between text-xs">
-            <span id="cfFilterCount" class="text-dim">0 transactions</span>
-            <span id="cfFilterTotal" class="font-bold tabular-nums">0 ₫</span>
+          <!-- Purpose / Tag filter (gom theo mục đích chi tiêu) -->
+          <div class="surface-card rounded-2xl p-2.5 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-bold">Lọc theo mục đích</span>
+              <div class="flex items-center gap-1">
+                <button type="button" id="cfScopeBtn" onclick="toggleCfAllTime()" class="btn-ghost px-2 py-0.5 rounded-lg text-[10px] font-semibold">Kỳ đã chọn</button>
+                <button type="button" onclick="openCfSavedFilterForm()" class="btn-ghost px-2 py-0.5 rounded-lg text-[10px] font-semibold">+ Nhóm lọc</button>
+              </div>
+            </div>
+            <div id="cfPurposeChips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+
+            <!-- Inline create / edit saved filter -->
+            <div id="cfSavedFilterForm" class="hidden surface-elevated rounded-xl p-2.5 space-y-2">
+              <input type="hidden" id="cfSfEditId" />
+              <div class="text-[11px] font-bold" id="cfSfFormTitle">Tạo nhóm lọc</div>
+              <input type="text" id="cfSfName" placeholder="Tên nhóm (VD: Ăn nhà hàng)" class="input-minimal w-full h-8 px-2.5 rounded-xl text-xs font-semibold" />
+              <input type="text" id="cfSfKeywords" placeholder="Từ khóa, cách nhau dấu phẩy (VD: nha hang, lau, nuong, buffet)" class="input-minimal w-full h-8 px-2.5 rounded-xl text-xs" />
+              <p class="text-[10px] text-muted-label leading-snug">Giao dịch có ghi chú chứa <strong>bất kỳ</strong> từ khóa nào sẽ được gom vào nhóm. Không phân biệt dấu / hoa thường.</p>
+              <div class="flex items-center gap-1.5">
+                <button type="button" id="cfSfDeleteBtn" onclick="deleteCfSavedFilter()" class="hidden btn-ghost h-8 px-3 rounded-xl text-[11px] font-bold text-negative">Xóa</button>
+                <button type="button" onclick="closeCfSavedFilterForm()" class="btn-ghost h-8 px-3 rounded-xl text-[11px] font-semibold">Hủy</button>
+                <button type="button" onclick="saveCfSavedFilter()" class="btn-primary flex-1 h-8 rounded-xl text-[11px] font-bold">Lưu nhóm</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="cfFilterSummary" class="hidden surface-elevated rounded-xl px-3 py-2 space-y-1 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <span id="cfFilterCount" class="text-dim">0 transactions</span>
+              <span id="cfFilterTotal" class="font-bold tabular-nums">0 ₫</span>
+            </div>
+            <div id="cfFilterSubline" class="flex items-center justify-between gap-2 text-[10px] text-muted-label"></div>
           </div>
         </div>
 
@@ -637,7 +669,12 @@
             <div id="pfAllocationLegend" class="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-dim"></div>
           </div>
 
-          <div id="pfChannelPills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+          <div class="flex items-center gap-1.5">
+            <div id="pfChannelPills" class="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+            <button type="button" id="pfReorderBtn" onclick="togglePfReorderMode()" class="btn-ghost h-8 px-2.5 rounded-xl text-[11px] font-bold shrink-0" title="Sắp xếp thứ tự nhóm &amp; tài sản">&#8645; Sắp xếp</button>
+          </div>
+
+          <div id="pfReorderPanel" class="hidden surface-card rounded-2xl p-3 space-y-2"></div>
 
           <div id="pfAssetList" class="space-y-3"></div>
         </div>
@@ -1133,6 +1170,46 @@
       </div>
     </div>
 
+    <!-- 4B. Edit Asset Info Modal (giữ nguyên toàn bộ lot) -->
+    <div id="editAssetModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-3">
+      <div class="surface-card w-full max-w-[420px] rounded-2xl p-4 space-y-3 shadow-2xl max-h-[92vh] overflow-y-auto">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-bold">Sửa thông tin tài sản</h3>
+            <p id="eaLotHint" class="text-[11px] text-muted-label">Toàn bộ lot mua vẫn được giữ nguyên</p>
+          </div>
+          <button type="button" onclick="closeModal('editAssetModal')" class="text-xs text-dim font-semibold">Close</button>
+        </div>
+        <form id="editAssetForm" class="space-y-3">
+          <input type="hidden" id="eaAssetId" />
+          <div>
+            <label class="text-[11px] text-muted-label block mb-1">Channel</label>
+            <select id="eaChannel" onchange="onEditAssetChannelChange()" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold"></select>
+          </div>
+          <div id="eaPresetBox" class="hidden">
+            <label id="eaPresetLabel" class="text-[11px] text-muted-label block mb-1">Chọn nhanh</label>
+            <select id="eaPreset" onchange="onEditAssetPresetPick()" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold"></select>
+          </div>
+          <div>
+            <label class="text-[11px] text-muted-label block mb-1">Tên tài sản</label>
+            <input type="text" id="eaName" required class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[11px] text-muted-label block mb-1">Mã lấy giá (Ticker)</label>
+              <input type="text" id="eaTicker" placeholder="VD: VESAF, FPT..." class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold uppercase" />
+            </div>
+            <div>
+              <label class="text-[11px] text-muted-label block mb-1">Đơn vị</label>
+              <input type="text" id="eaUnit" required class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold" />
+            </div>
+          </div>
+          <button type="submit" class="btn-primary w-full h-10 rounded-xl text-xs font-bold">Lưu thay đổi</button>
+          <button type="button" onclick="promptDeleteAsset(document.getElementById('eaAssetId').value)" class="btn-ghost w-full h-9 rounded-xl text-xs font-bold text-negative">Xóa tài sản này</button>
+        </form>
+      </div>
+    </div>
+
     <!-- 5. Sell Asset Modal -->
     <div id="sellAssetModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-3">
       <div class="surface-card w-full max-w-[420px] rounded-2xl p-4 space-y-3 shadow-2xl max-h-[92vh] overflow-y-auto">
@@ -1433,9 +1510,6 @@
           </button>
         </div>
 
-        <!-- Live Breakdown Reference -->
-        <div id="wsChannelBreakdownBox" class="surface-elevated rounded-xl p-2.5 space-y-1 text-[11px]"></div>
-
         <form id="wealthSnapshotForm" class="space-y-3">
           <input type="hidden" id="wsOriginalMonth" />
 
@@ -1457,20 +1531,27 @@
 
           <p id="wsOverwriteNotice" class="hidden text-[11px] font-semibold px-2.5 py-1.5 rounded-xl surface-elevated text-dim"></p>
 
-          <div class="grid grid-cols-2 gap-2">
-            <div>
-              <label class="text-[11px] text-muted-label block mb-1">Invested Assets (VNĐ)</label>
-              <input type="text" id="wsInvestedInput" inputmode="decimal" required oninput="onWsComponentInput(this, event)" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+          <!-- Per-asset breakdown, grouped by channel (tap a group to edit each asset) -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <label class="text-[11px] font-bold">Chi tiết tài sản đầu tư</label>
+              <button type="button" onclick="refillWsItemsFromLive()" class="text-[10px] font-semibold underline text-dim">Lấy lại số liệu hiện tại</button>
             </div>
-            <div>
-              <label class="text-[11px] text-muted-label block mb-1">Cash Balance (VNĐ)</label>
-              <input type="text" id="wsCashInput" inputmode="decimal" oninput="onWsComponentInput(this, event)" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+            <div id="wsItemsBox" class="space-y-1.5"></div>
+            <div class="surface-elevated rounded-xl px-3 py-2 flex items-center justify-between text-xs">
+              <span class="text-dim">Tổng đầu tư</span>
+              <span id="wsInvestedSum" class="font-extrabold tabular-nums">0 ₫</span>
             </div>
           </div>
 
           <div>
-            <label class="text-[11px] font-bold block mb-1">Confirmed Total Wealth (VNĐ)</label>
-            <input type="text" id="wsTotalInput" inputmode="decimal" required oninput="formatMoneyInput(this, true, 2, event)" class="input-minimal w-full h-11 px-3 rounded-xl text-base font-extrabold tabular-nums" />
+            <label class="text-[11px] text-muted-label block mb-1">Cash Balance (VNĐ)</label>
+            <input type="text" id="wsCashInput" inputmode="decimal" oninput="onWsCashInput(this, event)" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
+          </div>
+
+          <div class="surface-elevated rounded-xl px-3 py-2.5 flex items-center justify-between">
+            <span class="text-[11px] font-bold">Tổng tài sản chốt</span>
+            <span id="wsTotalDisplay" class="text-base font-extrabold tabular-nums">0 ₫</span>
           </div>
 
           <div>
@@ -1773,6 +1854,10 @@
         portfolioLockEnabled: false,
         portfolioPinHash: '',
         lastPriceSync: '',
+        channelOrder: ASSET_CHANNELS.map((c) => c.id),
+        savedFilters: [
+          { id: 'sf_nha_hang', name: 'Ăn nhà hàng', kw: 'nha hang, lau, nuong, buffet' }
+        ],
         chipUsage: { 'Cà phê': 6, 'Ăn sáng': 5, 'Gửi xe': 5, 'Tiền nhà': 3, 'Lương tháng về': 4 },
         expenseCategories: JSON.parse(JSON.stringify(DEFAULT_EXPENSE_CATEGORIES)),
         incomeCategories: JSON.parse(JSON.stringify(DEFAULT_INCOME_SOURCES)),
@@ -1799,6 +1884,11 @@
           { id: 'tx_7', date: `${ym}-18`, hour: '10h', type: 'income', category: 'dau_tu', amount: 2400000, note: 'Cổ tức tiền mặt FPT', beforeCashAnchor: true },
           { id: 'tx_8', date: `${ym}-20`, hour: '20h', type: 'expense', category: 'phat_trien', amount: 1350000, note: 'Khóa học chuyên môn', beforeCashAnchor: true },
           { id: 'tx_9', date: `${ym}-25`, hour: '08h', type: 'expense', category: 'di_chuyen', amount: 95000, note: 'Đổ xăng', beforeCashAnchor: true },
+          { id: 'tx_12', date: `${ym}-03`, hour: '08h', type: 'expense', category: 'di_chuyen', amount: 5000, note: 'Gửi xe công ty', beforeCashAnchor: true },
+          { id: 'tx_13', date: `${ym}-08`, hour: '19h', type: 'expense', category: 'di_chuyen', amount: 10000, note: 'Gửi xe Vincom', beforeCashAnchor: true },
+          { id: 'tx_14', date: `${ym}-09`, hour: '08h', type: 'expense', category: 'an_uong', amount: 55000, note: 'Cà phê Highlands', beforeCashAnchor: true },
+          { id: 'tx_15', date: `${ym}-14`, hour: '20h', type: 'expense', category: 'an_uong', amount: 850000, note: 'Lẩu Manwah sinh nhật', beforeCashAnchor: true },
+          { id: 'tx_16', date: `${ym}-16`, hour: '12h', type: 'expense', category: 'an_uong', amount: 420000, note: 'Nhà hàng Hải sản tiếp khách', beforeCashAnchor: true },
           { id: 'tx_11', date: DEFAULT_TODAY, hour: '09h', type: 'expense', category: 'an_uong', amount: 35000, note: 'Cà phê', beforeCashAnchor: true }
         ],
         assets: [
@@ -1915,7 +2005,7 @@
 
     // Portfolio & Performance State
     let portfolioSubView = 'assets';
-    let pfChannelFilter = 'all';
+    let pfChannelFilter = '';
     let expandedAssetIds = new Set(['asset_gold_9999']);
     let invTimeRange = 'all';
     let invCustomStart = '2025-01-01';
@@ -1938,6 +2028,43 @@
     let syncOpenTickerEditorIds = new Set();
     let syncInProgress = false;
     let cashInputDirty = false;
+
+    // Assets: reorder mode + compact lot list (inline edit, paging)
+    let pfReorderMode = false;
+    const LOT_PAGE_SIZE = 5;
+    let lotVisibleCount = {};          // { assetId: number of lots shown }
+    let inlineLotEdit = null;          // { assetId, lotId }
+    let inlineLotDraft = null;         // { dateIso, dateText, qty, price, feePct, note }
+
+    // Cashflow: purpose / tag filter
+    let cfPurpose = '';                // '' | 'tag:<label>' | 'sf:<id>'
+    let cfAllTime = false;             // true = search across all transactions
+    let cfDayLimit = 40;               // render at most N day-groups (perf)
+    let cfSearchTimer = null;
+
+    // Wealth snapshot draft (per-asset editing)
+    let wsDraftItems = [];             // [{ k, n, c, v, custom }]
+    let wsExpandedGroups = new Set();
+
+    // Text normalizer for accent-insensitive matching (Vietnamese)
+    function normText(s) {
+      return String(s || '')
+        .normalize('NFD')
+        .replace(/[̀-ͯ]/g, '')
+        .replace(/[đĐ]/g, 'd')
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function getOrderedChannels() {
+      const order = Array.isArray(store.channelOrder) ? store.channelOrder : [];
+      const rank = (id) => {
+        const i = order.indexOf(id);
+        return i === -1 ? 999 : i;
+      };
+      return [...ASSET_CHANNELS].sort((a, b) => rank(a.id) - rank(b.id));
+    }
 
     // ==================== AUTO-CASH (ANCHOR + DELTA SYNC) HELPERS ====================
     function applyCashDelta(delta) {
@@ -2382,13 +2509,25 @@
       merged.portfolioLockEnabled = Boolean(merged.portfolioLockEnabled && merged.portfolioPinHash);
       merged.portfolioPinHash = String(merged.portfolioPinHash || '');
 
+      // Thứ tự nhóm tài sản do người dùng sắp xếp
+      const validIds = ASSET_CHANNELS.map((c) => c.id);
+      const rawOrder = Array.isArray(merged.channelOrder) ? merged.channelOrder.filter((id) => validIds.includes(id)) : [];
+      merged.channelOrder = Array.from(new Set([...rawOrder, ...validIds]));
+
+      // Nhóm lọc Cashflow đã lưu
+      merged.savedFilters = Array.isArray(merged.savedFilters)
+        ? merged.savedFilters
+            .filter((f) => f && f.id && f.name)
+            .map((f) => ({ id: String(f.id), name: String(f.name), kw: String(f.kw || '') }))
+        : [];
+
       // Chuẩn hóa mỗi tháng tối đa 1 bản ghi duy nhất (YYYY-MM)
       const byMonth = {};
       merged.wealthHistory.forEach((item) => {
         if (!item) return;
         const mKey = String(item.month || (item.date ? item.date.slice(0, 7) : '')).trim();
         if (/^\d{4}-\d{2}$/.test(mKey)) {
-          byMonth[mKey] = {
+          const rec = {
             month: mKey,
             date: item.date || `${mKey}-01`,
             investedValue: roundMoney(Number(item.investedValue) || 0, 2),
@@ -2396,6 +2535,13 @@
             totalWealth: roundMoney(Number(item.totalWealth) || 0, 2),
             note: String(item.note || '')
           };
+          // Chi tiết từng tài sản (gọn nhẹ: n = tên, c = nhóm, v = giá trị)
+          if (Array.isArray(item.items) && item.items.length) {
+            rec.items = item.items
+              .filter((it) => it && (it.n || Number(it.v)))
+              .map((it) => ({ n: String(it.n || ''), c: String(it.c || 'other'), v: Math.round(Number(it.v) || 0) }));
+          }
+          byMonth[mKey] = rec;
         }
       });
       merged.wealthHistory = Object.values(byMonth).sort((a, b) => a.month.localeCompare(b.month));
@@ -2411,9 +2557,34 @@
       return merged;
     }
 
+    // Bỏ các trường mặc định (rỗng / 0 / false) để dữ liệu lưu & đồng bộ nhẹ hơn
+    function compactStoreForSave(src) {
+      const out = { ...src };
+      out.transactions = (src.transactions || []).map((t) => {
+        const o = { ...t };
+        if (!o.hour) delete o.hour;
+        if (!Number(o.cashSyncedEffect)) delete o.cashSyncedEffect;
+        if (!o.beforeCashAnchor) delete o.beforeCashAnchor;
+        delete o.arrivalTime;
+        return o;
+      });
+      out.assets = (src.assets || []).map((a) => ({
+        ...a,
+        lots: (a.lots || []).map((l) => {
+          const o = { ...l };
+          if (!Number(o.fee)) delete o.fee;
+          if (!Number(o.feePct)) delete o.feePct;
+          if (!Number(o.cashDeducted)) delete o.cashDeducted;
+          if (!o.note) delete o.note;
+          return o;
+        })
+      }));
+      return out;
+    }
+
     function saveLocalVault(dataObj) {
       try {
-        localStorage.setItem(LOCAL_VAULT_KEY, JSON.stringify(dataObj));
+        localStorage.setItem(LOCAL_VAULT_KEY, JSON.stringify(compactStoreForSave(dataObj)));
       } catch (_) {}
     }
 
@@ -2427,15 +2598,34 @@
       return createSampleStore();
     }
 
+    // Lưu máy ngay lập tức, gộp nhiều thao tác liên tiếp thành 1 lần đẩy lên Cloud
+    let cloudPushTimer = null;
     function persistStore() {
       saveLocalVault(store);
+      clearTimeout(cloudPushTimer);
+      cloudPushTimer = setTimeout(() => {
+        cloudPushTimer = null;
+        if (typeof window.pushMyFinCloudVault === 'function') {
+          window.pushMyFinCloudVault(compactStoreForSave(store));
+        }
+      }, 700);
+    }
+
+    function flushCloudPush() {
+      if (!cloudPushTimer) return;
+      clearTimeout(cloudPushTimer);
+      cloudPushTimer = null;
       if (typeof window.pushMyFinCloudVault === 'function') {
-        window.pushMyFinCloudVault(store);
+        window.pushMyFinCloudVault(compactStoreForSave(store));
       }
     }
+    window.addEventListener('pagehide', flushCloudPush);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) flushCloudPush(); });
 
     window.onMyFinCloudUpdate = function (remoteData) {
       if (!remoteData) return;
+      // Đang có thay đổi cục bộ chờ đẩy lên -> giữ bản trên máy (tránh bị ghi đè bởi bản cũ)
+      if (cloudPushTimer) return;
       store = migrateStoreIfNeeded(remoteData);
       saveLocalVault(store);
       applyTheme(store.theme || 'light');
@@ -3158,11 +3348,13 @@
 
     function setCfTypeFilter(f) {
       cfTypeFilter = f;
+      cfDayLimit = 40;
       renderCashflowTab();
     }
 
     function toggleCfCategoryFilter(catId) {
       cfCategoryFilter = cfCategoryFilter === catId ? 'all' : catId;
+      cfDayLimit = 40;
       renderCashflowTab();
     }
 
@@ -3278,30 +3470,79 @@
           : 'cf-filter-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold btn-ghost shrink-0';
       });
 
-      const q = (document.getElementById('cfSearchInput').value || '').trim().toLowerCase();
-      const filtered = periodTxs.filter((t) => {
+      const rawQ = (document.getElementById('cfSearchInput').value || '').trim();
+      const clearBtn = document.getElementById('cfSearchClearBtn');
+      if (clearBtn) clearBtn.classList.toggle('hidden', !rawQ);
+      const searchGroups = parseCfSearch(rawQ);
+
+      const scopeBtn = document.getElementById('cfScopeBtn');
+      if (scopeBtn) {
+        scopeBtn.textContent = cfAllTime ? 'Mọi thời gian' : 'Kỳ đã chọn';
+        scopeBtn.className = cfAllTime
+          ? 'btn-primary px-2 py-0.5 rounded-lg text-[10px] font-bold'
+          : 'btn-ghost px-2 py-0.5 rounded-lg text-[10px] font-semibold';
+      }
+
+      // Nguồn dữ liệu cho bộ lọc: kỳ đang chọn hoặc toàn bộ lịch sử
+      const sourceTxs = cfAllTime ? store.transactions : periodTxs;
+      const baseFiltered = sourceTxs.filter((t) => {
         if (cfTypeFilter === 'income' && t.type !== 'income') return false;
         if (cfTypeFilter === 'expense' && t.type !== 'expense') return false;
         if (cfTypeFilter === 'large' && !(t.type === 'expense' && Number(t.amount) >= 1000000)) return false;
         if (cfCategoryFilter !== 'all' && t.category !== cfCategoryFilter) return false;
-        if (q) {
+        if (searchGroups.length) {
           const meta = getCategoryMeta(t.type, t.category);
-          return (t.note || '').toLowerCase().includes(q) || meta.name.toLowerCase().includes(q);
+          const hay = normText(`${t.note || ''} ${meta.name}`);
+          return searchGroups.some((words) => words.every((w) => hay.includes(w)));
         }
         return true;
       });
 
-      const showSummary = cfTypeFilter !== 'all' || cfCategoryFilter !== 'all' || q !== '';
+      renderCfPurposeChips(baseFiltered);
+      const purposeKws = getCfPurposeKeywords();
+      const filtered = purposeKws
+        ? baseFiltered.filter((t) => {
+            const n = normText(t.note);
+            return purposeKws.some((k) => n.includes(k));
+          })
+        : baseFiltered;
+
+      const showSummary = cfTypeFilter !== 'all' || cfCategoryFilter !== 'all' || rawQ !== '' || Boolean(cfPurpose) || cfAllTime;
       const sumBox = document.getElementById('cfFilterSummary');
       sumBox.classList.toggle('hidden', !showSummary);
       if (showSummary) {
-        const sumAmt = filtered.reduce((acc, item) => acc + (Number(item.amount) || 0), 0);
-        document.getElementById('cfFilterCount').textContent = `${filtered.length} transactions`;
-        document.getElementById('cfFilterTotal').textContent = formatVND(sumAmt);
+        let sumExp = 0;
+        let sumInc = 0;
+        filtered.forEach((t) => {
+          const a = Number(t.amount) || 0;
+          if (t.type === 'income') sumInc += a; else sumExp += a;
+        });
+        const purposeLabel = getCfPurposeLabel();
+        document.getElementById('cfFilterCount').textContent = `${filtered.length} giao dịch${purposeLabel ? ' • ' + purposeLabel : ''}${cfAllTime ? ' • mọi thời gian' : ''}`;
+        const totalEl = document.getElementById('cfFilterTotal');
+        if (sumExp > 0 && sumInc !== 0) {
+          totalEl.innerHTML = `<span class="text-negative">-${formatVND(sumExp)}</span> <span class="text-muted-label">/</span> <span class="${sumInc >= 0 ? 'text-positive' : 'text-negative'}">${formatVND(sumInc, true)}</span>`;
+        } else if (sumInc !== 0) {
+          totalEl.innerHTML = `<span class="${sumInc >= 0 ? 'text-positive' : 'text-negative'}">${formatVND(sumInc, true)}</span>`;
+        } else {
+          totalEl.innerHTML = `<span class="${sumExp > 0 ? 'text-negative' : ''}">${sumExp > 0 ? '-' : ''}${formatVND(sumExp)}</span>`;
+        }
+        const avg = filtered.length ? (sumExp + Math.abs(sumInc)) / filtered.length : 0;
+        let actionHtml = '';
+        if (cfPurpose.startsWith('sf:')) {
+          actionHtml = `<button type="button" onclick="openCfSavedFilterForm('${cfPurpose.slice(3)}')" class="font-semibold underline text-dim">Sửa nhóm</button>`;
+        } else if (rawQ || cfPurpose.startsWith('tag:')) {
+          actionHtml = `<button type="button" onclick="openCfSavedFilterForm('', true)" class="font-semibold underline text-dim">Lưu thành nhóm lọc</button>`;
+        }
+        document.getElementById('cfFilterSubline').innerHTML = `
+          <span class="tabular-nums">TB ${formatVND(Math.round(avg))}/lần</span>
+          <span class="flex items-center gap-2">${actionHtml}<button type="button" onclick="resetCfFilters()" class="font-semibold underline text-dim">Bỏ lọc</button></span>
+        `;
       }
 
       const incCard = document.getElementById('cfIncomeTimelineCard');
-      if (incTxs.length > 0 && (cfTypeFilter === 'all' || cfTypeFilter === 'income')) {
+      const hideTimeline = Boolean(cfPurpose) || rawQ !== '' || cfAllTime;
+      if (!hideTimeline && incTxs.length > 0 && (cfTypeFilter === 'all' || cfTypeFilter === 'income')) {
         incCard.classList.remove('hidden');
         document.getElementById('cfIncomeTimelineTitle').textContent = `Income Arrival Timeline (${incTxs.length})`;
         const incSubEl = document.getElementById('cfIncomeTimelineSub');
@@ -3311,7 +3552,7 @@
         const body = document.getElementById('cfIncomeTimelineBody');
         body.classList.toggle('hidden', !cfIncomeExpanded);
         const sortedInc = [...incTxs].sort((a, b) => b.date.localeCompare(a.date));
-        body.innerHTML = sortedInc.map((inc) => {
+        body.innerHTML = cfIncomeExpanded ? sortedInc.map((inc) => {
           const meta = getCategoryMeta('income', inc.category);
           return `
             <div onclick="openEditTxModal('${inc.id}')" class="surface-elevated p-2.5 rounded-xl flex items-center justify-between gap-2 cursor-pointer">
@@ -3322,14 +3563,14 @@
               <span class="text-xs font-extrabold tabular-nums shrink-0 ${getTxAmountColorClass(inc)}">${formatTxSignedVND(inc)}</span>
             </div>
           `;
-        }).join('');
+        }).join('') : '';
       } else {
         incCard.classList.add('hidden');
       }
 
       const dailyEl = document.getElementById('cfDailyList');
       if (!filtered.length) {
-        dailyEl.innerHTML = `<div class="surface-card rounded-2xl p-8 text-center text-xs text-muted-label">No matching transactions in this period.</div>`;
+        dailyEl.innerHTML = `<div class="surface-card rounded-2xl p-8 text-center text-xs text-muted-label">Không có giao dịch phù hợp${cfAllTime ? '' : ' trong kỳ này'}.</div>`;
         return;
       }
 
@@ -3339,7 +3580,9 @@
         byDate[t.date].push(t);
       });
 
-      const dates = Object.keys(byDate).sort((a, b) => b.localeCompare(a));
+      const allDates = Object.keys(byDate).sort((a, b) => b.localeCompare(a));
+      const dates = allDates.slice(0, cfDayLimit);
+      const hiddenDays = allDates.length - dates.length;
       dailyEl.innerHTML = dates.map((d) => {
         const items = byDate[d];
         let dInc = 0, dExp = 0;
@@ -3378,7 +3621,227 @@
             </div>
           </div>
         `;
+      }).join('') + (hiddenDays > 0 ? `
+        <button type="button" onclick="cfDayLimit += 40; renderCashflowTab();" class="btn-ghost w-full h-10 rounded-2xl text-xs font-bold">
+          Xem thêm ${Math.min(40, hiddenDays)} ngày (còn ${hiddenDays})
+        </button>
+      ` : '');
+    }
+
+    // ==================== CASHFLOW: PURPOSE / TAG FILTER ====================
+    let cfRenderedPurposes = [];
+
+    // "gui xe, ca phe" -> [['gui','xe'], ['ca','phe']]  (dấu phẩy = HOẶC, khoảng trắng = VÀ)
+    function parseCfSearch(raw) {
+      return String(raw || '')
+        .split(/[,;|]/)
+        .map((part) => normText(part).split(' ').filter(Boolean))
+        .filter((words) => words.length > 0);
+    }
+
+    function getAllTagLabels() {
+      const map = new Map();
+      [...(store.expenseCategories || []), ...(store.incomeCategories || [])].forEach((c) => {
+        (c.chips || []).forEach((ch) => {
+          const k = normText(ch);
+          if (k && !map.has(k)) map.set(k, ch);
+        });
+      });
+      return map;
+    }
+
+    // Gom giao dịch theo tag: ghi chú chứa tên tag (VD "Gửi xe Vincom" -> tag "Gửi xe")
+    function computePurposeTags(txs) {
+      const tagMap = getAllTagLabels();
+      const tagKeys = Array.from(tagMap.keys()).sort((a, b) => b.length - a.length);
+      const agg = new Map();
+      txs.forEach((t) => {
+        const n = normText(t.note);
+        if (!n) return;
+        let matched = tagKeys.filter((k) => n.includes(k));
+        matched = matched.filter((k) => !matched.some((o) => o !== k && o.includes(k)));
+        const entries = matched.length
+          ? matched.map((k) => ({ key: k, label: tagMap.get(k) }))
+          : [{ key: n, label: String(t.note).trim() }];
+        entries.forEach(({ key, label }) => {
+          const cur = agg.get(key) || { key, label, amt: 0, count: 0 };
+          cur.amt += Math.abs(Number(t.amount) || 0);
+          cur.count += 1;
+          agg.set(key, cur);
+        });
+      });
+      // Tag dùng nhiều lần (gửi xe, cà phê...) lên trước, sau đó mới tới số tiền
+      return Array.from(agg.values()).sort((a, b) => b.count - a.count || b.amt - a.amt);
+    }
+
+    function getSavedFilterKeywords(sf) {
+      return String(sf?.kw || '').split(/[,;|]/).map((k) => normText(k)).filter(Boolean);
+    }
+
+    function getCfPurposeKeywords() {
+      if (!cfPurpose) return null;
+      if (cfPurpose.startsWith('sf:')) {
+        const sf = (store.savedFilters || []).find((f) => f.id === cfPurpose.slice(3));
+        if (!sf) { cfPurpose = ''; return null; }
+        const kws = getSavedFilterKeywords(sf);
+        return kws.length ? kws : null;
+      }
+      if (cfPurpose.startsWith('tag:')) return [cfPurpose.slice(4)];
+      return null;
+    }
+
+    function getCfPurposeLabel() {
+      if (cfPurpose.startsWith('sf:')) {
+        const sf = (store.savedFilters || []).find((f) => f.id === cfPurpose.slice(3));
+        return sf ? sf.name : '';
+      }
+      if (cfPurpose.startsWith('tag:')) {
+        const hit = cfRenderedPurposes.find((p) => p.value === cfPurpose);
+        return hit ? hit.label : cfPurpose.slice(4);
+      }
+      return '';
+    }
+
+    function renderCfPurposeChips(txs) {
+      const slot = document.getElementById('cfPurposeChips');
+      if (!slot) return;
+      const list = [];
+      (store.savedFilters || []).forEach((sf) => {
+        const kws = getSavedFilterKeywords(sf);
+        let amt = 0, count = 0;
+        txs.forEach((t) => {
+          const n = normText(t.note);
+          if (kws.some((k) => n.includes(k))) { amt += Math.abs(Number(t.amount) || 0); count++; }
+        });
+        list.push({ value: `sf:${sf.id}`, label: sf.name, amt, count, saved: true });
+      });
+      const tags = computePurposeTags(txs);
+      const MAX_TAGS = 16;
+      tags.slice(0, MAX_TAGS).forEach((tg) => list.push({ value: `tag:${tg.key}`, label: tg.label, amt: tg.amt, count: tg.count, saved: false }));
+      if (cfPurpose.startsWith('tag:') && !list.some((p) => p.value === cfPurpose)) {
+        const hit = tags.find((tg) => `tag:${tg.key}` === cfPurpose);
+        list.push({ value: cfPurpose, label: hit ? hit.label : cfPurpose.slice(4), amt: hit ? hit.amt : 0, count: hit ? hit.count : 0, saved: false });
+      }
+      cfRenderedPurposes = list;
+
+      if (!list.length) {
+        slot.innerHTML = `<span class="text-[11px] text-muted-label py-1">Chưa có giao dịch để gom nhóm.</span>`;
+        return;
+      }
+      slot.innerHTML = list.map((p, i) => {
+        const active = cfPurpose === p.value;
+        return `<button type="button" onclick="pickCfPurpose(${i})" class="px-2.5 py-1 rounded-full text-[11px] shrink-0 flex items-center gap-1 ${active ? 'btn-primary font-bold' : 'btn-ghost font-semibold'}">
+          ${p.saved ? '<span>&#9733;</span>' : ''}<span>${escapeHtml(p.label)}</span>
+          <span class="tabular-nums ${active ? '' : 'text-muted-label'} font-medium">${formatCompactVND(p.amt)}${p.count ? ' · ' + p.count : ''}</span>
+        </button>`;
       }).join('');
+    }
+
+    function pickCfPurpose(idx) {
+      const p = cfRenderedPurposes[idx];
+      if (!p) return;
+      cfPurpose = cfPurpose === p.value ? '' : p.value;
+      cfDayLimit = 40;
+      renderCashflowTab();
+    }
+
+    function onCfSearchInput() {
+      clearTimeout(cfSearchTimer);
+      cfSearchTimer = setTimeout(() => {
+        cfDayLimit = 40;
+        renderCashflowTab();
+      }, 160);
+    }
+
+    function clearCfSearch() {
+      document.getElementById('cfSearchInput').value = '';
+      cfDayLimit = 40;
+      renderCashflowTab();
+    }
+
+    function toggleCfAllTime() {
+      cfAllTime = !cfAllTime;
+      cfDayLimit = 40;
+      renderCashflowTab();
+    }
+
+    function resetCfFilters() {
+      cfPurpose = '';
+      cfTypeFilter = 'all';
+      cfCategoryFilter = 'all';
+      cfAllTime = false;
+      cfDayLimit = 40;
+      document.getElementById('cfSearchInput').value = '';
+      renderCashflowTab();
+    }
+
+    function openCfSavedFilterForm(editId = '', prefillFromCurrent = false) {
+      const form = document.getElementById('cfSavedFilterForm');
+      const existing = editId ? (store.savedFilters || []).find((f) => f.id === editId) : null;
+      document.getElementById('cfSfEditId').value = existing ? existing.id : '';
+      document.getElementById('cfSfFormTitle').textContent = existing ? `Sửa nhóm lọc • ${existing.name}` : 'Tạo nhóm lọc';
+      document.getElementById('cfSfDeleteBtn').classList.toggle('hidden', !existing);
+      let name = existing ? existing.name : '';
+      let kw = existing ? existing.kw : '';
+      if (!existing && prefillFromCurrent) {
+        const q = (document.getElementById('cfSearchInput').value || '').trim();
+        const tagLabel = cfPurpose.startsWith('tag:') ? getCfPurposeLabel() : '';
+        kw = [tagLabel, q].filter(Boolean).join(', ');
+        name = tagLabel || q;
+      }
+      document.getElementById('cfSfName').value = name;
+      document.getElementById('cfSfKeywords').value = kw;
+      form.classList.remove('hidden');
+      document.getElementById(name ? 'cfSfKeywords' : 'cfSfName').focus();
+    }
+
+    function closeCfSavedFilterForm() {
+      document.getElementById('cfSavedFilterForm').classList.add('hidden');
+    }
+
+    function saveCfSavedFilter() {
+      const name = document.getElementById('cfSfName').value.trim();
+      const kw = document.getElementById('cfSfKeywords').value.trim();
+      if (!name || !kw) {
+        showToast('Nhập tên nhóm và ít nhất 1 từ khóa', true);
+        return;
+      }
+      const editId = document.getElementById('cfSfEditId').value;
+      if (!Array.isArray(store.savedFilters)) store.savedFilters = [];
+      if (editId) {
+        const sf = store.savedFilters.find((f) => f.id === editId);
+        if (sf) { sf.name = name; sf.kw = kw; }
+        cfPurpose = `sf:${editId}`;
+      } else {
+        const id = makeId('sf');
+        store.savedFilters.push({ id, name, kw });
+        cfPurpose = `sf:${id}`;
+        document.getElementById('cfSearchInput').value = '';
+      }
+      persistStore();
+      closeCfSavedFilterForm();
+      renderCashflowTab();
+      showToast(`Đã lưu nhóm lọc "${name}"`);
+    }
+
+    function deleteCfSavedFilter() {
+      const editId = document.getElementById('cfSfEditId').value;
+      const sf = (store.savedFilters || []).find((f) => f.id === editId);
+      if (!sf) return;
+      openConfirm({
+        title: `Xóa nhóm lọc "${sf.name}"?`,
+        desc: 'Chỉ xóa nhóm lọc, các giao dịch vẫn được giữ nguyên.',
+        confirmText: 'Xóa',
+        danger: true,
+        onOk: () => {
+          store.savedFilters = store.savedFilters.filter((f) => f.id !== editId);
+          if (cfPurpose === `sf:${editId}`) cfPurpose = '';
+          persistStore();
+          closeCfSavedFilterForm();
+          renderCashflowTab();
+          showToast('Đã xóa nhóm lọc');
+        }
+      });
     }
 
     // ==================== EDIT TRANSACTION MODAL ====================
@@ -4136,16 +4599,53 @@
         return `<span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full" style="background-color:${c.color}"></span><span>${escapeHtml(c.name)} ${pct.toFixed(1)}%</span></span>`;
       }).join('');
 
-      const pills = [{ id: 'all', name: `All (${evaluatedAll.length})` }]
-        .concat(ASSET_CHANNELS.map((c) => ({ id: c.id, name: `${c.name} (${chTotals[c.id].count})`, count: chTotals[c.id].count })).filter((x) => x.count > 0));
-      document.getElementById('pfChannelPills').innerHTML = pills.map((p) =>
-        `<button type="button" onclick="pfChannelFilter='${p.id}'; renderPortfolioTab();" class="px-3 py-1.5 rounded-xl text-xs font-semibold shrink-0 ${pfChannelFilter === p.id ? 'btn-primary font-bold' : 'btn-ghost text-dim'}">${escapeHtml(p.name)}</button>`
-      ).join('');
+      // Nhóm tài sản theo thứ tự người dùng tự sắp xếp (bỏ mục "All")
+      const orderedChannels = getOrderedChannels();
+      const activeGroups = orderedChannels.filter((c) => chTotals[c.id].count > 0);
+      if (!activeGroups.some((c) => c.id === pfChannelFilter)) {
+        pfChannelFilter = activeGroups.length ? activeGroups[0].id : '';
+      }
+      document.getElementById('pfChannelPills').innerHTML = activeGroups.map((c) => {
+        const on = pfChannelFilter === c.id;
+        return `<button type="button" onclick="selectPfChannel('${c.id}')" class="px-3 py-1.5 rounded-xl text-xs shrink-0 flex items-center gap-1.5 ${on ? 'btn-primary font-bold' : 'btn-ghost text-dim font-semibold'}"><span class="w-1.5 h-1.5 rounded-full" style="background-color:${c.color}"></span><span>${escapeHtml(c.name)}</span><span class="tabular-nums opacity-70">${chTotals[c.id].count}</span></button>`;
+      }).join('');
 
-      const shownAssets = pfChannelFilter === 'all' ? evaluatedAll : evaluatedAll.filter((a) => a.channel === pfChannelFilter);
+      const reorderBtn = document.getElementById('pfReorderBtn');
+      if (reorderBtn) {
+        const base = 'h-8 px-2.5 rounded-xl text-[11px] font-bold shrink-0';
+        reorderBtn.className = `${pfReorderMode ? 'btn-primary' : 'btn-ghost'} ${base}${activeGroups.length ? '' : ' hidden'}`;
+        reorderBtn.innerHTML = pfReorderMode ? 'Xong' : '&#8645; Sắp xếp';
+      }
+      renderPfReorderPanel(activeGroups, chTotals);
+
       const listEl = document.getElementById('pfAssetList');
-      if (!shownAssets.length) {
-        listEl.innerHTML = `<div class="surface-card rounded-2xl p-8 text-center text-xs text-muted-label">No assets in this channel yet.</div>`;
+      const shownAssets = evaluatedAll.filter((a) => a.channel === pfChannelFilter);
+      if (!evaluatedAll.length) {
+        listEl.innerHTML = `<div class="surface-card rounded-2xl p-8 text-center text-xs text-muted-label">Chưa có tài sản nào. Bấm <strong>New</strong> để thêm tài sản đầu tiên.</div>`;
+      } else if (pfReorderMode) {
+        const chName = getChannelMeta(pfChannelFilter).name;
+        listEl.innerHTML = `
+          <div class="surface-card rounded-2xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold">Thứ tự tài sản • ${escapeHtml(chName)}</span>
+              <span class="text-[10px] text-muted-label">Chọn nhóm ở trên để đổi</span>
+            </div>
+            <div class="divide-y rounded-xl surface-elevated" style="border-color: var(--border-hairline);">
+              ${shownAssets.map((a, i) => `
+                <div class="flex items-center justify-between gap-2 px-2.5 py-2">
+                  <div class="min-w-0">
+                    <div class="text-xs font-bold truncate">${escapeHtml(a.name)}</div>
+                    <div class="text-[10px] text-muted-label tabular-nums">${formatVND(a.totalVal)}</div>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" ${i === 0 ? 'disabled' : ''} onclick="moveAssetInGroup('${a.id}', -1)" class="btn-ghost w-8 h-8 rounded-lg text-xs font-extrabold ${i === 0 ? 'opacity-30' : ''}">&uarr;</button>
+                    <button type="button" ${i === shownAssets.length - 1 ? 'disabled' : ''} onclick="moveAssetInGroup('${a.id}', 1)" class="btn-ghost w-8 h-8 rounded-lg text-xs font-extrabold ${i === shownAssets.length - 1 ? 'opacity-30' : ''}">&darr;</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
       } else {
         listEl.innerHTML = shownAssets.map((a) => {
           const ch = getChannelMeta(a.channel);
@@ -4166,7 +4666,7 @@
                     </div>
                     <h3 class="text-sm font-extrabold mt-1 leading-snug truncate" title="${escapeHtml(a.name)}">${escapeHtml(a.name)}</h3>
                   </div>
-                  <button type="button" onclick="promptDeleteAsset('${a.id}')" class="text-[11px] text-muted-label hover:text-negative font-semibold shrink-0">Delete</button>
+                  <button type="button" onclick="openEditAssetModal('${a.id}')" class="btn-ghost h-7 px-2.5 rounded-lg text-[11px] font-bold shrink-0" title="Sửa tên, mã, đơn vị, nhóm — giữ nguyên các lot">&#9998; Sửa</button>
                 </div>
 
                 ${!isSavings ? `
@@ -4259,65 +4759,384 @@
                   <button type="button" onclick="openLotModal('${a.id}')" class="btn-primary h-8 rounded-xl text-[11px] font-bold">+ Lot</button>
                   ${hasDividend ? `<button type="button" onclick="openDividendModal('${a.id}')" class="btn-ghost h-8 rounded-xl text-[11px] font-bold">Dividend</button>` : ''}
                   <button type="button" onclick="openSellAssetModal('${a.id}')" class="btn-ghost h-8 rounded-xl text-[11px] font-bold">${isSavings ? 'Redeem' : 'Sell'}</button>
-                  <button type="button" onclick="toggleExpandAsset('${a.id}')" class="btn-ghost h-8 rounded-xl text-[11px] font-semibold text-dim tabular-nums">
+                  <button type="button" onclick="toggleExpandAsset('${a.id}')" class="${expanded ? 'surface-elevated' : 'btn-ghost'} h-8 rounded-xl text-[11px] font-semibold text-dim tabular-nums">
                     ${a.detailedLots.length} ${a.detailedLots.length === 1 ? 'Lot' : 'Lots'} ${expanded ? '&#9652;' : '&#9662;'}
                   </button>
                 </div>
               </div>
 
-              ${expanded ? `
-                <div class="p-3.5 pt-0 space-y-2">
-                  ${a.detailedLots.map((lot, idx) => {
-                    const sm = lot.savMetrics;
-                    return `
-                    <div class="surface-elevated rounded-xl p-2.5 text-xs space-y-1">
-                      <div class="flex items-center justify-between">
-                        <span class="font-bold tabular-nums">Lot #${a.detailedLots.length - idx} • ${formatDateDMY(lot.date)}</span>
-                        <div class="flex items-center gap-2 text-[11px]">
-                          <button type="button" onclick="openLotModal('${a.id}','${lot.id}')" class="text-dim font-semibold underline">Edit</button>
-                          <button type="button" onclick="promptDeleteLot('${a.id}','${lot.id}')" class="text-negative font-semibold">Remove</button>
-                        </div>
-                      </div>
-                      ${!isSavings ? `
-                        <div class="flex justify-between text-[11px] text-dim">
-                          <span>${formatQty(lot.qty)} ${escapeHtml(a.unit)} @ ${formatUnitVND(lot.uPrice)}${lot.fee > 0 ? ` (+fee ${formatVND(lot.fee)})` : ''}</span>
-                          <span class="tabular-nums font-semibold" style="color:var(--text-main)">${formatVND(lot.cost)}</span>
-                        </div>
-                        <div class="flex justify-between text-[11px]">
-                          <span class="text-dim">${lot.note ? escapeHtml(lot.note) : `${lot.days}d held`}</span>
-                          <span class="font-bold tabular-nums ${lot.pnl >= 0 ? 'text-positive' : 'text-negative'}">${formatVND(lot.pnl, true)} (${formatCagrLabel(lot.lotCagr)})</span>
-                        </div>
-                      ` : `
-                        <div class="flex justify-between text-[11px] text-dim">
-                          <span>${sm.rate}%/yr &rarr; <strong class="text-positive">Net ${sm.netAnnualRate.toFixed(2)}%</strong> (APY ${sm.effectiveApy.toFixed(2)}%) • ${sm.termMonths > 0 ? `${sm.termMonths}M` : 'Non-term'}</span>
-                          <span class="tabular-nums font-bold" style="color:var(--text-main)">${formatVND(lot.cost)}</span>
-                        </div>
-                        <div class="flex flex-wrap items-center justify-between gap-1 text-[10px] text-muted-label">
-                          <span>${escapeHtml(formatSavingsPayoutLabel(sm.payoutType, sm.payoutDay))}${sm.tax5Pct ? ' • 5% Tax' : ''}</span>
-                          <span>${sm.maturityDate ? (sm.isMatured ? `Matured ${formatDateDMY(sm.maturityDate)}` : `Matures ${formatDateDMY(sm.maturityDate)} • ${sm.remainingDays}d left`) : `Held ${sm.heldDays}d`}</span>
-                        </div>
-                        <div class="flex justify-between text-[11px] pt-1 hairline-t">
-                          <span class="text-dim">Accrued (${sm.heldDays}${sm.totalTermDays ? '/' + sm.totalTermDays : ''}d):</span>
-                          <span class="font-bold tabular-nums text-positive">+${formatVND(sm.totalEarnedNet)}</span>
-                        </div>
-                        ${sm.isMonthly ? `
-                          <div class="flex justify-between text-[10px] text-muted-label">
-                            <span>Paid (${sm.paidEvents.length}): +${formatVND(sm.paidNetTotal)}</span>
-                            <span>Unpaid: +${formatVND(sm.unpaidNet)}</span>
-                          </div>
-                        ` : ''}
-                        ${lot.note ? `<div class="text-[10px] text-muted-label truncate">${escapeHtml(lot.note)}</div>` : ''}
-                      `}
-                    </div>
-                  `;}).join('')}
-                </div>
-              ` : ''}
+              ${expanded ? renderLotListHtml(a) : ''}
             </div>
           `;
         }).join('');
       }
 
       renderPerformanceSubView();
+    }
+
+    // ==================== ASSETS: GROUP ORDER & ASSET ORDER ====================
+    function selectPfChannel(chId) {
+      pfChannelFilter = chId;
+      renderPortfolioTab();
+    }
+
+    function togglePfReorderMode() {
+      pfReorderMode = !pfReorderMode;
+      renderPortfolioTab();
+    }
+
+    function renderPfReorderPanel(activeGroups, chTotals) {
+      const panel = document.getElementById('pfReorderPanel');
+      if (!panel) return;
+      panel.classList.toggle('hidden', !pfReorderMode);
+      if (!pfReorderMode) {
+        panel.innerHTML = '';
+        return;
+      }
+      panel.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold">Thứ tự nhóm tài sản</span>
+          <span class="text-[10px] text-muted-label">Áp dụng cho thanh lọc ở trên</span>
+        </div>
+        <div class="divide-y rounded-xl surface-elevated" style="border-color: var(--border-hairline);">
+          ${activeGroups.map((c, i) => `
+            <div class="flex items-center justify-between gap-2 px-2.5 py-1.5">
+              <button type="button" onclick="selectPfChannel('${c.id}')" class="flex items-center gap-2 min-w-0 text-left">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${c.color}"></span>
+                <span class="text-xs ${pfChannelFilter === c.id ? 'font-extrabold underline' : 'font-semibold'} truncate">${escapeHtml(c.name)}</span>
+                <span class="text-[10px] text-muted-label tabular-nums">${chTotals[c.id].count} • ${formatCompactVND(chTotals[c.id].val)}</span>
+              </button>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" ${i === 0 ? 'disabled' : ''} onclick="moveChannelOrder('${c.id}', -1)" class="btn-ghost w-8 h-8 rounded-lg text-xs font-extrabold ${i === 0 ? 'opacity-30' : ''}">&uarr;</button>
+                <button type="button" ${i === activeGroups.length - 1 ? 'disabled' : ''} onclick="moveChannelOrder('${c.id}', 1)" class="btn-ghost w-8 h-8 rounded-lg text-xs font-extrabold ${i === activeGroups.length - 1 ? 'opacity-30' : ''}">&darr;</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function moveChannelOrder(chId, dir) {
+      const activeIds = getOrderedChannels()
+        .filter((c) => store.assets.some((a) => a.channel === c.id))
+        .map((c) => c.id);
+      const pos = activeIds.indexOf(chId);
+      const neighbor = activeIds[pos + dir];
+      if (pos === -1 || !neighbor) return;
+      const order = getOrderedChannels().map((c) => c.id);
+      const i1 = order.indexOf(chId);
+      const i2 = order.indexOf(neighbor);
+      [order[i1], order[i2]] = [order[i2], order[i1]];
+      store.channelOrder = order;
+      persistStore();
+      renderPortfolioTab();
+    }
+
+    function moveAssetInGroup(assetId, dir) {
+      const asset = store.assets.find((a) => a.id === assetId);
+      if (!asset) return;
+      const groupIdx = store.assets
+        .map((a, i) => (a.channel === asset.channel ? i : -1))
+        .filter((i) => i !== -1);
+      const myPos = groupIdx.indexOf(store.assets.indexOf(asset));
+      const target = groupIdx[myPos + dir];
+      if (target === undefined) return;
+      const src = groupIdx[myPos];
+      [store.assets[src], store.assets[target]] = [store.assets[target], store.assets[src]];
+      persistStore();
+      renderPortfolioTab();
+    }
+
+    // ==================== ASSETS: COMPACT LOT LIST + INLINE EDIT ====================
+    function renderLotListHtml(a) {
+      const lots = a.detailedLots;
+      const isSavings = a.channel === 'tiet_kiem';
+      if (!lots.length) {
+        return `<div class="px-3.5 pb-3.5 text-[11px] text-muted-label">Chưa có lot nào.</div>`;
+      }
+      let visible = lotVisibleCount[a.id] || LOT_PAGE_SIZE;
+      if (inlineLotEdit && inlineLotEdit.assetId === a.id) {
+        const editIdx = lots.findIndex((l) => l.id === inlineLotEdit.lotId);
+        if (editIdx >= visible) visible = editIdx + 1;
+      }
+      const shown = lots.slice(0, visible);
+      const remaining = lots.length - shown.length;
+
+      const rowsHtml = shown.map((lot, idx) => {
+        const num = lots.length - idx;
+        const isOpen = Boolean(inlineLotEdit && inlineLotEdit.assetId === a.id && inlineLotEdit.lotId === lot.id);
+        const sm = lot.savMetrics;
+        const rowMain = !isSavings ? `
+          <div class="min-w-0">
+            <div class="text-[11px] font-bold tabular-nums truncate">#${num} · ${formatDateDMY(lot.date)}${lot.note ? ` <span class="font-medium text-muted-label">· ${escapeHtml(lot.note)}</span>` : ''}</div>
+            <div class="text-[10px] text-dim tabular-nums truncate">${formatQty(lot.qty)} ${escapeHtml(a.unit)} @ ${formatUnitVND(lot.uPrice)}${lot.fee > 0 ? ' +phí' : ''}</div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-[11px] font-semibold tabular-nums">${formatVND(lot.cost)}</div>
+            <div class="text-[10px] font-bold tabular-nums ${lot.pnl >= 0 ? 'text-positive' : 'text-negative'}">${formatVND(lot.pnl, true)}</div>
+          </div>
+        ` : `
+          <div class="min-w-0">
+            <div class="text-[11px] font-bold tabular-nums truncate">#${num} · ${formatDateDMY(lot.date)} · ${sm.termMonths > 0 ? sm.termMonths + 'M' : 'KKH'}</div>
+            <div class="text-[10px] text-dim tabular-nums truncate">${sm.rate}%/yr${sm.maturityDate ? (sm.isMatured ? ' · Đã đáo hạn' : ` · Đáo hạn ${formatDateDMY(sm.maturityDate)}`) : ''}</div>
+          </div>
+          <div class="text-right shrink-0">
+            <div class="text-[11px] font-semibold tabular-nums">${formatVND(lot.cost)}</div>
+            <div class="text-[10px] font-bold tabular-nums text-positive">+${formatVND(sm.totalEarnedNet)}</div>
+          </div>
+        `;
+        return `
+          <div class="${isOpen ? 'surface-card' : ''}">
+            <button type="button" onclick="toggleInlineLot('${a.id}','${lot.id}')" class="w-full text-left px-2.5 py-2 flex items-center justify-between gap-2">
+              ${rowMain}
+            </button>
+            ${isOpen ? (isSavings ? renderSavingsLotDetailHtml(a, lot) : renderInlineLotFormHtml(a, lot)) : ''}
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="px-3.5 pb-3.5">
+          <div class="flex items-center justify-between text-[10px] text-muted-label px-0.5 pb-1.5">
+            <span>${lots.length} lot • mới nhất trước</span>
+            <span>Chạm 1 dòng để sửa</span>
+          </div>
+          <div class="surface-elevated rounded-xl overflow-hidden divide-y" style="border-color: var(--border-hairline);">
+            ${rowsHtml}
+          </div>
+          ${remaining > 0 ? `
+            <button type="button" onclick="showMoreLots('${a.id}')" class="w-full mt-1.5 h-8 rounded-xl btn-ghost text-[11px] font-bold">
+              Xem thêm ${Math.min(20, remaining)} lot (còn ${remaining})
+            </button>
+          ` : (visible > LOT_PAGE_SIZE ? `
+            <button type="button" onclick="collapseLots('${a.id}')" class="w-full mt-1.5 h-8 rounded-xl btn-ghost text-[11px] font-semibold text-dim">Thu gọn</button>
+          ` : '')}
+        </div>
+      `;
+    }
+
+    function renderInlineLotFormHtml(a, lot) {
+      const d = inlineLotDraft || {};
+      return `
+        <div class="px-2.5 pb-2.5 space-y-2">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[10px] text-muted-label block mb-0.5">Ngày mua</label>
+              <input type="text" inputmode="numeric" maxlength="10" value="${escapeHtml(d.dateText || '')}" oninput="this.value = formatDMYMask(this.value); this.classList.remove('input-error'); inlineLotDraft.dateText = this.value;" class="input-minimal w-full h-8 px-2.5 rounded-lg text-xs font-semibold tabular-nums" />
+            </div>
+            <div>
+              <label class="text-[10px] text-muted-label block mb-0.5">Số lượng (${escapeHtml(a.unit)})</label>
+              <input type="text" inputmode="decimal" value="${escapeHtml(d.qty || '')}" oninput="formatInputWithDots(this, event); inlineLotDraft.qty = this.value; updateInlineLotPreview();" class="input-minimal w-full h-8 px-2.5 rounded-lg text-xs font-bold tabular-nums" />
+            </div>
+            <div>
+              <label class="text-[10px] text-muted-label block mb-0.5">Giá mua / ${escapeHtml(a.unit)}</label>
+              <input type="text" inputmode="decimal" value="${escapeHtml(d.price || '')}" oninput="formatInputWithDots(this, event); inlineLotDraft.price = this.value; updateInlineLotPreview();" class="input-minimal w-full h-8 px-2.5 rounded-lg text-xs font-bold tabular-nums" />
+            </div>
+            <div>
+              <label class="text-[10px] text-muted-label block mb-0.5">Phí mua (%)</label>
+              <input type="text" inputmode="decimal" value="${escapeHtml(d.feePct || '0')}" oninput="normalizeRateInput(this); inlineLotDraft.feePct = this.value; updateInlineLotPreview();" class="input-minimal w-full h-8 px-2.5 rounded-lg text-xs font-bold tabular-nums" />
+            </div>
+          </div>
+          <input type="text" value="${escapeHtml(d.note || '')}" oninput="inlineLotDraft.note = this.value" placeholder="Ghi chú (đại lý / ngân hàng...)" class="input-minimal w-full h-8 px-2.5 rounded-lg text-xs" />
+          <div id="inlineLotPreview" class="text-[10px] text-muted-label tabular-nums">${getInlineLotPreviewText()}</div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="promptDeleteLot('${a.id}','${lot.id}')" class="btn-ghost h-8 px-3 rounded-lg text-[11px] font-bold text-negative">Xóa</button>
+            <button type="button" onclick="closeInlineLot()" class="btn-ghost h-8 px-3 rounded-lg text-[11px] font-semibold">Hủy</button>
+            <button type="button" onclick="saveInlineLot()" class="btn-primary flex-1 h-8 rounded-lg text-[11px] font-bold">Lưu lot</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSavingsLotDetailHtml(a, lot) {
+      const sm = lot.savMetrics;
+      return `
+        <div class="px-2.5 pb-2.5 space-y-1 text-[11px]">
+          <div class="flex justify-between text-dim"><span>Net ${sm.netAnnualRate.toFixed(2)}%/yr • APY ${sm.effectiveApy.toFixed(2)}%</span><span>${escapeHtml(formatSavingsPayoutLabel(sm.payoutType, sm.payoutDay))}${sm.tax5Pct ? ' • 5% Tax' : ''}</span></div>
+          <div class="flex justify-between text-dim"><span>Accrued (${sm.heldDays}${sm.totalTermDays ? '/' + sm.totalTermDays : ''}d)</span><span class="font-bold text-positive tabular-nums">+${formatVND(sm.totalEarnedNet)}</span></div>
+          ${sm.isMonthly ? `<div class="flex justify-between text-[10px] text-muted-label"><span>Paid (${sm.paidEvents.length}): +${formatVND(sm.paidNetTotal)}</span><span>Unpaid: +${formatVND(sm.unpaidNet)}</span></div>` : ''}
+          ${sm.maturityDate && !sm.isMatured ? `<div class="text-[10px] text-muted-label">Còn ${sm.remainingDays} ngày đến đáo hạn</div>` : ''}
+          ${lot.note ? `<div class="text-[10px] text-muted-label truncate">${escapeHtml(lot.note)}</div>` : ''}
+          <div class="flex items-center gap-1.5 pt-1">
+            <button type="button" onclick="promptDeleteLot('${a.id}','${lot.id}')" class="btn-ghost h-8 px-3 rounded-lg text-[11px] font-bold text-negative">Xóa</button>
+            <button type="button" onclick="closeInlineLot()" class="btn-ghost h-8 px-3 rounded-lg text-[11px] font-semibold">Đóng</button>
+            <button type="button" onclick="openLotModal('${a.id}','${lot.id}')" class="btn-primary flex-1 h-8 rounded-lg text-[11px] font-bold">Sửa lãi suất / kỳ hạn</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function getInlineLotPreviewText() {
+      if (!inlineLotDraft) return '';
+      const qty = parseMoney(inlineLotDraft.qty);
+      const price = parseMoney(inlineLotDraft.price);
+      const feePct = parseRate(inlineLotDraft.feePct);
+      const fee = roundMoney(qty * price * (feePct / 100), 2);
+      return `Giá vốn lot: ${formatVND(roundMoney(qty * price + fee, 2))}${fee > 0 ? ` (gồm phí ${formatVND(fee)})` : ''}`;
+    }
+
+    function updateInlineLotPreview() {
+      const el = document.getElementById('inlineLotPreview');
+      if (el) el.textContent = getInlineLotPreviewText();
+    }
+
+    function toggleInlineLot(assetId, lotId) {
+      if (inlineLotEdit && inlineLotEdit.assetId === assetId && inlineLotEdit.lotId === lotId) {
+        closeInlineLot();
+        return;
+      }
+      const asset = store.assets.find((a) => a.id === assetId);
+      const lot = asset ? (asset.lots || []).find((l) => l.id === lotId) : null;
+      if (!lot) return;
+      const feePct = lot.feePct !== undefined
+        ? Number(lot.feePct)
+        : ((lot.fee && lot.quantity && lot.unitPrice) ? Number(((lot.fee / (lot.quantity * lot.unitPrice)) * 100).toFixed(4)) : 0);
+      inlineLotEdit = { assetId, lotId };
+      inlineLotDraft = {
+        dateText: formatDateDMY(lot.date || DEFAULT_TODAY),
+        qty: formatNumberEN(Number(lot.quantity) || 0, 4),
+        price: formatNumberEN(Number(lot.unitPrice) || 0, 4),
+        feePct: String(feePct || 0),
+        note: lot.note || ''
+      };
+      renderPortfolioTab();
+    }
+
+    function closeInlineLot() {
+      inlineLotEdit = null;
+      inlineLotDraft = null;
+      renderPortfolioTab();
+    }
+
+    function showMoreLots(assetId) {
+      lotVisibleCount[assetId] = (lotVisibleCount[assetId] || LOT_PAGE_SIZE) + 20;
+      renderPortfolioTab();
+    }
+
+    function collapseLots(assetId) {
+      lotVisibleCount[assetId] = LOT_PAGE_SIZE;
+      inlineLotEdit = null;
+      inlineLotDraft = null;
+      renderPortfolioTab();
+    }
+
+    function saveInlineLot() {
+      if (!inlineLotEdit || !inlineLotDraft) return;
+      const asset = store.assets.find((a) => a.id === inlineLotEdit.assetId);
+      const lot = asset ? (asset.lots || []).find((l) => l.id === inlineLotEdit.lotId) : null;
+      if (!lot) return;
+      const iso = parseDMYToISO(inlineLotDraft.dateText, true);
+      if (!iso) {
+        showToast('Ngày không hợp lệ — nhập theo dd/mm/yyyy', true);
+        return;
+      }
+      const qty = parseMoney(inlineLotDraft.qty);
+      const price = parseMoney(inlineLotDraft.price);
+      const feePct = parseRate(inlineLotDraft.feePct) || 0;
+      if (qty <= 0 || price < 0) {
+        showToast('Số lượng phải > 0 và giá mua không âm', true);
+        return;
+      }
+      const fee = roundMoney(qty * price * (feePct / 100), 2);
+      const total = roundMoney(qty * price + fee, 2);
+      const prevDeducted = Number(lot.cashDeducted) || 0;
+      const nextDeducted = prevDeducted > 0 ? total : 0;
+      const cashDiff = roundMoney(prevDeducted - nextDeducted, 2);
+      if (cashDiff !== 0) applyCashDelta(cashDiff);
+
+      lot.date = iso;
+      lot.quantity = qty;
+      lot.unitPrice = price;
+      lot.feePct = feePct;
+      lot.fee = fee;
+      lot.cashDeducted = nextDeducted;
+      lot.note = String(inlineLotDraft.note || '').trim();
+
+      inlineLotEdit = null;
+      inlineLotDraft = null;
+      persistStore();
+      renderPortfolioTab();
+      showToast('Đã cập nhật lot');
+    }
+
+    // ==================== EDIT ASSET INFO (KEEP ALL LOTS) ====================
+    function openEditAssetModal(assetId) {
+      const asset = store.assets.find((a) => a.id === assetId);
+      if (!asset) return;
+      const isSavings = asset.channel === 'tiet_kiem';
+      const allowed = getOrderedChannels().filter((c) => (isSavings ? c.id === 'tiet_kiem' : c.id !== 'tiet_kiem'));
+      document.getElementById('eaChannel').innerHTML = allowed
+        .map((c) => `<option value="${c.id}" ${c.id === asset.channel ? 'selected' : ''}>${escapeHtml(c.name)}</option>`)
+        .join('');
+      document.getElementById('eaChannel').dataset.prev = asset.channel;
+      document.getElementById('eaAssetId').value = asset.id;
+      document.getElementById('eaName').value = asset.name || '';
+      document.getElementById('eaTicker').value = asset.ticker || '';
+      document.getElementById('eaUnit').value = asset.unit || '';
+      const n = (asset.lots || []).length;
+      document.getElementById('eaLotHint').textContent = `${n} lot mua sẽ được giữ nguyên${isSavings ? ' • Sổ tiết kiệm không đổi được nhóm' : ''}`;
+      renderEditAssetPresetBox();
+      openModal('editAssetModal');
+    }
+
+    function renderEditAssetPresetBox() {
+      const ch = document.getElementById('eaChannel').value;
+      const box = document.getElementById('eaPresetBox');
+      const sel = document.getElementById('eaPreset');
+      const presets = ch === 'vang' ? GOLD_BRAND_PRESETS : (ch === 'quy_dau_tu' ? FUND_PRESETS : null);
+      box.classList.toggle('hidden', !presets);
+      if (!presets) return;
+      document.getElementById('eaPresetLabel').textContent = ch === 'vang' ? 'Chọn nhanh thương hiệu vàng' : 'Chọn nhanh chứng chỉ quỹ';
+      const curTk = document.getElementById('eaTicker').value.trim().toUpperCase();
+      sel.innerHTML = `<option value="">-- Chọn để điền tự động --</option>` +
+        presets.map((p) => `<option value="${p.ticker}" ${p.ticker === curTk ? 'selected' : ''}>${escapeHtml(p.name)} (${p.ticker})</option>`).join('');
+    }
+
+    function onEditAssetChannelChange() {
+      const sel = document.getElementById('eaChannel');
+      const prev = getChannelMeta(sel.dataset.prev || sel.value);
+      const next = getChannelMeta(sel.value);
+      const unitEl = document.getElementById('eaUnit');
+      if (!unitEl.value.trim() || unitEl.value.trim() === prev.defaultUnit) unitEl.value = next.defaultUnit;
+      sel.dataset.prev = sel.value;
+      renderEditAssetPresetBox();
+    }
+
+    function onEditAssetPresetPick() {
+      const tk = document.getElementById('eaPreset').value;
+      const preset = [...GOLD_BRAND_PRESETS, ...FUND_PRESETS].find((p) => p.ticker === tk);
+      if (!preset) return;
+      document.getElementById('eaName').value = preset.name;
+      document.getElementById('eaTicker').value = preset.ticker;
+      document.getElementById('eaUnit').value = preset.unit;
+    }
+
+    function submitEditAsset() {
+      const asset = store.assets.find((a) => a.id === document.getElementById('eaAssetId').value);
+      if (!asset) return;
+      const name = document.getElementById('eaName').value.trim();
+      const unit = document.getElementById('eaUnit').value.trim();
+      const channel = document.getElementById('eaChannel').value || asset.channel;
+      let ticker = document.getElementById('eaTicker').value.trim().toUpperCase();
+      if (!name || !unit) {
+        showToast('Nhập tên tài sản và đơn vị', true);
+        return;
+      }
+      if (!ticker) ticker = inferTickerFromAssetName(name, channel);
+      const priceKeyChanged = ticker !== (asset.ticker || '') || channel !== asset.channel;
+      asset.name = name;
+      asset.unit = unit;
+      asset.channel = channel;
+      asset.ticker = ticker;
+      (store.salesHistory || []).forEach((s) => {
+        if (s.assetId === asset.id) { s.assetName = name; s.channel = channel; }
+      });
+      pfChannelFilter = channel;
+      persistStore();
+      closeModal('editAssetModal');
+      renderPortfolioTab();
+      showToast(`Đã cập nhật ${name} (giữ nguyên ${(asset.lots || []).length} lot)`);
+      if (priceKeyChanged) autoFetchSingleAssetLivePrice(asset.id);
     }
 
     function renderPerformanceSubView() {
@@ -4478,6 +5297,15 @@
       showToast(store.trackWealthHistory ? 'Total Wealth History: ON' : 'Total Wealth History: OFF');
     }
 
+    const WS_OTHER_GROUP = { id: 'other', name: 'Khác', color: '#71717A' };
+
+    function buildLiveWsItems() {
+      return store.assets
+        .map((a) => evaluateAsset(a))
+        .filter((a) => Math.round(a.totalVal) !== 0)
+        .map((a) => ({ k: makeId('wsi'), n: a.name, c: a.channel, v: Math.round(a.totalVal) }));
+    }
+
     function openWealthSnapshotModal(editMonthKey = '') {
       const live = computeCurrentWealthComponents();
       const existing = editMonthKey
@@ -4493,56 +5321,158 @@
         ? `Giá cập nhật lúc: ${store.lastPriceSync}`
         : 'Kiểm tra giá thị trường trước khi chốt mốc';
 
-      const activeChannels = Object.values(live.byChannel).filter((c) => c.val > 0);
-      const breakdownBox = document.getElementById('wsChannelBreakdownBox');
-      if (activeChannels.length > 0 || live.cashVal !== 0) {
-        breakdownBox.innerHTML = `
-          <div class="font-bold text-xs mb-1" style="color: var(--text-main);">Tài sản hiện tại trên hệ thống:</div>
-          ${activeChannels.map((c) => `
-            <div class="flex justify-between">
-              <span class="text-dim">${escapeHtml(c.name)}</span>
-              <span class="font-semibold tabular-nums">${formatVND(c.val)}</span>
-            </div>
-          `).join('')}
-          <div class="flex justify-between pt-1 hairline-t">
-            <span class="text-dim">Cash hiện tại</span>
-            <span class="font-semibold tabular-nums">${formatVND(live.cashVal)}</span>
-          </div>
-        `;
+      if (existing) {
+        if (Array.isArray(existing.items) && existing.items.length) {
+          wsDraftItems = existing.items.map((it) => ({
+            k: makeId('wsi'),
+            n: it.n,
+            c: it.c,
+            v: Number(it.v) || 0,
+            custom: !ASSET_CHANNELS.some((ch) => ch.id === it.c)
+          }));
+          wsExpandedGroups = new Set();
+        } else {
+          // Mốc cũ chưa lưu chi tiết: giữ tổng dưới 1 dòng có thể sửa / tách ra
+          wsDraftItems = Number(existing.investedValue)
+            ? [{ k: makeId('wsi'), n: 'Tổng đầu tư (mốc cũ)', c: 'other', v: Number(existing.investedValue) || 0, custom: true }]
+            : [];
+          wsExpandedGroups = new Set(['other']);
+        }
       } else {
-        breakdownBox.innerHTML = `<div class="text-muted-label">Chưa có tài sản nào — bạn có thể nhập trực tiếp tổng tài sản bên dưới.</div>`;
+        wsDraftItems = buildLiveWsItems();
+        wsExpandedGroups = new Set();
       }
 
       const snapDate = existing ? existing.date : getRealTodayISO();
       document.getElementById('wsDateInput').value = snapDate;
       syncDateDisplay('wsDateInput', 'wsDateDisplay');
 
-      const invVal = existing ? existing.investedValue : live.investedTotal;
       const cashVal = existing ? existing.cashValue : live.cashVal;
-      const totVal = existing ? existing.totalWealth : live.totalWealth;
-
-      document.getElementById('wsInvestedInput').value = formatNumberEN(invVal, 2);
       document.getElementById('wsCashInput').value = cashVal < 0
         ? '-' + formatNumberEN(Math.abs(cashVal), 2)
         : formatNumberEN(cashVal, 2);
-      document.getElementById('wsTotalInput').value = totVal < 0
-        ? '-' + formatNumberEN(Math.abs(totVal), 2)
-        : formatNumberEN(totVal, 2);
       document.getElementById('wsNoteInput').value = existing ? (existing.note || '') : '';
 
+      renderWsItems();
       updateWealthSnapshotMonthStatus();
       openModal('wealthSnapshotModal');
     }
 
-    function onWsComponentInput(el, evt = null) {
-      const isSigned = el && el.id === 'wsCashInput';
-      formatMoneyInput(el, isSigned, 2, evt);
-      const inv = parseMoney(document.getElementById('wsInvestedInput').value);
+    function getWsGroups() {
+      return [...getOrderedChannels(), WS_OTHER_GROUP];
+    }
+
+    function renderWsItems() {
+      const box = document.getElementById('wsItemsBox');
+      if (!box) return;
+      const used = getWsGroups().filter((g) => wsDraftItems.some((it) => it.c === g.id));
+      const addOtherBtn = `<button type="button" onclick="addWsItem('other')" class="text-[10px] font-semibold underline text-dim">+ Thêm khoản khác</button>`;
+      if (!used.length) {
+        box.innerHTML = `<div class="surface-elevated rounded-xl px-3 py-2.5 text-[11px] text-muted-label flex items-center justify-between gap-2"><span>Chưa có tài sản đầu tư.</span>${addOtherBtn}</div>`;
+        updateWsTotals();
+        return;
+      }
+      box.innerHTML = used.map((g) => {
+        const items = wsDraftItems.filter((it) => it.c === g.id);
+        const sub = items.reduce((s, it) => s + (Number(it.v) || 0), 0);
+        const open = wsExpandedGroups.has(g.id);
+        return `
+          <div class="surface-elevated rounded-xl overflow-hidden">
+            <button type="button" onclick="toggleWsGroup('${g.id}')" class="w-full px-3 py-2 flex items-center justify-between gap-2 text-xs text-left">
+              <span class="flex items-center gap-2 min-w-0">
+                <span class="w-2 h-2 rounded-full shrink-0" style="background-color:${g.color}"></span>
+                <span class="font-bold truncate">${escapeHtml(g.name)}</span>
+                <span class="text-[10px] text-muted-label shrink-0">${items.length} khoản</span>
+              </span>
+              <span class="flex items-center gap-2 shrink-0">
+                <span id="wsGroupSum_${g.id}" class="font-bold tabular-nums">${formatVND(sub)}</span>
+                <span class="text-[10px] text-dim">${open ? '&#9652;' : '&#9662; Sửa'}</span>
+              </span>
+            </button>
+            ${open ? `
+              <div class="px-2.5 pb-2.5 space-y-1.5">
+                ${items.map((it) => `
+                  <div class="flex items-center gap-1.5">
+                    ${it.custom
+                      ? `<input type="text" data-ws-name="${it.k}" value="${escapeHtml(it.n)}" oninput="setWsItemName('${it.k}', this.value)" placeholder="Tên khoản" class="input-minimal flex-1 min-w-0 h-8 px-2 rounded-lg text-[11px] font-semibold" />`
+                      : `<span class="flex-1 min-w-0 text-[11px] font-semibold truncate" title="${escapeHtml(it.n)}">${escapeHtml(it.n)}</span>`}
+                    <input type="text" inputmode="decimal" value="${it.v ? formatNumberEN(it.v, 0) : ''}" placeholder="0" oninput="onWsItemValueInput('${it.k}', this, event)" class="input-minimal w-[118px] h-8 px-2 rounded-lg text-[11px] font-bold tabular-nums text-right shrink-0" />
+                    <button type="button" onclick="removeWsItem('${it.k}')" class="w-6 h-8 text-dim text-sm font-bold shrink-0" title="Bỏ khỏi mốc này">&times;</button>
+                  </div>
+                `).join('')}
+                <button type="button" onclick="addWsItem('${g.id}')" class="text-[10px] font-semibold underline text-dim">+ Thêm dòng</button>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('') + `<div class="text-right">${addOtherBtn}</div>`;
+      updateWsTotals();
+    }
+
+    function toggleWsGroup(groupId) {
+      if (wsExpandedGroups.has(groupId)) wsExpandedGroups.delete(groupId);
+      else wsExpandedGroups.add(groupId);
+      renderWsItems();
+    }
+
+    function onWsItemValueInput(key, el, evt = null) {
+      formatMoneyInput(el, false, 0, evt);
+      const it = wsDraftItems.find((x) => x.k === key);
+      if (!it) return;
+      it.v = parseMoney(el.value);
+      const sub = wsDraftItems.filter((x) => x.c === it.c).reduce((s, x) => s + (Number(x.v) || 0), 0);
+      const subEl = document.getElementById(`wsGroupSum_${it.c}`);
+      if (subEl) subEl.textContent = formatVND(sub);
+      updateWsTotals();
+    }
+
+    function setWsItemName(key, val) {
+      const it = wsDraftItems.find((x) => x.k === key);
+      if (it) it.n = val;
+    }
+
+    function addWsItem(groupId) {
+      const k = makeId('wsi');
+      wsDraftItems.push({ k, n: '', c: groupId, v: 0, custom: true });
+      wsExpandedGroups.add(groupId);
+      renderWsItems();
+      const el = document.querySelector(`[data-ws-name="${k}"]`);
+      if (el) el.focus();
+    }
+
+    function removeWsItem(key) {
+      wsDraftItems = wsDraftItems.filter((x) => x.k !== key);
+      renderWsItems();
+    }
+
+    function refillWsItemsFromLive() {
+      const live = computeCurrentWealthComponents();
+      wsDraftItems = buildLiveWsItems();
+      wsExpandedGroups = new Set();
+      document.getElementById('wsCashInput').value = live.cashVal < 0
+        ? '-' + formatNumberEN(Math.abs(live.cashVal), 2)
+        : formatNumberEN(live.cashVal, 2);
+      renderWsItems();
+      showToast('Đã điền lại theo số liệu hiện tại');
+    }
+
+    function getWsTotals() {
+      const invested = roundMoney(wsDraftItems.reduce((s, it) => s + (Number(it.v) || 0), 0), 2);
       const cash = parseSignedMoney(document.getElementById('wsCashInput').value);
-      const sum = roundMoney(inv + cash, 2);
-      document.getElementById('wsTotalInput').value = sum < 0
-        ? '-' + formatNumberEN(Math.abs(sum), 2)
-        : formatNumberEN(sum, 2);
+      return { invested, cash, total: roundMoney(invested + cash, 2) };
+    }
+
+    function updateWsTotals() {
+      const { invested, total } = getWsTotals();
+      const invEl = document.getElementById('wsInvestedSum');
+      const totEl = document.getElementById('wsTotalDisplay');
+      if (invEl) invEl.textContent = formatVND(invested);
+      if (totEl) totEl.textContent = formatVND(total);
+    }
+
+    function onWsCashInput(el, evt = null) {
+      formatMoneyInput(el, true, 2, evt);
+      updateWsTotals();
     }
 
     function updateWealthSnapshotMonthStatus() {
@@ -4641,6 +5571,7 @@
           cashValue: s.cashValue,
           totalWealth: s.totalWealth,
           note: s.note || '',
+          items: s.items || null,
           allowDelete: true
         }));
       } else if (wealthHistoryViewMode === 'quarter') {
@@ -4660,6 +5591,7 @@
             cashValue: s.cashValue,
             totalWealth: s.totalWealth,
             note: s.note || '',
+          items: s.items || null,
             allowDelete: false
           };
         });
@@ -4679,6 +5611,7 @@
             cashValue: s.cashValue,
             totalWealth: s.totalWealth,
             note: s.note || '',
+          items: s.items || null,
             allowDelete: false
           };
         });
@@ -4952,10 +5885,22 @@
               <span>Invested: ${formatVND(item.investedValue)}</span>
               <span>Cash: ${formatVND(item.cashValue)}</span>
             </div>
+            ${renderSnapshotChannelChips(item.items)}
             ${item.note ? `<div class="text-[10px] text-dim truncate">${escapeHtml(item.note)}</div>` : ''}
           </div>
         `;
       }).join('');
+    }
+
+    function renderSnapshotChannelChips(items) {
+      if (!Array.isArray(items) || !items.length) return '';
+      const sums = {};
+      items.forEach((it) => { sums[it.c] = (sums[it.c] || 0) + (Number(it.v) || 0); });
+      const chips = [...getOrderedChannels(), WS_OTHER_GROUP]
+        .filter((g) => sums[g.id])
+        .map((g) => `<span class="inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full" style="background-color:${g.color}"></span>${escapeHtml(g.name)} ${formatCompactVND(sums[g.id])}</span>`)
+        .join('');
+      return `<div class="flex flex-wrap gap-x-2.5 gap-y-0.5 text-[10px] text-dim tabular-nums">${chips}</div>`;
     }
 
     function setWealthHistoryViewMode(mode) {
@@ -5182,6 +6127,7 @@
               applyCashDelta(refundedCash);
             }
             asset.lots = (asset.lots || []).filter((l) => l.id !== lotId);
+            if (inlineLotEdit && inlineLotEdit.lotId === lotId) { inlineLotEdit = null; inlineLotDraft = null; }
             persistStore();
             renderPortfolioTab();
             showToast('Lot removed');
@@ -5192,7 +6138,7 @@
 
     function openNewAssetModal() {
       const chSel = document.getElementById('naChannel');
-      chSel.innerHTML = ASSET_CHANNELS.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+      chSel.innerHTML = getOrderedChannels().map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
 
       const gpSel = document.getElementById('naGoldPreset');
       gpSel.innerHTML = `<option value="">-- Choose Gold Brand (Optional) --</option>` +
@@ -5279,6 +6225,7 @@
         danger: true,
         onOk: () => {
           store.assets = store.assets.filter((a) => a.id !== assetId);
+          closeModal('editAssetModal');
           persistStore();
           renderPortfolioTab();
           showToast('Asset deleted');
@@ -6302,11 +7249,17 @@
         };
         store.assets.unshift(newAsset);
         expandedAssetIds.add(newAsset.id);
+        pfChannelFilter = chId;
         persistStore();
         closeModal('newAssetModal');
         renderPortfolioTab();
         showToast(`Created ${name}`);
         autoFetchSingleAssetLivePrice(newAsset.id);
+      });
+
+      document.getElementById('editAssetForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        submitEditAsset();
       });
 
       document.getElementById('sellAssetForm').addEventListener('submit', (e) => {
@@ -6472,10 +7425,11 @@
         if (!validSnapDate) return;
         const targetMonth = validSnapDate.slice(0, 7);
         const origMonth = document.getElementById('wsOriginalMonth').value;
-        const investedValue = parseMoney(document.getElementById('wsInvestedInput').value);
-        const cashValue = parseSignedMoney(document.getElementById('wsCashInput').value);
-        const totalWealth = parseSignedMoney(document.getElementById('wsTotalInput').value);
+        const { invested: investedValue, cash: cashValue, total: totalWealth } = getWsTotals();
         const note = document.getElementById('wsNoteInput').value.trim();
+        const items = wsDraftItems
+          .filter((it) => Math.round(Number(it.v) || 0) !== 0)
+          .map((it) => ({ n: String(it.n || '').trim() || 'Khoản khác', c: it.c, v: Math.round(Number(it.v) || 0) }));
 
         const record = {
           month: targetMonth,
@@ -6485,6 +7439,7 @@
           totalWealth,
           note
         };
+        if (items.length) record.items = items;
 
         let nextList = Array.isArray(store.wealthHistory) ? [...store.wealthHistory] : [];
         if (origMonth && origMonth !== targetMonth) {
@@ -6690,6 +7645,7 @@
         const db = getFirestore(app);
         let activeUser = null;
         let unsubscribeVault = null;
+        let lastPushedPayload = '';
 
         const updateAuthHeaderUI = (user) => {
           const dot = document.getElementById('accountDot');
@@ -6721,6 +7677,8 @@
             (snap) => {
               if (snap.exists()) {
                 const payload = snap.data()?.serialized;
+                // Bỏ qua "tiếng vọng" của chính lần lưu vừa rồi -> không render lại vô ích
+                if (payload && payload === lastPushedPayload) return;
                 if (payload && typeof window.onMyFinCloudUpdate === 'function') {
                   try { window.onMyFinCloudUpdate(JSON.parse(payload)); } catch (_) {}
                 }
@@ -6733,9 +7691,12 @@
         window.pushMyFinCloudVault = async (stateObj) => {
           if (!activeUser) return;
           const vaultRef = doc(db, 'artifacts', appId, 'users', activeUser.uid, 'myfin_vault', 'main_state');
+          const serialized = JSON.stringify(stateObj);
+          if (serialized === lastPushedPayload) return;
+          lastPushedPayload = serialized;
           try {
             await setDoc(vaultRef, {
-              serialized: JSON.stringify(stateObj),
+              serialized,
               updatedAt: new Date().toISOString()
             });
           } catch (e) {
@@ -6752,6 +7713,7 @@
             activeUser = cred.user;
           }
           const vaultRef = doc(db, 'artifacts', appId, 'users', activeUser.uid, 'myfin_vault', 'main_state');
+          lastPushedPayload = '';
           const existing = await getDoc(vaultRef);
           if (!existing.exists() && typeof store !== 'undefined') {
             await window.pushMyFinCloudVault(store);
@@ -6762,6 +7724,7 @@
           if (unsubscribeVault) { unsubscribeVault(); unsubscribeVault = null; }
           await signOut(auth);
           activeUser = null;
+          lastPushedPayload = '';
           updateAuthHeaderUI(null);
         };
 
