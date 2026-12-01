@@ -2,8 +2,8 @@
 // - File của app (index.html, icon, manifest, font): "network-first" -> luôn lấy bản mới nhất khi có mạng,
 //   mất mạng thì mở bằng bản đã lưu => app mở nhanh & vẫn chạy offline.
 // - Firebase, API giá vàng / cổ phiếu / quỹ / crypto: KHÔNG cache, luôn đi thẳng ra mạng để dữ liệu luôn mới.
-const CACHE_NAME = 'myfin-shell-v2';
-const SHELL_FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
+const CACHE_NAME = 'myfin-shell-v7';
+const SHELL_FILES = ['./', './index.html', './manifest.json', './icon-192-v3.png', './icon-512-v3.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -31,7 +31,7 @@ self.addEventListener('fetch', (event) => {
   if (!isSameOrigin && !isFont) return; // Firebase & API giá: để trình duyệt xử lý trực tiếp
 
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' })
       .then((res) => {
         if (res && (res.ok || res.type === 'opaque')) {
           const copy = res.clone();

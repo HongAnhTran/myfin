@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="MyFin" />
-  <link rel="icon" type="image/png" href="./icon-512.png" />
-  <link rel="apple-touch-icon" href="./icon-512.png" />
+  <link rel="icon" type="image/png" href="./icon-512-v3.png" />
+  <link rel="apple-touch-icon" href="./icon-512-v3.png" />
   <link rel="manifest" href="./manifest.json" />
   <title>MyFin — Quản lý chi tiêu &amp; đầu tư</title>
 
@@ -180,8 +180,23 @@
       to { opacity: 1; transform: translateY(0); }
     }
   </style>
+  <style>
+    #appSplash{position:fixed;inset:0;z-index:99999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:opacity .45s ease,visibility .45s}
+    #appSplash.hide{opacity:0;visibility:hidden;pointer-events:none}
+    #appSplash img{width:132px;height:132px;opacity:.88;animation:splashIn .7s ease both}
+    #appSplash span{color:#7A7A7A;font:600 24px/1 Inter,system-ui,sans-serif;letter-spacing:.14em;animation:splashIn .7s .15s ease both}
+    @keyframes splashIn{from{opacity:0;transform:translateY(8px) scale(.96)}to{transform:none}}
+    .bi-ta{width:100%;min-height:110px;resize:vertical;padding:10px 12px;border-radius:12px;font:600 12px/1.5 ui-monospace,Menlo,Consolas,monospace}
+    .bi-prev{max-height:220px;overflow-y:auto;border-radius:12px;border:1px solid var(--border-hairline)}
+    .bi-row{display:grid;grid-template-columns:1.1fr .9fr 1.2fr 1fr;gap:6px;padding:7px 10px;font-size:11px;align-items:center;border-bottom:1px solid var(--border-hairline)}
+    .bi-row:last-child{border-bottom:0}.bi-head{font-weight:700;color:var(--text-muted);position:sticky;top:0;background:var(--bg-surface)}
+    .bi-row.err{background:rgba(239,68,68,.10)}.bi-err{grid-column:1/-1;color:var(--negative);font-size:10.5px}
+    .bi-tag{font-size:9.5px;padding:1px 6px;border-radius:99px;background:var(--btn-ghost-bg);color:var(--text-dim);margin-left:4px;white-space:nowrap}
+  </style>
 </head>
 <body class="min-h-screen flex justify-center sm:py-4">
+<div id="appSplash"><img src="./icon-192-v3.png" alt="MyFin" /><span>MyFin</span></div>
+<script>(function(){var t0=Date.now(),el=function(){return document.getElementById('appSplash')};function hide(){var e=el();if(!e)return;var w=Math.max(0,900-(Date.now()-t0));setTimeout(function(){e.classList.add('hide');setTimeout(function(){e&&e.remove()},600)},w)}window.addEventListener('load',hide);setTimeout(hide,3500)})();</script>
 
   <!-- App Shell -->
   <div class="w-full sm:max-w-[440px] min-h-screen sm:min-h-[840px] sm:rounded-[28px] surface-card flex flex-col relative overflow-hidden shadow-2xl" style="background-color: var(--bg-app);">
@@ -612,6 +627,7 @@
                 <span>Thêm tài sản</span>
               </button>
             </div>
+            <button type="button" onclick="openBulkImportModal()" class="btn-ghost h-9 rounded-xl text-xs font-bold w-full mt-2" title="Dán danh sách hoặc chọn file để nhập nhiều mã cùng lúc">Nhập nhanh nhiều mã (dán / file)</button>
 
             <div class="grid grid-cols-2 gap-2.5 pt-2.5 hairline-t text-xs">
               <div>
@@ -752,7 +768,7 @@
             <div class="flex items-start justify-between gap-2">
               <div>
                 <h2 class="text-sm font-bold">Hiệu quả đầu tư</h2>
-                <p id="invScopeCaption" class="text-[11px] text-muted-label">Tất cả lot đã mua</p>
+                <p id="invScopeCaption" class="text-[11px] text-muted-label">Tất cả lần mua</p>
               </div>
               <span id="invOverallCagrBadge" class="text-[11px] font-bold px-2.5 py-1 rounded-lg surface-elevated tabular-nums shrink-0">
                 Lợi suất: --/năm
@@ -933,7 +949,7 @@
     <div id="lotEditorModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-3">
       <div class="surface-card w-full max-w-[420px] rounded-2xl p-4 space-y-3 shadow-2xl max-h-[90vh] overflow-y-auto">
         <div class="flex items-center justify-between">
-          <h3 id="lotModalTitle" class="text-sm font-bold">Thêm lot mua</h3>
+          <h3 id="lotModalTitle" class="text-sm font-bold">Thêm lần mua</h3>
           <button type="button" onclick="closeModal('lotEditorModal')" class="text-xs text-dim font-semibold">Đóng</button>
         </div>
         <form id="lotEditorForm" class="space-y-3">
@@ -1029,7 +1045,7 @@
             <span>Trừ tiền mua vào Tiền mặt</span>
           </label>
 
-          <button type="submit" class="btn-primary w-full h-10 rounded-xl text-xs font-bold">Lưu lot</button>
+          <button type="submit" class="btn-primary w-full h-10 rounded-xl text-xs font-bold">Lưu lần mua</button>
         </form>
       </div>
     </div>
@@ -1169,12 +1185,44 @@
     </div>
 
     <!-- 4B. Edit Asset Info Modal (giữ nguyên toàn bộ lot) -->
+    <div id="bulkImportModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-3">
+      <div class="surface-card w-full max-w-[420px] rounded-2xl p-4 space-y-3 shadow-2xl max-h-[92vh] overflow-y-auto">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-bold">Nhập nhanh nhiều mã</h3>
+            <p class="text-[11px] text-muted-label">Mỗi dòng một mã: <strong>Mã, Khối lượng, Giá vốn</strong> (có thể thêm Ngày)</p>
+          </div>
+          <button type="button" onclick="closeModal('bulkImportModal')" class="text-xs text-dim font-semibold">Đóng</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="text-[11px] text-muted-label block mb-1">Nhóm tài sản</label>
+            <select id="biChannel" onchange="biRender()" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold"></select>
+          </div>
+          <div>
+            <label class="text-[11px] text-muted-label block mb-1">Ngày mua (nếu dòng không ghi)</label>
+            <input type="date" id="biDate" onchange="biRender()" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold" />
+          </div>
+        </div>
+        <div>
+          <textarea id="biText" oninput="biRender()" class="input-minimal bi-ta" placeholder="VÍ DỤ (dán từ Excel hoặc gõ tay):&#10;FPT  1000  116700&#10;VCB  200  85.500  15/03/2025&#10;HPG; 500; 26000"></textarea>
+          <div class="flex items-center justify-between mt-1.5">
+            <label class="text-[11px] text-dim font-semibold" style="cursor:pointer">Chọn file CSV / TXT<input type="file" id="biFile" accept=".csv,.txt,.tsv,text/plain,text/csv" class="hidden" onchange="biLoadFile(this)" /></label>
+            <span id="biHint" class="text-[11px] text-muted-label"></span>
+          </div>
+        </div>
+        <div id="biPreview" class="hidden bi-prev"></div>
+        <label class="flex items-start gap-2 text-[11px] text-dim"><input type="checkbox" id="biMerge" checked class="mt-0.5" /> <span>Mã đã có trong danh mục: <strong>thêm thành lần mua mới</strong> (bỏ chọn để bỏ qua mã đó)</span></label>
+        <button type="button" id="biSubmit" onclick="biSubmit()" class="btn-primary h-10 rounded-xl text-xs font-bold w-full" disabled>Nhập vào danh mục</button>
+      </div>
+    </div>
+
     <div id="editAssetModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-3">
       <div class="surface-card w-full max-w-[420px] rounded-2xl p-4 space-y-3 shadow-2xl max-h-[92vh] overflow-y-auto">
         <div class="flex items-center justify-between">
           <div>
             <h3 class="text-sm font-bold">Sửa thông tin tài sản</h3>
-            <p id="eaLotHint" class="text-[11px] text-muted-label">Toàn bộ lot mua vẫn được giữ nguyên</p>
+            <p id="eaLotHint" class="text-[11px] text-muted-label">Toàn bộ lịch sử mua vẫn được giữ nguyên</p>
           </div>
           <button type="button" onclick="closeModal('editAssetModal')" class="text-xs text-dim font-semibold">Đóng</button>
         </div>
@@ -4477,7 +4525,7 @@
       if (invTimeRange === '2026') return { start: '2026-01-01', end: '2026-12-31', label: 'Năm 2026' };
       if (invTimeRange === '2025') return { start: '2025-01-01', end: '2025-12-31', label: 'Năm 2025' };
       if (invTimeRange === 'custom') return { start: invCustomStart, end: invCustomEnd, label: `${formatDateDMY(invCustomStart)} – ${formatDateDMY(invCustomEnd)}` };
-      return { start: null, end: null, label: 'Tất cả lot đã mua' };
+      return { start: null, end: null, label: 'Tất cả lần mua' };
     }
 
     function renderPortfolioTab() {
@@ -4652,19 +4700,31 @@
           const expanded = expandedAssetIds.has(a.id);
           const pendingSavEvents = isSavings ? getUnsyncedSavingsEvents(a) : [];
           const pendingSavSum = pendingSavEvents.reduce((s, e) => s + e.net, 0);
+          const pnlVal = isSavings ? a.savTotalEarned : a.pnl;
+          const roiVal = isSavings ? a.savTotalRoi : a.roi;
+          const hasCagr = a.cagr !== null && Number.isFinite(a.cagr);
+          const cagrBig = hasCagr ? `${a.cagr >= 0 ? '+' : ''}${a.cagr.toFixed(2)}` : '--';
+          const cagrCls = !hasCagr ? 'text-dim' : (a.cagr >= 0 ? 'text-positive' : 'text-negative');
           return `
             <div class="surface-card rounded-2xl overflow-hidden">
               <div class="p-3.5 space-y-2.5">
                 <div class="flex items-start justify-between gap-2">
                   <div class="min-w-0">
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                      <span class="px-2 py-0.5 rounded-md text-[10px] font-bold text-white" style="background-color:${ch.color}">${escapeHtml(ch.name)}</span>
-                      ${a.ticker ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold surface-elevated">${escapeHtml(a.ticker)}</span>` : ''}
-                      <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold surface-elevated text-dim tabular-nums" title="Lợi suất bình quân mỗi năm (CAGR)">${formatCagrLabel(a.cagr)}</span>
-                    </div>
-                    <h3 class="text-sm font-extrabold mt-1 leading-snug truncate" title="${escapeHtml(a.name)}">${escapeHtml(a.name)}</h3>
+                    <h3 class="text-sm font-extrabold leading-snug" title="${escapeHtml(a.name)}">${escapeHtml(a.name)}</h3>
                   </div>
-                  <button type="button" onclick="openEditAssetModal('${a.id}')" class="btn-ghost h-7 px-2.5 rounded-lg text-[11px] font-bold shrink-0" title="Sửa tên, mã, đơn vị, nhóm — giữ nguyên các lot">&#9998; Sửa</button>
+                  <button type="button" onclick="openEditAssetModal('${a.id}')" class="btn-ghost h-7 px-2.5 rounded-lg text-[11px] font-bold shrink-0" title="Sửa tên, mã, đơn vị, nhóm — giữ nguyên lịch sử mua">&#9998; Sửa</button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 items-end px-0.5">
+                  <div>
+                    <div class="text-[10px] text-muted-label">${isSavings ? 'Lãi tích lũy' : 'Lãi/lỗ tạm tính'}</div>
+                    <div class="font-extrabold tabular-nums text-sm mt-0.5 ${pnlVal >= 0 ? 'text-positive' : 'text-negative'}">${isSavings && pnlVal >= 0 ? '+' : ''}${formatVND(pnlVal, !isSavings)}</div>
+                    <div class="text-[11px] font-semibold tabular-nums ${pnlVal >= 0 ? 'text-positive' : 'text-negative'}">${roiVal >= 0 ? '+' : ''}${roiVal.toFixed(2)}%</div>
+                  </div>
+                  <div class="text-right" title="Lãi kép bình quân mỗi năm (CAGR) — dùng để so sánh giữa các tài sản">
+                    <div class="text-[10px] text-muted-label">Lãi kép bình quân/năm</div>
+                    <div class="tabular-nums mt-0.5 ${cagrCls}" style="font-size:22px;font-weight:800;line-height:1.05;letter-spacing:-.01em">${cagrBig}<span class="text-[11px] font-bold text-muted-label" style="letter-spacing:0">${cagrBig === '--' ? '' : '%/năm'}</span></div>
+                  </div>
                 </div>
 
                 ${!isSavings ? `
@@ -4690,10 +4750,6 @@
                         <div class="font-extrabold tabular-nums mt-0.5">${formatVND(a.totalVal)}</div>
                       </div>
                     </div>
-                    <div class="flex items-center justify-between pt-2 hairline-t">
-                      <span class="text-[11px] text-dim font-medium">Lãi/lỗ tạm tính</span>
-                      <span class="font-extrabold tabular-nums ${a.pnl >= 0 ? 'text-positive' : 'text-negative'}">${formatVND(a.pnl, true)} (${a.pnl >= 0 ? '+' : ''}${a.roi.toFixed(2)}%)</span>
-                    </div>
                   </div>
                 ` : `
                   <div class="surface-elevated rounded-xl p-2.5 space-y-2 text-xs">
@@ -4717,10 +4773,6 @@
                       </div>
                     </div>
                     <div class="pt-2 hairline-t space-y-1">
-                      <div class="flex items-center justify-between gap-2">
-                        <span class="text-[11px] text-dim font-medium">Lãi tích lũy</span>
-                        <span class="font-extrabold tabular-nums text-positive">+${formatVND(a.savTotalEarned)} (${a.savTotalRoi >= 0 ? '+' : ''}${a.savTotalRoi.toFixed(2)}%)</span>
-                      </div>
                       ${a.savTaxDeductedTotal > 0 ? `
                         <div class="flex justify-between text-[10px] text-muted-label">
                           <span>Thuế 5%: -${formatVND(a.savTaxDeductedTotal)}</span>
@@ -4757,8 +4809,8 @@
                   <button type="button" onclick="openLotModal('${a.id}')" class="btn-primary h-8 rounded-xl text-[11px] font-bold">+ Mua thêm</button>
                   ${hasDividend ? `<button type="button" onclick="openDividendModal('${a.id}')" class="btn-ghost h-8 rounded-xl text-[11px] font-bold">Cổ tức</button>` : ''}
                   <button type="button" onclick="openSellAssetModal('${a.id}')" class="btn-ghost h-8 rounded-xl text-[11px] font-bold">${isSavings ? 'Tất toán' : 'Bán'}</button>
-                  <button type="button" onclick="toggleExpandAsset('${a.id}')" class="${expanded ? 'surface-elevated' : 'btn-ghost'} h-8 rounded-xl text-[11px] font-semibold text-dim tabular-nums">
-                    ${a.detailedLots.length} lot ${expanded ? '&#9652;' : '&#9662;'}
+                  <button type="button" onclick="toggleExpandAsset('${a.id}')" class="${expanded ? 'surface-elevated' : 'btn-ghost'} h-8 rounded-xl text-dim flex items-center justify-center" title="${expanded ? 'Thu gọn' : `Xem lịch sử mua (${a.detailedLots.length} lần)`}" aria-label="${expanded ? 'Thu gọn lịch sử mua' : 'Xem lịch sử mua'}" aria-expanded="${expanded}">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="transition:transform .2s;transform:rotate(${expanded ? 180 : 0}deg)"><path d="M6 9l6 6 6-6"/></svg>
                   </button>
                 </div>
               </div>
@@ -4850,7 +4902,7 @@
       const lots = a.detailedLots;
       const isSavings = a.channel === 'tiet_kiem';
       if (!lots.length) {
-        return `<div class="px-3.5 pb-3.5 text-[11px] text-muted-label">Chưa có lot nào.</div>`;
+        return `<div class="px-3.5 pb-3.5 text-[11px] text-muted-label">Chưa có lần mua nào.</div>`;
       }
       let visible = lotVisibleCount[a.id] || LOT_PAGE_SIZE;
       if (inlineLotEdit && inlineLotEdit.assetId === a.id) {
@@ -4896,7 +4948,7 @@
       return `
         <div class="px-3.5 pb-3.5">
           <div class="flex items-center justify-between text-[10px] text-muted-label px-0.5 pb-1.5">
-            <span>${lots.length} lot • mới nhất trước</span>
+            <span>${lots.length} lần mua • mới nhất trước</span>
             <span>Chạm 1 dòng để sửa</span>
           </div>
           <div class="surface-elevated rounded-xl overflow-hidden divide-y" style="border-color: var(--border-hairline);">
@@ -4904,7 +4956,7 @@
           </div>
           ${remaining > 0 ? `
             <button type="button" onclick="showMoreLots('${a.id}')" class="w-full mt-1.5 h-8 rounded-xl btn-ghost text-[11px] font-bold">
-              Xem thêm ${Math.min(20, remaining)} lot (còn ${remaining})
+              Xem thêm ${Math.min(20, remaining)} lần mua (còn ${remaining})
             </button>
           ` : (visible > LOT_PAGE_SIZE ? `
             <button type="button" onclick="collapseLots('${a.id}')" class="w-full mt-1.5 h-8 rounded-xl btn-ghost text-[11px] font-semibold text-dim">Thu gọn</button>
@@ -4940,7 +4992,7 @@
           <div class="flex items-center gap-1.5">
             <button type="button" onclick="promptDeleteLot('${a.id}','${lot.id}')" class="btn-ghost h-8 px-3 rounded-lg text-[11px] font-bold text-negative">Xóa</button>
             <button type="button" onclick="closeInlineLot()" class="btn-ghost h-8 px-3 rounded-lg text-[11px] font-semibold">Hủy</button>
-            <button type="button" onclick="saveInlineLot()" class="btn-primary flex-1 h-8 rounded-lg text-[11px] font-bold">Lưu lot</button>
+            <button type="button" onclick="saveInlineLot()" class="btn-primary flex-1 h-8 rounded-lg text-[11px] font-bold">Lưu lần mua</button>
           </div>
         </div>
       `;
@@ -4970,7 +5022,7 @@
       const price = parseMoney(inlineLotDraft.price);
       const feePct = parseRate(inlineLotDraft.feePct);
       const fee = roundMoney(qty * price * (feePct / 100), 2);
-      return `Giá vốn lot: ${formatVND(roundMoney(qty * price + fee, 2))}${fee > 0 ? ` (gồm phí ${formatVND(fee)})` : ''}`;
+      return `Giá vốn lần mua: ${formatVND(roundMoney(qty * price + fee, 2))}${fee > 0 ? ` (gồm phí ${formatVND(fee)})` : ''}`;
     }
 
     function updateInlineLotPreview() {
@@ -5054,7 +5106,7 @@
       inlineLotDraft = null;
       persistStore();
       renderPortfolioTab();
-      showToast('Đã cập nhật lot');
+      showToast('Đã cập nhật lần mua');
     }
 
     // ==================== EDIT ASSET INFO (KEEP ALL LOTS) ====================
@@ -5072,7 +5124,7 @@
       document.getElementById('eaTicker').value = asset.ticker || '';
       document.getElementById('eaUnit').value = asset.unit || '';
       const n = (asset.lots || []).length;
-      document.getElementById('eaLotHint').textContent = `${n} lot mua sẽ được giữ nguyên${isSavings ? ' • Sổ tiết kiệm không đổi được nhóm' : ''}`;
+      document.getElementById('eaLotHint').textContent = `${n} lần mua sẽ được giữ nguyên${isSavings ? ' • Sổ tiết kiệm không đổi được nhóm' : ''}`;
       renderEditAssetPresetBox();
       openModal('editAssetModal');
     }
@@ -5133,7 +5185,7 @@
       persistStore();
       closeModal('editAssetModal');
       renderPortfolioTab();
-      showToast(`Đã cập nhật ${name} (giữ nguyên ${(asset.lots || []).length} lot)`);
+      showToast(`Đã cập nhật ${name} (giữ nguyên ${(asset.lots || []).length} lần mua)`);
       if (priceKeyChanged) autoFetchSingleAssetLivePrice(asset.id);
     }
 
@@ -6328,7 +6380,7 @@
       const isSavings = asset.channel === 'tiet_kiem';
       const existing = lotId ? (asset.lots || []).find((l) => l.id === lotId) : null;
 
-      document.getElementById('lotModalTitle').textContent = existing ? `Sửa lot • ${asset.name}` : `Mua thêm • ${asset.name}`;
+      document.getElementById('lotModalTitle').textContent = existing ? `Sửa lần mua • ${asset.name}` : `Mua thêm • ${asset.name}`;
       document.getElementById('lotAssetId').value = asset.id;
       document.getElementById('lotEditId').value = lotId || '';
 
@@ -6387,9 +6439,9 @@
 
     function promptDeleteLot(assetId, lotId) {
       openConfirm({
-        title: 'Xóa lot này?',
-        desc: 'Lot mua này sẽ bị xóa khỏi tài sản (tiền đã trừ vào Tiền mặt sẽ được hoàn lại nếu có).',
-        confirmText: 'Xóa lot',
+        title: 'Xóa lần mua này?',
+        desc: 'Lần mua này sẽ bị xóa khỏi tài sản (tiền đã trừ vào Tiền mặt sẽ được hoàn lại nếu có).',
+        confirmText: 'Xóa lần mua',
         danger: true,
         onOk: () => {
           const asset = store.assets.find((a) => a.id === assetId);
@@ -6403,10 +6455,182 @@
             if (inlineLotEdit && inlineLotEdit.lotId === lotId) { inlineLotEdit = null; inlineLotDraft = null; }
             persistStore();
             renderPortfolioTab();
-            showToast('Đã xóa lot');
+            showToast('Đã xóa lần mua');
           }
         }
       });
+    }
+
+    // ==================== NHẬP NHANH NHIỀU MÃ ====================
+    let biRows = [];
+
+    function biParseNum(raw, dotIsDecimal) {
+      let t = String(raw ?? '').replace(/[^\d.,]/g, '');
+      if (!t) return NaN;
+      const dots = (t.match(/\./g) || []).length;
+      const commas = (t.match(/,/g) || []).length;
+      if (dots && commas) {
+        const dec = t.lastIndexOf('.') > t.lastIndexOf(',') ? '.' : ',';
+        const grp = dec === '.' ? ',' : '.';
+        t = t.split(grp).join('').replace(dec, '.');
+      } else if (commas) {
+        t = (commas > 1 || /,\d{3}$/.test(t)) ? t.replace(/,/g, '') : t.replace(',', '.');
+      } else if (dots) {
+        if (dots > 1) t = t.replace(/\./g, '');
+        else if (/\.\d{3}$/.test(t) && !dotIsDecimal) t = t.replace('.', '');
+      }
+      const n = parseFloat(t);
+      return Number.isFinite(n) ? n : NaN;
+    }
+
+    function biParseDate(tok) {
+      const t = String(tok || '').trim();
+      let m = t.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+      let y, mo, d;
+      if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+      else {
+        m = t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})$/);
+        if (!m) return '';
+        d = +m[1]; mo = +m[2]; y = +m[3]; if (y < 100) y += 2000;
+      }
+      const dt = new Date(y, mo - 1, d);
+      if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return '';
+      return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+
+    function biIsDateTok(t) { return /^\d{1,4}[-/.]\d{1,2}[-/.]\d{2,4}$/.test(String(t).trim()); }
+
+    function openBulkImportModal() {
+      const sel = document.getElementById('biChannel');
+      const opts = getOrderedChannels().filter((c) => c.id !== 'tiet_kiem' && c.id !== 'bat_dong_san');
+      sel.innerHTML = opts.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+      const pick = opts.find((c) => c.id === pfChannelFilter) ? pfChannelFilter : (opts.find((c) => c.id === 'co_phieu') ? 'co_phieu' : opts[0]?.id);
+      if (pick) sel.value = pick;
+      const d = new Date();
+      document.getElementById('biDate').value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      document.getElementById('biText').value = '';
+      document.getElementById('biFile').value = '';
+      biRender();
+      openModal('bulkImportModal');
+    }
+
+    function biLoadFile(input) {
+      const f = input.files && input.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        document.getElementById('biText').value = String(reader.result || '');
+        biRender();
+      };
+      reader.readAsText(f, 'utf-8');
+    }
+
+    function biParse() {
+      const ch = document.getElementById('biChannel').value;
+      const defDate = document.getElementById('biDate').value || new Date().toISOString().slice(0, 10);
+      const dotDec = ch === 'quy_dau_tu' || ch === 'crypto' || ch === 'vang';
+      const rows = [];
+      String(document.getElementById('biText').value || '').split(/\r?\n/).forEach((line, idx) => {
+        const raw = line.trim();
+        if (!raw) return;
+        const toks = (/[\t;|]|,\s/.test(raw) ? raw.split(/\t|;|\||,\s+/) : raw.split(/\s+/)).map((x) => x.trim()).filter(Boolean);
+        if (!toks.length || !/\d/.test(raw)) return;
+        const tickIdx = toks.findIndex((t) => /[A-Za-z]/.test(t) && !biIsDateTok(t));
+        if (tickIdx < 0) return;
+        const ticker = toks[tickIdx].toUpperCase().replace(/[^A-Z0-9_.-]/g, '');
+        const rest = toks.filter((_, i) => i !== tickIdx);
+        const dateTok = rest.find(biIsDateTok);
+        const nums = rest.filter((t) => t !== dateTok).map((t) => biParseNum(t, dotDec));
+        const row = { line: idx + 1, ticker, qty: nums[0], price: nums[1], date: defDate, note: '', err: '' };
+        if (dateTok) {
+          const iso = biParseDate(dateTok);
+          if (iso) row.date = iso; else row.err = 'Ngày không hợp lệ';
+        }
+        if (!ticker) row.err = 'Thiếu mã';
+        else if (!(row.qty > 0)) row.err = 'Thiếu / sai khối lượng';
+        else if (!(row.price > 0)) row.err = 'Thiếu / sai giá vốn';
+        if (!row.err && ch === 'co_phieu' && row.price < 1000) { row.price = Math.round(row.price * 1000); row.note = '×1.000'; }
+        rows.push(row);
+      });
+      return rows;
+    }
+
+    function biFindAsset(ch, ticker) {
+      return store.assets.find((a) => a.channel === ch && String(a.ticker || '').toUpperCase() === ticker);
+    }
+
+    function biRender() {
+      biRows = biParse();
+      const ch = document.getElementById('biChannel').value;
+      const box = document.getElementById('biPreview');
+      const hint = document.getElementById('biHint');
+      const btn = document.getElementById('biSubmit');
+      if (!biRows.length) {
+        box.classList.add('hidden'); hint.textContent = ''; btn.disabled = true; btn.textContent = 'Nhập vào danh mục';
+        return;
+      }
+      const ok = biRows.filter((r) => !r.err);
+      const bad = biRows.length - ok.length;
+      box.classList.remove('hidden');
+      box.innerHTML = `<div class="bi-row bi-head"><div>Mã</div><div>Khối lượng</div><div>Giá vốn</div><div>Ngày</div></div>` +
+        biRows.map((r) => {
+          const exists = !r.err && biFindAsset(ch, r.ticker);
+          return `<div class="bi-row ${r.err ? 'err' : ''}">
+            <div class="font-bold">${escapeHtml(r.ticker || '?')}${exists ? '<span class="bi-tag">đã có</span>' : ''}</div>
+            <div class="tabular-nums">${Number.isFinite(r.qty) ? r.qty.toLocaleString('vi-VN') : '—'}</div>
+            <div class="tabular-nums">${Number.isFinite(r.price) ? Math.round(r.price).toLocaleString('vi-VN') : '—'}${r.note ? `<span class="bi-tag">${r.note}</span>` : ''}</div>
+            <div class="tabular-nums">${r.date.split('-').reverse().join('/')}</div>
+            ${r.err ? `<div class="bi-err">Dòng ${r.line}: ${r.err}</div>` : ''}</div>`;
+        }).join('');
+      hint.textContent = bad ? `${ok.length} hợp lệ • ${bad} lỗi` : `${ok.length} dòng hợp lệ`;
+      btn.disabled = ok.length === 0;
+      btn.textContent = ok.length ? `Nhập ${ok.length} dòng vào danh mục` : 'Nhập vào danh mục';
+    }
+
+    async function biSubmit() {
+      const ch = document.getElementById('biChannel').value;
+      const merge = document.getElementById('biMerge').checked;
+      const meta = ASSET_CHANNELS.find((c) => c.id === ch) || { defaultUnit: 'unit' };
+      const rows = biRows.filter((r) => !r.err);
+      if (!rows.length) return;
+      let added = 0, created = 0, skipped = 0;
+      const newAssets = [];
+      rows.forEach((r) => {
+        let asset = biFindAsset(ch, r.ticker);
+        if (asset && !merge) { skipped++; return; }
+        const lot = { id: makeId('lot'), date: r.date, quantity: r.qty, unitPrice: r.price, feePct: 0, fee: 0, cashDeducted: 0, note: 'Nhập nhanh' };
+        if (asset) {
+          asset.lots = [...(asset.lots || []), lot];
+        } else {
+          const preset = ch === 'quy_dau_tu' ? FUND_PRESETS.find((f) => f.ticker === r.ticker) : null;
+          asset = {
+            id: makeId('asset'),
+            name: preset ? preset.name : (ch === 'co_phieu' ? `Cổ phiếu ${r.ticker}` : (ch === 'quy_dau_tu' ? `Chứng chỉ quỹ ${r.ticker}` : r.ticker)),
+            ticker: r.ticker,
+            channel: ch,
+            unit: preset ? preset.unit : meta.defaultUnit,
+            marketPrice: r.price,
+            lots: [lot]
+          };
+          store.assets.push(asset);
+          newAssets.push(asset);
+          created++;
+        }
+        added++;
+      });
+      pfChannelFilter = ch;
+      persistStore();
+      closeModal('bulkImportModal');
+      renderPortfolioTab();
+      showToast(`Đã nhập ${added} dòng (${created} mã mới)${skipped ? `, bỏ qua ${skipped} mã đã có` : ''}. Đang lấy giá thị trường...`);
+      if (newAssets.length) {
+        try {
+          const map = await fetchLiveQuotesForAssets(newAssets, (a) => a.ticker || inferTickerFromAssetName(a.name, a.channel));
+          let upd = 0;
+          newAssets.forEach((a) => { if (map[a.id] > 0) { a.marketPrice = map[a.id]; upd++; } });
+          if (upd) { persistStore(); if (activeTab === 'portfolio') renderPortfolioTab(); }
+        } catch (_) {}
+      }
     }
 
     function openNewAssetModal() {
@@ -6493,7 +6717,7 @@
       if (!asset) return;
       openConfirm({
         title: `Xóa "${asset.name}"?`,
-        desc: 'Tài sản và toàn bộ lot mua của nó sẽ bị xóa.',
+        desc: 'Tài sản và toàn bộ lịch sử mua của nó sẽ bị xóa.',
         confirmText: 'Xóa tài sản',
         danger: true,
         onOk: () => {
@@ -6525,7 +6749,7 @@
       let opts = `<option value="avg">Theo giá vốn trung bình (${formatVND(ev.avgCost)} / ${escapeHtml(asset.unit)})</option>`;
       ev.detailedLots.forEach((l, i) => {
         const unitCostWithFee = l.qty > 0 ? l.cost / l.qty : l.uPrice;
-        opts += `<option value="${l.id}">Lot #${ev.detailedLots.length - i} • ${formatDateDMY(l.date)} (${formatQty(l.qty)} ${escapeHtml(asset.unit)} @ ${formatVND(unitCostWithFee)})</option>`;
+        opts += `<option value="${l.id}">Lần mua #${ev.detailedLots.length - i} • ${formatDateDMY(l.date)} (${formatQty(l.qty)} ${escapeHtml(asset.unit)} @ ${formatVND(unitCostWithFee)})</option>`;
       });
       sel.innerHTML = opts;
 
@@ -7455,7 +7679,7 @@
         persistStore();
         closeModal('lotEditorModal');
         renderPortfolioTab();
-        showToast(lotId ? 'Đã cập nhật lot' : 'Đã thêm lot mua');
+        showToast(lotId ? 'Đã cập nhật lần mua' : 'Đã thêm lần mua');
       });
 
       document.getElementById('newAssetForm').addEventListener('submit', (e) => {
@@ -7572,7 +7796,7 @@
         } else {
           const targetLot = (asset.lots || []).find((l) => l.id === lotMode);
           if (!targetLot || sellQty > Number(targetLot.quantity) + 1e-6) {
-            showToast('Số lượng vượt quá lot đã chọn', true);
+            showToast('Số lượng vượt quá lần mua đã chọn', true);
             return;
           }
           const origQty = Number(targetLot.quantity) || 1;
