@@ -1355,6 +1355,10 @@
               <label class="text-[11px] text-muted-label block mb-1">Cổ tức trên 1 cổ phiếu, trước thuế (VNĐ)</label>
               <input type="text" id="divCashPerShareInput" inputmode="decimal" oninput="formatInputWithDots(this, event); updateDividendPreview();" placeholder="VD: 2,000 hoặc 1,250.5" class="input-minimal w-full h-10 px-3 rounded-xl text-sm font-bold tabular-nums" />
             </div>
+            <div>
+              <label class="text-[11px] text-muted-label block mb-1">Hoặc tổng tiền thực nhận, sau thuế (lấy từ sao kê)</label>
+              <input type="text" id="divCashNetInput" inputmode="decimal" oninput="formatInputWithDots(this, event); updateDividendPreview();" placeholder="VD: 1,425,000" class="input-minimal w-full h-10 px-3 rounded-xl text-sm font-bold tabular-nums" />
+            </div>
           </div>
 
           <!-- Stock Dividend Inputs -->
@@ -2542,6 +2546,23 @@
       }
       if (!Array.isArray(merged.transactions)) merged.transactions = [];
       if (!Array.isArray(merged.assets)) merged.assets = [];
+      // Dựng lịch sử cổ tức cho dữ liệu cũ (trước khi app lưu cổ tức theo tài sản)
+      merged.assets.forEach((a) => {
+        if (Array.isArray(a.dividends)) return;
+        const key = String(a.ticker || a.name || '');
+        const list = [];
+        (merged.transactions || []).forEach((t) => {
+          if (t && t.type === 'income' && key && String(t.note || '') === `Cổ tức tiền mặt ${key} (sau thuế 5%)`) {
+            list.push({ id: `dv_${t.id}`, type: 'cash', date: t.date, net: Number(t.amount) || 0, tax: roundMoney((Number(t.amount) || 0) / 19, 2), txId: t.id });
+          }
+        });
+        (a.lots || []).forEach((l) => {
+          if (l && String(l.note || '').startsWith('Cổ tức cổ phiếu')) list.push({ id: `dv_${l.id}`, type: 'stock', date: l.date, qty: Number(l.quantity) || 0, lotId: l.id });
+        });
+        if (list.length) a.dividends = list;
+      });
+      // Dọn ghi chú tự động 'Nhập nhanh' của các lần nhập trước
+      merged.assets.forEach((a) => (a.lots || []).forEach((l) => { if (l && l.note === 'Nhập nhanh') delete l.note; }));
       if (!Array.isArray(merged.salesHistory)) merged.salesHistory = [];
       merged.wealthHistory = hasIncomingWealth ? incoming.wealthHistory : [];
       if (!merged.chipUsage || typeof merged.chipUsage !== 'object') merged.chipUsage = {};
@@ -2621,7 +2642,8 @@
           if (!Number(o.fee)) delete o.fee;
           if (!Number(o.feePct)) delete o.feePct;
           if (!Number(o.cashDeducted)) delete o.cashDeducted;
-          if (!o.note) delete o.note;
+          if (!o.note || o.note === 'Nhập nhanh') delete o.note;
+          if (o.boughtQty !== undefined && Math.abs(Number(o.boughtQty) - Number(o.quantity)) < 1e-9) delete o.boughtQty;
           return o;
         })
       }));
@@ -4705,6 +4727,9 @@
           const hasCagr = a.cagr !== null && Number.isFinite(a.cagr);
           const cagrBig = hasCagr ? `${a.cagr >= 0 ? '+' : ''}${a.cagr.toFixed(2)}` : '--';
           const cagrCls = !hasCagr ? 'text-dim' : (a.cagr >= 0 ? 'text-positive' : 'text-negative');
+          const divList = hasDividend ? getAssetDividends(a) : [];
+          const divCash = divList.filter((d) => d.type === 'cash').reduce((s, d) => s + (Number(d.net) || 0), 0);
+          const divStock = divList.filter((d) => d.type === 'stock').reduce((s, d) => s + (Number(d.qty) || 0), 0);
           return `
             <div class="surface-card rounded-2xl overflow-hidden">
               <div class="p-3.5 space-y-2.5">
@@ -4726,6 +4751,13 @@
                     <div class="tabular-nums mt-0.5 ${cagrCls}" style="font-size:22px;font-weight:800;line-height:1.05;letter-spacing:-.01em">${cagrBig}<span class="text-[11px] font-bold text-muted-label" style="letter-spacing:0">${cagrBig === '--' ? '' : '%/năm'}</span></div>
                   </div>
                 </div>
+
+                ${divList.length ? `
+                  <button type="button" onclick="toggleExpandAsset('${a.id}')" class="w-full flex items-center justify-between text-[11px] px-0.5 text-left">
+                    <span class="text-muted-label">Cổ tức đã nhận (${divList.length} lần)</span>
+                    <span class="font-bold tabular-nums text-positive">${[divCash > 0 ? '+' + formatVND(divCash) : '', divStock > 0 ? `+${formatQty(divStock)} ${escapeHtml(a.unit)}` : ''].filter(Boolean).join(' • ')}</span>
+                  </button>
+                ` : ''}
 
                 ${!isSavings ? `
                   <div class="surface-elevated rounded-xl p-2.5 space-y-2 text-xs">
@@ -4815,7 +4847,7 @@
                 </div>
               </div>
 
-              ${expanded ? renderLotListHtml(a) : ''}
+              ${expanded ? renderLotListHtml(a) + renderSalesListHtml(a) + renderDividendListHtml(a) : ''}
             </div>
           `;
         }).join('');
@@ -4898,8 +4930,104 @@
     }
 
     // ==================== ASSETS: COMPACT LOT LIST + INLINE EDIT ====================
+    function getAssetDividends(a) {
+      const src = store.assets.find((x) => x.id === a.id) || a;
+      const txIds = new Set((store.transactions || []).map((t) => t.id));
+      const lotIds = new Set((src.lots || []).map((l) => l.id));
+      return (src.dividends || [])
+        .filter((d) => (d.type === 'cash' ? (!d.txId || txIds.has(d.txId)) : (!d.lotId || lotIds.has(d.lotId))))
+        .sort((x, y) => String(y.date).localeCompare(String(x.date)));
+    }
+
+    function renderSalesListHtml(a) {
+      const sales = (store.salesHistory || []).filter((x) => x.assetId === a.id)
+        .sort((x, y) => String(y.date).localeCompare(String(x.date)));
+      if (!sales.length) return '';
+      return `
+        <div class="px-3.5 pb-3.5">
+          <div class="flex items-center justify-between text-[10px] text-muted-label px-0.5 pb-1.5">
+            <span>Đã bán • ${sales.length} lần</span>
+            <span>Lãi/lỗ đã chốt</span>
+          </div>
+          <div class="surface-elevated rounded-xl overflow-hidden divide-y" style="border-color: var(--border-hairline);">
+            ${sales.map((x) => {
+              const q = Number(x.quantity) || 0;
+              const unitSell = q > 0 ? (Number(x.sellTotal) + (Number(x.sellFee) || 0)) / q : 0;
+              const pnl = Number(x.realizedPnL) || 0;
+              return `
+              <div class="px-2.5 py-2 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-[11px] font-bold tabular-nums">${formatDateDMY(x.date)}</div>
+                  <div class="text-[10px] text-dim tabular-nums truncate">Bán ${formatQty(q)} ${escapeHtml(a.unit)} @ ${formatUnitVND(unitSell)}</div>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="text-[11px] font-semibold tabular-nums">${formatVND(Number(x.sellTotal) || 0)}</div>
+                  <div class="text-[10px] font-bold tabular-nums ${pnl >= 0 ? 'text-positive' : 'text-negative'}">${formatVND(pnl, true)}</div>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDividendListHtml(a) {
+      const divs = getAssetDividends(a);
+      if (!divs.length) return '';
+      return `
+        <div class="px-3.5 pb-3.5">
+          <div class="flex items-center justify-between text-[10px] text-muted-label px-0.5 pb-1.5">
+            <span>Cổ tức đã nhận • ${divs.length} lần</span>
+            <span>Tiền mặt đã ghi vào Thu chi</span>
+          </div>
+          <div class="surface-elevated rounded-xl overflow-hidden divide-y" style="border-color: var(--border-hairline);">
+            ${divs.map((d) => `
+              <div class="px-2.5 py-2 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-[11px] font-bold tabular-nums">${formatDateDMY(d.date)}</div>
+                  <div class="text-[10px] text-dim">${d.type === 'cash' ? 'Tiền mặt (sau thuế)' : 'Cổ phiếu thưởng'}</div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="text-[11px] font-bold tabular-nums text-positive">${d.type === 'cash' ? '+' + formatVND(d.net) : `+${formatQty(d.qty)} ${escapeHtml(a.unit)}`}</span>
+                  <button type="button" onclick="promptDeleteDividend('${a.id}','${d.id}')" class="btn-ghost h-7 px-2 rounded-lg text-[10px] font-bold text-negative" title="Xóa lần cổ tức này">Xóa</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function promptDeleteDividend(assetId, divId) {
+      const asset = store.assets.find((x) => x.id === assetId);
+      const d = asset && (asset.dividends || []).find((x) => x.id === divId);
+      if (!d) return;
+      openConfirm({
+        title: 'Xóa lần cổ tức này?',
+        desc: d.type === 'cash'
+          ? 'Khoản thu cổ tức trong Thu chi cũng sẽ bị xóa (tiền mặt được hoàn lại nếu đã cộng).'
+          : 'Số cổ phiếu thưởng sẽ bị trừ khỏi tài sản.',
+        confirmText: 'Xóa',
+        danger: true,
+        onOk: () => {
+          if (d.type === 'cash' && d.txId) {
+            const tx = (store.transactions || []).find((t) => t.id === d.txId);
+            if (tx && Number(tx.cashSyncedEffect)) applyCashDelta(-Number(tx.cashSyncedEffect));
+            store.transactions = (store.transactions || []).filter((t) => t.id !== d.txId);
+            if (d.tax) asset.dividendTaxDrag = Math.max(0, roundMoney((Number(asset.dividendTaxDrag) || 0) - d.tax, 2));
+          }
+          if (d.type === 'stock' && d.lotId) asset.lots = (asset.lots || []).filter((l) => l.id !== d.lotId);
+          asset.dividends = (asset.dividends || []).filter((x) => x.id !== divId);
+          persistStore();
+          renderAll();
+          showToast('Đã xóa lần cổ tức');
+        }
+      });
+    }
+
     function renderLotListHtml(a) {
-      const lots = a.detailedLots;
+      const divLotIds = new Set(getAssetDividends(a).filter((d) => d.type === 'stock').map((d) => d.lotId));
+      const lots = a.detailedLots.filter((l) => !divLotIds.has(l.id));
       const isSavings = a.channel === 'tiet_kiem';
       if (!lots.length) {
         return `<div class="px-3.5 pb-3.5 text-[11px] text-muted-label">Chưa có lần mua nào.</div>`;
@@ -4919,7 +5047,7 @@
         const rowMain = !isSavings ? `
           <div class="min-w-0">
             <div class="text-[11px] font-bold tabular-nums truncate">#${num} · ${formatDateDMY(lot.date)}${lot.note ? ` <span class="font-medium text-muted-label">· ${escapeHtml(lot.note)}</span>` : ''}</div>
-            <div class="text-[10px] text-dim tabular-nums truncate">${formatQty(lot.qty)} ${escapeHtml(a.unit)} @ ${formatUnitVND(lot.uPrice)}${lot.fee > 0 ? ' +phí' : ''}</div>
+            <div class="text-[10px] text-dim tabular-nums truncate">${lot.boughtQty !== undefined && Math.abs(lot.boughtQty - lot.qty) > 1e-6 ? `Mua ${formatQty(lot.boughtQty)} · còn ${formatQty(lot.qty)}` : formatQty(lot.qty)} ${escapeHtml(a.unit)} @ ${formatUnitVND(lot.uPrice)}${lot.fee > 0 ? ' +phí' : ''}</div>
           </div>
           <div class="text-right shrink-0">
             <div class="text-[11px] font-semibold tabular-nums">${formatVND(lot.cost)}</div>
@@ -6598,7 +6726,7 @@
       rows.forEach((r) => {
         let asset = biFindAsset(ch, r.ticker);
         if (asset && !merge) { skipped++; return; }
-        const lot = { id: makeId('lot'), date: r.date, quantity: r.qty, unitPrice: r.price, feePct: 0, fee: 0, cashDeducted: 0, note: 'Nhập nhanh' };
+        const lot = { id: makeId('lot'), date: r.date, quantity: r.qty, unitPrice: r.price, feePct: 0, fee: 0, cashDeducted: 0, note: '' };
         if (asset) {
           asset.lots = [...(asset.lots || []), lot];
         } else {
@@ -6746,12 +6874,14 @@
       `;
 
       const sel = document.getElementById('sellLotSelect');
-      let opts = `<option value="avg">Theo giá vốn trung bình (${formatVND(ev.avgCost)} / ${escapeHtml(asset.unit)})</option>`;
+      let opts = `<option value="fifo">Bán từ lần mua cũ nhất trước (số lượng tròn)</option>`;
+      opts += `<option value="avg">Theo giá vốn trung bình (${formatVND(ev.avgCost)} / ${escapeHtml(asset.unit)})</option>`;
       ev.detailedLots.forEach((l, i) => {
         const unitCostWithFee = l.qty > 0 ? l.cost / l.qty : l.uPrice;
         opts += `<option value="${l.id}">Lần mua #${ev.detailedLots.length - i} • ${formatDateDMY(l.date)} (${formatQty(l.qty)} ${escapeHtml(asset.unit)} @ ${formatVND(unitCostWithFee)})</option>`;
       });
       sel.innerHTML = opts;
+      sel.value = asset.channel === 'co_phieu' ? 'fifo' : 'avg';
 
       const isSavings = asset.channel === 'tiet_kiem';
       document.getElementById('sellModalTitle').textContent = isSavings ? `Tất toán • ${asset.name}` : `Bán • ${asset.name}`;
@@ -6790,6 +6920,87 @@
       updateSellPreview();
     }
 
+    // Trừ số lượng khi bán (dùng chung cho nút Bán và nhập file). Trả về { costBasis } hoặc { err }
+    function applySellCore(asset, sellDate, sellQty, lotMode) {
+      const totalNow = (asset.lots || []).reduce((s, l) => s + (Number(l.quantity) || 0), 0);
+        // Chỉ những lần mua có trước (hoặc đúng) ngày bán mới bị bán ra
+        const isEligible = (l) => !l.date || l.date <= sellDate;
+        const eligLots = (asset.lots || []).filter(isEligible);
+        const eligQty = eligLots.reduce((s, l) => s + (Number(l.quantity) || 0), 0);
+        if (sellQty <= 0 || sellQty > eligQty + 1e-6) {
+          return { err: eligQty < totalNow - 1e-6
+            ? `Ngày ${formatDateDMY(sellDate)} mới giữ ${formatQty(eligQty)} ${asset.unit}`
+            : 'Số lượng bán vượt quá số đang giữ' };
+        }
+        const keepBought = (l) => (l.boughtQty !== undefined ? l.boughtQty : Number(l.quantity) || 0);
+
+        let costBasis = 0;
+        if (lotMode === 'fifo') {
+          let left = sellQty;
+          const order = eligLots.slice().sort((x, y) => String(x.date || '').localeCompare(String(y.date || '')));
+          const consume = new Map();
+          order.forEach((l) => {
+            if (left <= 1e-9) return;
+            const q = Number(l.quantity) || 0;
+            const take = Math.min(q, left);
+            left -= take;
+            const unitCost = q > 0 ? ((q * (Number(l.unitPrice) || 0)) + (Number(l.fee) || 0)) / q : 0;
+            costBasis += take * unitCost;
+            consume.set(l.id, take);
+          });
+          costBasis = roundMoney(costBasis, 2);
+          asset.lots = (asset.lots || []).flatMap((l) => {
+            const take = consume.get(l.id);
+            if (!take) return [l];
+            const q = Number(l.quantity) || 0;
+            const rem = q - take;
+            if (rem <= 1e-6) return [];
+            return [{ ...l, boughtQty: keepBought(l), quantity: Number(rem.toFixed(4)), fee: roundMoney((Number(l.fee) || 0) * (rem / q), 2) }];
+          });
+          if (!asset.lots.length) asset.dividendTaxDrag = 0;
+        } else if (lotMode === 'avg') {
+          const eligCost = eligLots.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0) + (Number(l.fee) || 0), 0);
+          costBasis = roundMoney(sellQty * (eligCost / eligQty), 2);
+          const ratioKeep = (eligQty - sellQty) / eligQty;
+          const totalBefore = totalNow;
+          asset.lots = (asset.lots || []).flatMap((l) => {
+            if (!isEligible(l)) return [l];
+            if (ratioKeep <= 1e-6) return [];
+            return [{
+              ...l,
+              boughtQty: keepBought(l),
+              quantity: Number((Number(l.quantity) * ratioKeep).toFixed(4)),
+              fee: roundMoney((Number(l.fee) || 0) * ratioKeep, 2)
+            }];
+          });
+          if (!asset.lots.length) asset.dividendTaxDrag = 0;
+          else if (asset.dividendTaxDrag && totalBefore > 0) {
+            asset.dividendTaxDrag = roundMoney(Number(asset.dividendTaxDrag) * ((totalBefore - sellQty) / totalBefore), 2);
+          }
+        } else {
+          const targetLot = (asset.lots || []).find((l) => l.id === lotMode);
+          if (targetLot && !isEligible(targetLot)) {
+            return { err: 'Lần mua này có sau ngày bán' };
+          }
+          if (!targetLot || sellQty > Number(targetLot.quantity) + 1e-6) {
+            return { err: 'Số lượng vượt quá lần mua đã chọn' };
+          }
+          targetLot.boughtQty = keepBought(targetLot);
+          const origQty = Number(targetLot.quantity) || 1;
+          const unitCostWithFee = ((origQty * Number(targetLot.unitPrice)) + (Number(targetLot.fee) || 0)) / origQty;
+          costBasis = roundMoney(sellQty * unitCostWithFee, 2);
+          const rem = origQty - sellQty;
+          if (rem <= 1e-6) {
+            asset.lots = asset.lots.filter((l) => l.id !== lotMode);
+            if (!asset.lots.length) asset.dividendTaxDrag = 0;
+          } else {
+            targetLot.fee = roundMoney((Number(targetLot.fee) || 0) * (rem / origQty), 2);
+            targetLot.quantity = Number(rem.toFixed(4));
+          }
+        }
+      return { costBasis };
+    }
+
     function updateSellPreview() {
       const assetId = document.getElementById('sellAssetId').value;
       const asset = store.assets.find((a) => a.id === assetId);
@@ -6800,15 +7011,9 @@
       const sellPrice = parseMoney(document.getElementById('sellPriceInput').value);
       const sellFeePct = asset.channel === 'tiet_kiem' ? 0 : (parseRate(document.getElementById('sellFeePctInput').value) || 0);
 
-      let unitCost = ev.avgCost;
-      if (lotMode !== 'avg') {
-        const lot = (asset.lots || []).find((l) => l.id === lotMode);
-        if (lot && Number(lot.quantity) > 0) {
-          unitCost = ((Number(lot.quantity) * Number(lot.unitPrice)) + (Number(lot.fee) || 0)) / Number(lot.quantity);
-        }
-      }
-
-      const costBasis = roundMoney(sellQty * unitCost, 2);
+      const previewDate = document.getElementById('sellDateInput').value || DEFAULT_TODAY;
+      const dry = applySellCore({ ...asset, lots: (asset.lots || []).map((l) => ({ ...l })) }, previewDate, sellQty, lotMode);
+      const costBasis = dry.err ? roundMoney(sellQty * ev.avgCost, 2) : dry.costBasis;
       const grossProceeds = roundMoney(sellQty * sellPrice, 2);
       const feeAmt = roundMoney(grossProceeds * (sellFeePct / 100), 2);
       const netProceeds = roundMoney(grossProceeds - feeAmt, 2);
@@ -6839,6 +7044,7 @@
       document.getElementById('divDateInput').value = DEFAULT_TODAY;
       syncDateDisplay('divDateInput', 'divDateDisplay');
       document.getElementById('divCashPerShareInput').value = '';
+      document.getElementById('divCashNetInput').value = '';
       document.getElementById('divBonusSharesInput').value = '';
       document.getElementById('divReserveStockTaxCheck').checked = true;
       setDividendType('cash');
@@ -6854,6 +7060,25 @@
       updateDividendPreview();
     }
 
+    function getQtyHeldOnDate(asset, iso) {
+      const q = (asset.lots || []).reduce((s, l) => s + (!l.date || !iso || l.date <= iso ? (Number(l.quantity) || 0) : 0), 0);
+      return q > 0 ? q : evaluateAsset(asset).totalQty;
+    }
+
+    function calcCashDividend(asset) {
+      const iso = document.getElementById('divDateInput').value || DEFAULT_TODAY;
+      const qty = getQtyHeldOnDate(asset, iso);
+      const netInput = parseMoney(document.getElementById('divCashNetInput').value);
+      if (netInput > 0) {
+        const gross = roundMoney(netInput / 0.95, 0);
+        return { qty, gross, tax: roundMoney(gross - netInput, 0), net: netInput, byNet: true };
+      }
+      const perShare = parseMoney(document.getElementById('divCashPerShareInput').value);
+      const gross = roundMoney(perShare * qty, 2);
+      const tax = roundMoney(gross * 0.05, 2);
+      return { qty, gross, tax, net: roundMoney(gross - tax, 2), byNet: false, perShare };
+    }
+
     function updateDividendPreview() {
       const assetId = document.getElementById('divAssetId').value;
       const asset = store.assets.find((a) => a.id === assetId);
@@ -6862,11 +7087,10 @@
       const box = document.getElementById('divPreviewBox');
 
       if (divModalType === 'cash') {
-        const grossPerShare = parseMoney(document.getElementById('divCashPerShareInput').value);
-        const grossTotal = roundMoney(grossPerShare * ev.totalQty, 2);
-        const tax5 = roundMoney(grossTotal * 0.05, 2);
-        const netCash = roundMoney(grossTotal - tax5, 2);
+        const cd = calcCashDividend(asset);
+        const grossTotal = cd.gross, tax5 = cd.tax, netCash = cd.net;
         box.innerHTML = `
+          <div class="flex justify-between"><span class="text-dim">${cd.byNet ? 'Tính từ số tiền thực nhận' : `Số cổ phiếu nắm giữ ngày đó`}:</span><span class="font-semibold tabular-nums">${cd.byNet ? '' : `${formatQty(cd.qty)} ${escapeHtml(asset.unit)}`}</span></div>
           <div class="flex justify-between"><span class="text-dim">Cổ tức trước thuế:</span><span class="font-semibold tabular-nums">${formatVND(grossTotal)}</span></div>
           <div class="flex justify-between"><span class="text-dim">Thuế TNCN 5%:</span><span class="font-semibold text-negative tabular-nums">-${formatVND(tax5)}</span></div>
           <div class="flex justify-between pt-1 hairline-t"><span class="text-dim">Thực nhận (ghi vào Thu chi):</span><span class="font-extrabold text-positive tabular-nums">+${formatVND(netCash)}</span></div>
@@ -7771,46 +7995,12 @@
         const sellQty = parseMoney(document.getElementById('sellQtyInput').value);
         const sellPrice = parseMoney(document.getElementById('sellPriceInput').value);
 
-        if (sellQty <= 0 || sellQty > ev.totalQty + 1e-6) {
-          showToast('Số lượng bán vượt quá số đang giữ', true);
+        const sellRes = applySellCore(asset, sellDate, sellQty, lotMode);
+        if (sellRes.err) {
+          showToast(sellRes.err, true);
           return;
         }
-
-        let costBasis = 0;
-        if (lotMode === 'avg') {
-          costBasis = roundMoney(sellQty * ev.avgCost, 2);
-          const ratioKeep = (ev.totalQty - sellQty) / ev.totalQty;
-          if (ratioKeep <= 1e-6) {
-            asset.lots = [];
-            asset.dividendTaxDrag = 0;
-          } else {
-            asset.lots = (asset.lots || []).map((l) => ({
-              ...l,
-              quantity: Number((Number(l.quantity) * ratioKeep).toFixed(4)),
-              fee: roundMoney((Number(l.fee) || 0) * ratioKeep, 2)
-            }));
-            if (asset.dividendTaxDrag) {
-              asset.dividendTaxDrag = roundMoney(Number(asset.dividendTaxDrag) * ratioKeep, 2);
-            }
-          }
-        } else {
-          const targetLot = (asset.lots || []).find((l) => l.id === lotMode);
-          if (!targetLot || sellQty > Number(targetLot.quantity) + 1e-6) {
-            showToast('Số lượng vượt quá lần mua đã chọn', true);
-            return;
-          }
-          const origQty = Number(targetLot.quantity) || 1;
-          const unitCostWithFee = ((origQty * Number(targetLot.unitPrice)) + (Number(targetLot.fee) || 0)) / origQty;
-          costBasis = roundMoney(sellQty * unitCostWithFee, 2);
-          const rem = origQty - sellQty;
-          if (rem <= 1e-6) {
-            asset.lots = asset.lots.filter((l) => l.id !== lotMode);
-            if (!asset.lots.length) asset.dividendTaxDrag = 0;
-          } else {
-            targetLot.fee = roundMoney((Number(targetLot.fee) || 0) * (rem / origQty), 2);
-            targetLot.quantity = Number(rem.toFixed(4));
-          }
-        }
+        const costBasis = sellRes.costBasis;
 
         const grossProceeds = roundMoney(sellQty * sellPrice, 2);
         const sellFeePct = asset.channel === 'tiet_kiem' ? 0 : (parseRate(document.getElementById('sellFeePctInput').value) || 0);
@@ -7864,20 +8054,20 @@
         const ev = evaluateAsset(asset);
 
         if (divModalType === 'cash') {
-          const grossPerShare = parseMoney(document.getElementById('divCashPerShareInput').value);
-          if (grossPerShare <= 0) {
-            showToast('Hãy nhập cổ tức trên 1 cổ phiếu', true);
+          const cd = calcCashDividend(asset);
+          if (!(cd.net > 0)) {
+            showToast('Nhập cổ tức trên 1 cổ phiếu hoặc tổng tiền thực nhận', true);
             return;
           }
-          const grossTotal = roundMoney(grossPerShare * ev.totalQty, 2);
-          const tax5Pct = roundMoney(grossTotal * 0.05, 2);
-          const netCash = roundMoney(grossTotal - tax5Pct, 2);
+          const tax5Pct = cd.tax;
+          const netCash = cd.net;
+          const divTxId = makeId('tx');
           const divCashEffect = store.autoSyncCash ? netCash : 0;
           if (divCashEffect !== 0) applyCashDelta(divCashEffect);
 
           asset.dividendTaxDrag = roundMoney((Number(asset.dividendTaxDrag) || 0) + tax5Pct, 2);
           store.transactions.unshift({
-            id: makeId('tx'),
+            id: divTxId,
             date: divDate,
             hour: '',
             type: 'income',
@@ -7886,6 +8076,8 @@
             note: `Cổ tức tiền mặt ${asset.ticker || asset.name} (sau thuế 5%)`,
             cashSyncedEffect: divCashEffect
           });
+          asset.dividends = [...(asset.dividends || []), { id: makeId('dv'), type: 'cash', date: divDate, net: netCash, tax: tax5Pct, txId: divTxId }];
+          expandedAssetIds.add(asset.id);
           persistStore();
           closeModal('dividendModal');
           renderAll();
@@ -7898,10 +8090,12 @@
           }
           const reserveTax = document.getElementById('divReserveStockTaxCheck').checked;
           const unitTaxCost = reserveTax ? 500 : 0;
+          const divLotId = makeId('lot');
+          asset.dividends = [...(asset.dividends || []), { id: makeId('dv'), type: 'stock', date: divDate, qty: bonusQty, lotId: divLotId }];
           asset.lots = [
             ...(asset.lots || []),
             {
-              id: makeId('lot'),
+              id: divLotId,
               date: divDate,
               quantity: bonusQty,
               unitPrice: unitTaxCost,
