@@ -1187,32 +1187,43 @@
     <!-- 4B. Edit Asset Info Modal (giữ nguyên toàn bộ lot) -->
     <div id="bulkImportModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-3">
       <div class="surface-card w-full max-w-[420px] rounded-2xl p-4 space-y-3 shadow-2xl max-h-[92vh] overflow-y-auto">
-        <div class="flex items-center justify-between">
-          <div>
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
             <h3 class="text-sm font-bold">Nhập nhanh nhiều mã</h3>
-            <p class="text-[11px] text-muted-label">Mỗi dòng một mã: <strong>Mã, Khối lượng, Giá vốn</strong> (có thể thêm Ngày)</p>
+            <p class="text-[11px] text-muted-label">Mỗi dòng: <strong>Mã, Số lượng, Giá, Ngày</strong> — thêm chữ <strong>Bán</strong> hoặc <strong>Cổ tức</strong> nếu không phải lệnh mua</p>
           </div>
-          <button type="button" onclick="closeModal('bulkImportModal')" class="text-xs text-dim font-semibold">Đóng</button>
+          <button type="button" onclick="closeModal('bulkImportModal')" class="text-xs text-dim font-semibold shrink-0">Đóng</button>
         </div>
         <div class="grid grid-cols-2 gap-2">
           <div>
             <label class="text-[11px] text-muted-label block mb-1">Nhóm tài sản</label>
-            <select id="biChannel" onchange="biRender()" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold"></select>
+            <select id="biChannel" onchange="biOnChannelChange()" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold"></select>
           </div>
           <div>
-            <label class="text-[11px] text-muted-label block mb-1">Ngày mua (nếu dòng không ghi)</label>
+            <label class="text-[11px] text-muted-label block mb-1">Ngày (nếu dòng không ghi)</label>
             <input type="date" id="biDate" onchange="biRender()" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold" />
+          </div>
+          <div>
+            <label class="text-[11px] text-muted-label block mb-1">Phí mua (%)</label>
+            <input type="text" id="biBuyFee" inputmode="decimal" oninput="biRender()" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold tabular-nums" />
+          </div>
+          <div>
+            <label class="text-[11px] text-muted-label block mb-1">Phí + thuế bán (%)</label>
+            <input type="text" id="biSellFee" inputmode="decimal" oninput="biRender()" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold tabular-nums" />
           </div>
         </div>
         <div>
-          <textarea id="biText" oninput="biRender()" class="input-minimal bi-ta" placeholder="VÍ DỤ (dán từ Excel hoặc gõ tay):&#10;FPT  1000  116700&#10;VCB  200  85.500  15/03/2025&#10;HPG; 500; 26000"></textarea>
+          <textarea id="biText" oninput="biRender()" class="input-minimal bi-ta" placeholder="VÍ DỤ (dán từ Excel hoặc gõ tay):&#10;FPT  100  72800  07/09/2026&#10;FPT  20  53100  04/11/2026  Bán&#10;VEA  1140000  15/08/2026  Cổ tức&#10;HPG  50  20/06/2026  CP thưởng"></textarea>
           <div class="flex items-center justify-between mt-1.5">
             <label class="text-[11px] text-dim font-semibold" style="cursor:pointer">Chọn file CSV / TXT<input type="file" id="biFile" accept=".csv,.txt,.tsv,text/plain,text/csv" class="hidden" onchange="biLoadFile(this)" /></label>
             <span id="biHint" class="text-[11px] text-muted-label"></span>
           </div>
         </div>
         <div id="biPreview" class="hidden bi-prev"></div>
-        <label class="flex items-start gap-2 text-[11px] text-dim"><input type="checkbox" id="biMerge" checked class="mt-0.5" /> <span>Mã đã có trong danh mục: <strong>thêm thành lần mua mới</strong> (bỏ chọn để bỏ qua mã đó)</span></label>
+        <div class="surface-elevated rounded-xl p-2.5 space-y-2">
+          <label class="flex items-start gap-2 text-[11px]"><input type="radio" name="biMode" value="append" checked onchange="biRender()" class="mt-0.5" /> <span><strong>Thêm vào</strong> dữ liệu đang có</span></label>
+          <label class="flex items-start gap-2 text-[11px]"><input type="radio" name="biMode" value="replace" onchange="biRender()" class="mt-0.5" /> <span><strong>Thay toàn bộ nhóm này</strong> bằng file — xóa hết tài sản, lần bán, cổ tức cũ của nhóm rồi nhập lại (tiền mặt giữ nguyên)</span></label>
+        </div>
         <button type="button" id="biSubmit" onclick="biSubmit()" class="btn-primary h-10 rounded-xl text-xs font-bold w-full" disabled>Nhập vào danh mục</button>
       </div>
     </div>
@@ -2561,6 +2572,8 @@
         });
         if (list.length) a.dividends = list;
       });
+      // Thuế cổ tức không cộng vào giá vốn nữa (giống cách tính của công ty chứng khoán)
+      merged.assets.forEach((a) => { if (a && a.dividendTaxDrag !== undefined) delete a.dividendTaxDrag; });
       // Dọn ghi chú tự động 'Nhập nhanh' của các lần nhập trước
       merged.assets.forEach((a) => (a.lots || []).forEach((l) => { if (l && l.note === 'Nhập nhanh') delete l.note; }));
       if (!Array.isArray(merged.salesHistory)) merged.salesHistory = [];
@@ -6589,8 +6602,20 @@
       });
     }
 
-    // ==================== NHẬP NHANH NHIỀU MÃ ====================
+    // ==================== NHẬP NHANH NHIỀU MÃ (mua / bán / cổ tức) ====================
     let biRows = [];
+    const BI_KIND_WORDS = {
+      MUA: 'buy', M: 'buy', BUY: 'buy',
+      BAN: 'sell', B: 'sell', SELL: 'sell',
+      COTUC: 'cash', COTUCTIEN: 'cash', COTUCTIENMAT: 'cash', CT: 'cash', CTTM: 'cash', DIV: 'cash',
+      CPTHUONG: 'stock', COPHIEUTHUONG: 'stock', COTUCCP: 'stock', COTUCCOPHIEU: 'stock', CTCP: 'stock', THUONG: 'stock', BONUS: 'stock'
+    };
+    const BI_KIND_LABEL = { buy: 'Mua', sell: 'Bán', cash: 'Cổ tức', stock: 'CP thưởng' };
+
+    function biKindOf(tok) {
+      const k = String(tok || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'D').toUpperCase().replace(/[^A-Z]/g, '');
+      return BI_KIND_WORDS[k] || '';
+    }
 
     function biParseNum(raw, dotIsDecimal) {
       let t = String(raw ?? '').replace(/[^\d.,]/g, '');
@@ -6628,6 +6653,13 @@
 
     function biIsDateTok(t) { return /^\d{1,4}[-/.]\d{1,2}[-/.]\d{2,4}$/.test(String(t).trim()); }
 
+    function biOnChannelChange() {
+      const ch = document.getElementById('biChannel').value;
+      document.getElementById('biBuyFee').value = ch === 'co_phieu' ? '0.03' : '0';
+      document.getElementById('biSellFee').value = ch === 'co_phieu' ? '0.13' : '0';
+      biRender();
+    }
+
     function openBulkImportModal() {
       const sel = document.getElementById('biChannel');
       const opts = getOrderedChannels().filter((c) => c.id !== 'tiet_kiem' && c.id !== 'bat_dong_san');
@@ -6638,7 +6670,8 @@
       document.getElementById('biDate').value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       document.getElementById('biText').value = '';
       document.getElementById('biFile').value = '';
-      biRender();
+      document.querySelector('input[name="biMode"][value="append"]').checked = true;
+      biOnChannelChange();
       openModal('bulkImportModal');
     }
 
@@ -6647,10 +6680,15 @@
       if (!f) return;
       const reader = new FileReader();
       reader.onload = () => {
-        document.getElementById('biText').value = String(reader.result || '');
+        document.getElementById('biText').value = String(reader.result || '').replace(/^﻿/, '');
         biRender();
       };
       reader.readAsText(f, 'utf-8');
+    }
+
+    function biMode() {
+      const el = document.querySelector('input[name="biMode"]:checked');
+      return el ? el.value : 'append';
     }
 
     function biParse() {
@@ -6660,26 +6698,68 @@
       const rows = [];
       String(document.getElementById('biText').value || '').split(/\r?\n/).forEach((line, idx) => {
         const raw = line.trim();
-        if (!raw) return;
+        if (!raw || !/\d/.test(raw)) return;
         const toks = (/[\t;|]|,\s/.test(raw) ? raw.split(/\t|;|\||,\s+/) : raw.split(/\s+/)).map((x) => x.trim()).filter(Boolean);
-        if (!toks.length || !/\d/.test(raw)) return;
-        const tickIdx = toks.findIndex((t) => /[A-Za-z]/.test(t) && !biIsDateTok(t));
+        let kind = '';
+        const rest0 = [];
+        toks.forEach((t) => {
+          const k = biKindOf(t);
+          if (k && !kind) { kind = k; return; }
+          if (k) return;
+          rest0.push(t);
+        });
+        // "Cổ tức" / "CP thưởng" có thể bị tách thành 2 chữ khi gõ cách
+        if (!kind) {
+          const joined = toks.filter((t) => !/\d/.test(t)).slice(1).join('');
+          const kk = biKindOf(joined);
+          if (kk) kind = kk;
+        }
+        kind = kind || 'buy';
+        const tickIdx = rest0.findIndex((t) => /[A-Za-z]/.test(t) && !biIsDateTok(t));
         if (tickIdx < 0) return;
-        const ticker = toks[tickIdx].toUpperCase().replace(/[^A-Z0-9_.-]/g, '');
-        const rest = toks.filter((_, i) => i !== tickIdx);
+        const ticker = rest0[tickIdx].toUpperCase().replace(/[^A-Z0-9_.-]/g, '');
+        const rest = rest0.filter((t, i) => i !== tickIdx && (/\d/.test(t)));
         const dateTok = rest.find(biIsDateTok);
         const nums = rest.filter((t) => t !== dateTok).map((t) => biParseNum(t, dotDec));
-        const row = { line: idx + 1, ticker, qty: nums[0], price: nums[1], date: defDate, note: '', err: '' };
+        const row = { line: idx + 1, kind, ticker, qty: NaN, price: NaN, amount: NaN, date: defDate, note: '', err: '' };
         if (dateTok) {
           const iso = biParseDate(dateTok);
           if (iso) row.date = iso; else row.err = 'Ngày không hợp lệ';
         }
-        if (!ticker) row.err = 'Thiếu mã';
-        else if (!(row.qty > 0)) row.err = 'Thiếu / sai khối lượng';
-        else if (!(row.price > 0)) row.err = 'Thiếu / sai giá vốn';
-        if (!row.err && ch === 'co_phieu' && row.price < 1000) { row.price = Math.round(row.price * 1000); row.note = '×1.000'; }
+        if (kind === 'cash') row.amount = nums[0];
+        else if (kind === 'stock') row.qty = nums[0];
+        else { row.qty = nums[0]; row.price = nums[1]; }
+        if (!row.err) {
+          if (!ticker) row.err = 'Thiếu mã';
+          else if (kind === 'cash' && !(row.amount > 0)) row.err = 'Thiếu số tiền cổ tức';
+          else if (kind !== 'cash' && !(row.qty > 0)) row.err = 'Thiếu / sai số lượng';
+          else if ((kind === 'buy' || kind === 'sell') && !(row.price > 0)) row.err = 'Thiếu / sai giá';
+        }
+        if (!row.err && ch === 'co_phieu' && (kind === 'buy' || kind === 'sell') && row.price < 1000) {
+          row.price = Math.round(row.price * 1000); row.note = '×1.000';
+        }
         rows.push(row);
       });
+      // Kiểm tra theo thứ tự ngày: bán không vượt số đang giữ, cổ tức phải có mã
+      const replace = biMode() === 'replace';
+      const held = {};
+      if (!replace) {
+        store.assets.filter((a) => a.channel === ch).forEach((a) => {
+          const t = String(a.ticker || '').toUpperCase();
+          held[t] = (held[t] || 0) + (a.lots || []).reduce((s, l) => s + (Number(l.quantity) || 0), 0);
+        });
+      }
+      const order = { buy: 0, stock: 1, cash: 2, sell: 3 };
+      rows.filter((r) => !r.err)
+        .slice().sort((x, y) => (x.date === y.date ? order[x.kind] - order[y.kind] : x.date.localeCompare(y.date)))
+        .forEach((r) => {
+          const h = held[r.ticker] || 0;
+          if (r.kind === 'buy' || r.kind === 'stock') held[r.ticker] = h + r.qty;
+          else if (r.kind === 'sell') {
+            if (r.qty > h + 1e-6) r.err = `Bán ${formatQty(r.qty)} nhưng lúc đó chỉ giữ ${formatQty(h)}`;
+            else held[r.ticker] = h - r.qty;
+          } else if (r.kind === 'cash' && !(r.ticker in held)) r.err = 'Chưa có mã này để ghi cổ tức';
+        });
       return rows;
     }
 
@@ -6693,6 +6773,7 @@
       const box = document.getElementById('biPreview');
       const hint = document.getElementById('biHint');
       const btn = document.getElementById('biSubmit');
+      const replace = biMode() === 'replace';
       if (!biRows.length) {
         box.classList.add('hidden'); hint.textContent = ''; btn.disabled = true; btn.textContent = 'Nhập vào danh mục';
         return;
@@ -6700,64 +6781,143 @@
       const ok = biRows.filter((r) => !r.err);
       const bad = biRows.length - ok.length;
       box.classList.remove('hidden');
-      box.innerHTML = `<div class="bi-row bi-head"><div>Mã</div><div>Khối lượng</div><div>Giá vốn</div><div>Ngày</div></div>` +
+      box.innerHTML = `<div class="bi-row bi-head"><div>Mã</div><div>Số lượng</div><div>Giá / Tiền</div><div>Ngày</div></div>` +
         biRows.map((r) => {
-          const exists = !r.err && biFindAsset(ch, r.ticker);
+          const exists = !replace && !r.err && r.kind === 'buy' && biFindAsset(ch, r.ticker);
+          const tag = r.kind !== 'buy' ? `<span class="bi-tag">${BI_KIND_LABEL[r.kind]}</span>` : (exists ? '<span class="bi-tag">đã có</span>' : '');
+          const qtyTxt = r.kind === 'cash' ? '—' : (Number.isFinite(r.qty) ? r.qty.toLocaleString('vi-VN') : '—');
+          const valTxt = r.kind === 'cash' ? (Number.isFinite(r.amount) ? '+' + Math.round(r.amount).toLocaleString('vi-VN') : '—')
+            : (r.kind === 'stock' ? '0' : (Number.isFinite(r.price) ? Math.round(r.price).toLocaleString('vi-VN') : '—'));
           return `<div class="bi-row ${r.err ? 'err' : ''}">
-            <div class="font-bold">${escapeHtml(r.ticker || '?')}${exists ? '<span class="bi-tag">đã có</span>' : ''}</div>
-            <div class="tabular-nums">${Number.isFinite(r.qty) ? r.qty.toLocaleString('vi-VN') : '—'}</div>
-            <div class="tabular-nums">${Number.isFinite(r.price) ? Math.round(r.price).toLocaleString('vi-VN') : '—'}${r.note ? `<span class="bi-tag">${r.note}</span>` : ''}</div>
+            <div class="font-bold">${escapeHtml(r.ticker || '?')}${tag}</div>
+            <div class="tabular-nums">${qtyTxt}</div>
+            <div class="tabular-nums">${valTxt}${r.note ? `<span class="bi-tag">${r.note}</span>` : ''}</div>
             <div class="tabular-nums">${r.date.split('-').reverse().join('/')}</div>
             ${r.err ? `<div class="bi-err">Dòng ${r.line}: ${r.err}</div>` : ''}</div>`;
         }).join('');
-      hint.textContent = bad ? `${ok.length} hợp lệ • ${bad} lỗi` : `${ok.length} dòng hợp lệ`;
-      btn.disabled = ok.length === 0;
-      btn.textContent = ok.length ? `Nhập ${ok.length} dòng vào danh mục` : 'Nhập vào danh mục';
+      const cnt = (k) => ok.filter((r) => r.kind === k).length;
+      const parts = [cnt('buy') && `${cnt('buy')} mua`, cnt('sell') && `${cnt('sell')} bán`, cnt('cash') && `${cnt('cash')} cổ tức`, cnt('stock') && `${cnt('stock')} CP thưởng`].filter(Boolean);
+      hint.textContent = (parts.join(' • ') || '0 dòng') + (bad ? ` • ${bad} lỗi` : '');
+      btn.disabled = ok.length === 0 || bad > 0;
+      btn.textContent = bad > 0 ? `Sửa ${bad} dòng lỗi trước khi nhập` : (replace ? `Xóa nhóm cũ & nhập ${ok.length} dòng` : `Nhập ${ok.length} dòng vào danh mục`);
+    }
+
+    function biWipeChannel(ch) {
+      const victims = store.assets.filter((a) => a.channel === ch);
+      const ids = new Set(victims.map((a) => a.id));
+      const txKill = new Set();
+      victims.forEach((a) => {
+        (a.dividends || []).forEach((d) => { if (d.txId) txKill.add(d.txId); });
+        const key = String(a.ticker || a.name || '');
+        (store.transactions || []).forEach((t) => {
+          const note = String(t.note || '');
+          if (note === `Cổ tức tiền mặt ${key} (sau thuế 5%)`) txKill.add(t.id);
+          if (/^Chốt (lời|lỗ) /.test(note) && note.endsWith(` ${a.name}`)) txKill.add(t.id);
+        });
+      });
+      (store.salesHistory || []).forEach((x) => { if (ids.has(x.assetId) && x.txId) txKill.add(x.txId); });
+      store.transactions = (store.transactions || []).filter((t) => !txKill.has(t.id));
+      store.salesHistory = (store.salesHistory || []).filter((x) => !ids.has(x.assetId));
+      store.assets = store.assets.filter((a) => a.channel !== ch);
+      return victims.length;
     }
 
     async function biSubmit() {
       const ch = document.getElementById('biChannel').value;
-      const merge = document.getElementById('biMerge').checked;
-      const meta = ASSET_CHANNELS.find((c) => c.id === ch) || { defaultUnit: 'unit' };
+      const replace = biMode() === 'replace';
       const rows = biRows.filter((r) => !r.err);
-      if (!rows.length) return;
-      let added = 0, created = 0, skipped = 0;
-      const newAssets = [];
-      rows.forEach((r) => {
-        let asset = biFindAsset(ch, r.ticker);
-        if (asset && !merge) { skipped++; return; }
-        const lot = { id: makeId('lot'), date: r.date, quantity: r.qty, unitPrice: r.price, feePct: 0, fee: 0, cashDeducted: 0, note: '' };
-        if (asset) {
-          asset.lots = [...(asset.lots || []), lot];
-        } else {
-          const preset = ch === 'quy_dau_tu' ? FUND_PRESETS.find((f) => f.ticker === r.ticker) : null;
-          asset = {
-            id: makeId('asset'),
-            name: preset ? preset.name : (ch === 'co_phieu' ? `Cổ phiếu ${r.ticker}` : (ch === 'quy_dau_tu' ? `Chứng chỉ quỹ ${r.ticker}` : r.ticker)),
-            ticker: r.ticker,
-            channel: ch,
-            unit: preset ? preset.unit : meta.defaultUnit,
-            marketPrice: r.price,
-            lots: [lot]
-          };
-          store.assets.push(asset);
-          newAssets.push(asset);
-          created++;
+      if (!rows.length || rows.length !== biRows.length) return;
+      const buyFeePct = parseRate(document.getElementById('biBuyFee').value) || 0;
+      const sellFeePct = parseRate(document.getElementById('biSellFee').value) || 0;
+      const run = () => {
+        if (replace) biWipeChannel(ch);
+        const meta = ASSET_CHANNELS.find((c) => c.id === ch) || { defaultUnit: 'unit' };
+        const order = { buy: 0, stock: 1, cash: 2, sell: 3 };
+        const sorted = rows.slice().sort((x, y) => (x.date === y.date ? order[x.kind] - order[y.kind] : x.date.localeCompare(y.date)));
+        const newAssets = [];
+        const stat = { buy: 0, sell: 0, cash: 0, stock: 0 };
+        const getAsset = (ticker, create) => {
+          let asset = biFindAsset(ch, ticker);
+          if (!asset && create) {
+            const preset = ch === 'quy_dau_tu' ? FUND_PRESETS.find((f) => f.ticker === ticker) : null;
+            asset = {
+              id: makeId('asset'),
+              name: preset ? preset.name : (ch === 'co_phieu' ? `Cổ phiếu ${ticker}` : (ch === 'quy_dau_tu' ? `Chứng chỉ quỹ ${ticker}` : ticker)),
+              ticker, channel: ch,
+              unit: preset ? preset.unit : meta.defaultUnit,
+              marketPrice: 0,
+              lots: []
+            };
+            store.assets.push(asset);
+            newAssets.push(asset);
+          }
+          return asset;
+        };
+        sorted.forEach((r) => {
+          if (r.kind === 'buy') {
+            const asset = getAsset(r.ticker, true);
+            const fee = roundMoney(r.qty * r.price * (buyFeePct / 100), 2);
+            asset.lots = [...(asset.lots || []), { id: makeId('lot'), date: r.date, quantity: r.qty, unitPrice: r.price, feePct: buyFeePct, fee, cashDeducted: 0, note: '' }];
+            if (!asset.marketPrice) asset.marketPrice = r.price;
+            stat.buy++;
+          } else if (r.kind === 'stock') {
+            const asset = getAsset(r.ticker, true);
+            const lotId = makeId('lot');
+            asset.lots = [...(asset.lots || []), { id: lotId, date: r.date, quantity: r.qty, unitPrice: 0, note: 'Cổ tức cổ phiếu' }];
+            asset.dividends = [...(asset.dividends || []), { id: makeId('dv'), type: 'stock', date: r.date, qty: r.qty, lotId }];
+            stat.stock++;
+          } else if (r.kind === 'cash') {
+            const asset = getAsset(r.ticker, false);
+            if (!asset) return;
+            const txId = makeId('tx');
+            store.transactions.unshift({ id: txId, date: r.date, hour: '', type: 'income', category: 'dau_tu', amount: r.amount, note: `Cổ tức tiền mặt ${asset.ticker || asset.name} (sau thuế 5%)`, cashSyncedEffect: 0, beforeCashAnchor: true });
+            asset.dividends = [...(asset.dividends || []), { id: makeId('dv'), type: 'cash', date: r.date, net: r.amount, tax: roundMoney(r.amount / 19, 2), txId }];
+            stat.cash++;
+          } else if (r.kind === 'sell') {
+            const asset = getAsset(r.ticker, false);
+            if (!asset) return;
+            const res = applySellCore(asset, r.date, r.qty, ch === 'co_phieu' ? 'fifo' : 'avg');
+            if (res.err) return;
+            const gross = roundMoney(r.qty * r.price, 2);
+            const feeAmt = roundMoney(gross * (sellFeePct / 100), 2);
+            const proceeds = roundMoney(gross - feeAmt, 2);
+            const pnl = roundMoney(proceeds - res.costBasis, 2);
+            const txId = pnl !== 0 ? makeId('tx') : '';
+            if (txId) {
+              store.transactions.unshift({ id: txId, date: r.date, hour: '', type: 'income', category: 'dau_tu', amount: pnl, note: `${pnl >= 0 ? 'Chốt lời' : 'Chốt lỗ'} ${formatQty(r.qty)} ${asset.unit} ${asset.name}`, beforeCashAnchor: true, cashSyncedEffect: 0 });
+            }
+            store.salesHistory.unshift({ id: makeId('sale'), assetId: asset.id, assetName: asset.name, channel: ch, date: r.date, quantity: r.qty, costBasis: res.costBasis, sellFee: feeAmt, sellTotal: proceeds, realizedPnL: pnl, txId });
+            stat.sell++;
+          }
+        });
+        pfChannelFilter = ch;
+        persistStore();
+        closeModal('bulkImportModal');
+        renderAll();
+        const parts = [stat.buy && `${stat.buy} mua`, stat.sell && `${stat.sell} bán`, stat.cash && `${stat.cash} cổ tức`, stat.stock && `${stat.stock} CP thưởng`].filter(Boolean);
+        showToast(`Đã nhập ${parts.join(', ')}. Đang lấy giá thị trường...`);
+        const priced = store.assets.filter((a) => a.channel === ch && (a.lots || []).length);
+        if (priced.length) {
+          fetchLiveQuotesForAssets(priced, (a) => a.ticker || inferTickerFromAssetName(a.name, a.channel))
+            .then((map) => {
+              let upd = 0;
+              priced.forEach((a) => { if (map[a.id] > 0) { a.marketPrice = map[a.id]; upd++; } });
+              if (upd) { persistStore(); if (activeTab === 'portfolio') renderPortfolioTab(); }
+            }).catch(() => {});
         }
-        added++;
-      });
-      pfChannelFilter = ch;
-      persistStore();
-      closeModal('bulkImportModal');
-      renderPortfolioTab();
-      showToast(`Đã nhập ${added} dòng (${created} mã mới)${skipped ? `, bỏ qua ${skipped} mã đã có` : ''}. Đang lấy giá thị trường...`);
-      if (newAssets.length) {
-        try {
-          const map = await fetchLiveQuotesForAssets(newAssets, (a) => a.ticker || inferTickerFromAssetName(a.name, a.channel));
-          let upd = 0;
-          newAssets.forEach((a) => { if (map[a.id] > 0) { a.marketPrice = map[a.id]; upd++; } });
-          if (upd) { persistStore(); if (activeTab === 'portfolio') renderPortfolioTab(); }
-        } catch (_) {}
+      };
+      if (replace) {
+        const n = store.assets.filter((a) => a.channel === ch).length;
+        const chName = (ASSET_CHANNELS.find((c) => c.id === ch) || {}).name || '';
+        openConfirm({
+          title: `Thay toàn bộ nhóm ${chName}?`,
+          desc: `${n} tài sản hiện có của nhóm này cùng lịch sử bán và cổ tức sẽ bị xóa, rồi nhập lại từ file. Tiền mặt giữ nguyên.`,
+          confirmText: 'Xóa & nhập lại',
+          danger: true,
+          onOk: run
+        });
+      } else {
+        run();
       }
     }
 
@@ -8010,6 +8170,7 @@
         if (document.getElementById('sellAddProceedsToCashCheck')?.checked && proceeds > 0) {
           applyCashDelta(proceeds);
         }
+        const saleTxId = (document.getElementById('sellRecordIncomeCheck').checked && realizedPnL !== 0) ? makeId('tx') : '';
         store.salesHistory.unshift({
           id: makeId('sale'),
           assetId: asset.id,
@@ -8020,12 +8181,13 @@
           costBasis,
           sellFee: sellFeeAmt,
           sellTotal: proceeds,
-          realizedPnL
+          realizedPnL,
+          txId: saleTxId
         });
 
-        if (document.getElementById('sellRecordIncomeCheck').checked && realizedPnL !== 0) {
+        if (saleTxId) {
           store.transactions.unshift({
-            id: makeId('tx'),
+            id: saleTxId,
             date: sellDate,
             hour: '',
             type: 'income',
@@ -8065,7 +8227,6 @@
           const divCashEffect = store.autoSyncCash ? netCash : 0;
           if (divCashEffect !== 0) applyCashDelta(divCashEffect);
 
-          asset.dividendTaxDrag = roundMoney((Number(asset.dividendTaxDrag) || 0) + tax5Pct, 2);
           store.transactions.unshift({
             id: divTxId,
             date: divDate,
