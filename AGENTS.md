@@ -6,10 +6,9 @@
 
 | Khi nào | Việc | Bắt buộc? |
 |---|---|---|
-| Hằng năm | Trang trí Noel (01/12–06/01) và Tết (10/01 → hết mùng 10 Tết) **tự bật/tắt**, không cần làm gì. | Không |
-| **Trước 01/2033** | Bổ sung ngày mùng 1 Tết và tên năm Can Chi cho năm 2033 trở đi vào bảng `TET` (script trong `<head>` của `index.html`). Bảng hiện có 2027–2032; năm không có trong bảng thì không hiện Tết. | **Có** (nếu muốn giữ Tết) |
-| Bất kỳ lúc nào | Chủ app muốn gỡ hẳn trang trí: làm theo mục "Trang trí theo mùa". | Không |
-| Mỗi lần sửa app | Tăng `CACHE_NAME` trong `sw.js` (ví dụ `myfin-shell-v13` → `v14`). | **Có** |
+| Hằng năm | 6 mùa trang trí **tự lặp lại mỗi năm** (Tết, Trung thu tự tính theo lịch âm). Không cần làm gì, không có bảng ngày phải cập nhật. | Không |
+| Bất kỳ lúc nào | Chủ app muốn đổi/gỡ một mùa: làm theo mục "Trang trí theo mùa". | Không |
+| Mỗi lần sửa app | Tăng `CACHE_NAME` trong `sw.js` (ví dụ `myfin-shell-v14` → `v15`). | **Có** |
 
 ## Cấu trúc repo (GitHub Pages: https://honganhtran.github.io/myfin/)
 
@@ -51,24 +50,26 @@ Tab Đầu tư → "Nhập nhanh nhiều mã". Mỗi dòng: `Mã; [Loại]; Số
 - Chế độ **"Thay toàn bộ nhóm"** xóa sạch tài sản, lịch sử bán, cổ tức của nhóm đó rồi nhập lại; tiền mặt giữ nguyên.
 - Dữ liệu gốc của chủ app (đã đối chiếu với TCBS/Fmarket) được lưu ngoài repo dưới dạng file `tcbs_full.csv` và `fmarket_import.csv`.
 
-## Trang trí theo mùa (Noel, Tết)
+## Trang trí theo mùa (tự lặp lại hằng năm)
 
-Thêm ngày 01/12/2026. Một script nhỏ trong `<head>` thêm class vào thẻ `<html>` theo ngày:
+Một script trong `<head>` của `index.html` (ngay sau khối CSS có chú thích `TRANG TRÍ THEO MÙA`) chọn **một** mùa theo ngày hôm nay và gắn class lên thẻ `<html>`. Thứ tự ưu tiên từ trên xuống:
 
-| Class | Thời gian | Hiện gì |
-|---|---|---|
-| `xmas` | 01/12 → 06/01 | Mũ ông già Noel + tuyết trên màn hình chờ; mũ nhỏ trên logo "M" ở góc trên |
-| `tet` | 10/01 → hết mùng 10 Tết | 2 đèn lồng đỏ, cánh mai vàng rơi, hoa mai trên logo, dòng "Chúc mừng năm mới / Xuân [Can Chi] [năm]" trên màn hình chờ; hoa mai nhỏ trên logo "M" |
+| Class | Thời gian | Màn hình chờ | Logo "M" |
+|---|---|---|---|
+| `bday` | Cả tháng 7 ("Birthday Month") | Bóng bay, kim tuyến, "Happy Birthday Month" | Mũ sinh nhật |
+| `xmas` | 01/12 → 06/01 | Tuyết, "Merry Christmas" | Mũ ông già Noel |
+| `valentine` | 12/02 → 14/02 (nhường Tết nếu rơi vào mùng 1–3) | Tim rơi, "Happy Valentine's Day" | Trái tim |
+| `tet` | 10/01 → hết mùng 10 Tết | Đèn lồng, cánh mai, "Chúc mừng năm mới / Xuân [Can Chi] [năm]" | Hoa mai |
+| `halloween` | 24/10 → 31/10 | Dơi, lá cam/tím, "Happy Halloween" | Bí ngô |
+| `trungthu` | Rằm tháng 8 âm lịch −7 ngày → +1 ngày | Trăng tròn, đèn ông sao, sao lấp lánh, "Trung thu vui vẻ" | Mặt trăng |
 
-- Ngày Tết lấy từ bảng `TET` (2027: 06/02 Đinh Mùi; 2028: 26/01 Mậu Thân; 2029: 13/02 Kỷ Dậu; 2030: 03/02 Canh Tuất; 2031: 23/01 Tân Hợi; 2032: 11/02 Nhâm Tý). **Cần bổ sung từ 2033.**
-- Mỗi phần trang trí chỉ vài KB, ngoài mùa bị ẩn hoàn toàn (`display:none`) nên **không cần gỡ**.
-- **Gỡ hẳn** (nếu chủ app yêu cầu), trong `index.html`:
-  1. Xóa khối CSS từ chú thích `TRANG TRÍ NOEL` đến hết các quy tắc `.hdr-logo .mai` (gồm cả phần `TRANG TRÍ TẾT`).
-  2. Xóa thẻ `<script>` chọn mùa (có bảng `TET`) ngay sau khối CSS, và thẻ `<script>` nhỏ điền `tetYearLabel` ngay trước script ẩn màn hình chờ.
-  3. Xóa mọi phần tử có class `xmas-only` hoặc `tet-only` (trong `#appSplash` và `.hdr-logo`).
-  4. Tăng `CACHE_NAME` trong `sw.js`.
-
-  Chỉ gỡ một mùa: làm tương tự nhưng chỉ với phần của mùa đó.
+- Ngày Tết và Trung thu được **tính bằng thuật toán lịch âm Việt Nam** (Hồ Ngọc Đức, múi giờ +7, hàm `LUNAR()`), đúng cho mọi năm. Đã đối chiếu Tết 2024–2033 và Trung thu 2024–2028. Lưu ý: Tết 2030 theo lịch Việt Nam là **02/02/2030** (sớm hơn lịch Trung Quốc 1 ngày); đây là đúng, không phải lỗi.
+- Tên năm Can Chi tính tự động (`CAN[y%10]`, `CHI[y%12]`).
+- Phần tử chỉ hiện trong mùa có class `<mùa>-only` (ví dụ `tet-only`). Ngoài mùa bị ẩn (`display:none`), tổng cả 6 mùa khoảng 15 KB.
+- **Đổi thời gian một mùa**: sửa điều kiện tương ứng trong script chọn mùa.
+- **Gỡ một mùa**: xóa dòng `else if` của mùa đó trong script (phần tử `<mùa>-only` sẽ không bao giờ hiện; muốn sạch hẳn thì xóa luôn các phần tử và CSS của mùa đó).
+- **Gỡ toàn bộ**: xóa khối CSS `TRANG TRÍ THEO MÙA`, script chọn mùa, script nhỏ điền `seasonGreet` ngay sau `#appSplash`, mọi phần tử `*-only` / `.deco` / `.fx` / `.lantern` / `.bigmoon` / `.bats` / `.balloon` / `.season-greet`.
+- Sau mọi thay đổi: tăng `CACHE_NAME` trong `sw.js`.
 
 ## Việc còn dang dở / gợi ý
 
