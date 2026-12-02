@@ -26,7 +26,7 @@ async function openApp(page, { prices = null, onPriceRequest = null } = {}) {
   // Dữ liệu sạch cho mỗi test
   await page.evaluate(() => {
     autoPriceBusy = true;          // tắt lấy giá ngầm khi mở app trong lúc test (test nào cần sẽ bật lại)
-    try { localStorage.removeItem(LIVE_PRICE_CACHE_KEY); } catch (_) {}
+    try { localStorage.removeItem(LIVE_PRICE_CACHE_KEY); localStorage.removeItem(AUTO_BACKUP_KEY); } catch (_) {}
     store.assets = [];
     store.transactions = [];
     store.salesHistory = [];
@@ -250,6 +250,147 @@ test.describe('Thuế cổ phiếu thưởng (trừ khi bán, như TCBS)', () =>
     expect(r.tx).toBe(35000);
     expect(r.flag).toBe('on_sell_v1');
     expect(r.stable).toBe(true);
+  });
+});
+
+test.describe('Hoàn tác lần bán', () => {
+  const setup = `
+    store.assets = [__stock('FPT', [
+      { id: 'l1', date: __d(300), quantity: 100, unitPrice: 10000, fee: 300 },
+      { id: 'l2', date: __d(200), quantity: 100, unitPrice: 12000, fee: 360 }
+    ])];
+    store.salesHistory = []; store.transactions = []; store.cashBalance = 1000000;
+  `;
+  async function sell(page, qty, daysAgo, lot = 'avg') {
+    return page.evaluate(async ([q, n, lotMode]) => {
+      openSellAssetModal('FPT');
+      document.getElementById('sellLotSelect').value = lotMode;
+      document.getElementById('sellQtyInput').value = String(q);
+      document.getElementById('sellPriceInput').value = '13000';
+      const iso = __d(n);
+      document.getElementById('sellDateInput').value = iso;
+      document.getElementById('sellDateDisplay').value = iso.split('-').reverse().join('/');
+      document.getElementById('sellAddProceedsToCashCheck').checked = true;
+      document.getElementById('sellAssetForm').requestSubmit();
+      await new Promise((r) => setTimeout(r, 150));
+      return store.salesHistory[0].id;
+    }, [qty, daysAgo, lot]);
+  }
+  const snap = `(() => JSON.stringify({
+    lots: store.assets[0].lots.map((l) => ({ id: l.id, q: l.quantity, f: l.fee, p: l.unitPrice, d: l.date })).sort((a, b) => a.id.localeCompare(b.id)),
+    adj: Number(store.assets[0].costAdjust) || 0, cash: store.cashBalance, tx: store.transactions.length, sales: store.salesHistory.length,
+    cost: evaluateAsset(store.assets[0]).totalCost }))()`;
+
+  test('hoàn tác trả lại đúng như trước khi bán (cổ phiếu, phí, giá vốn, Thu chi, Tiền mặt)', async ({ page }) => {
+    const errors = await openApp(page);
+    const before = await page.evaluate(([h, s, sn]) => { eval(h); eval(s); return eval(sn); }, [DATE_HELPER, setup, snap]);
+    const saleId = await sell(page, 150, 50);
+    const mid = await page.evaluate((sn) => eval(sn), snap);
+    expect(mid).not.toBe(before);
+    const after = await page.evaluate(([id, sn]) => { const r = undoSaleCore(id); return { r, s: eval(sn) }; }, [saleId, snap]);
+    expect(after.r.ok).toBe(true);
+    expect(JSON.parse(after.s)).toEqual(JSON.parse(before));
+    expect(errors).toEqual([]);
+  });
+
+  test('chỉ hoàn tác được lần bán gần nhất; nút chỉ hiện ở lần đó', async ({ page }) => {
+    await openApp(page);
+    await page.evaluate(([h, s]) => { eval(h); eval(s); }, [DATE_HELPER, setup]);
+    const first = await sell(page, 30, 50);
+    const second = await sell(page, 40, 20);
+    const r = await page.evaluate(([a, b]) => ({
+      older: undoSaleCore(a).err || '',
+      buttons: (renderSalesListHtml(store.assets[0]).match(/promptUndoSale\(/g) || []).length,
+      latest: getLatestSaleIdOfAsset('FPT') === b
+    }), [first, second]);
+    expect(r.older).toMatch(/gần nhất/);
+    expect(r.buttons).toBe(1);
+    expect(r.latest).toBe(true);
+  });
+
+  test('hoàn tác bán theo một lần mua cụ thể', async ({ page }) => {
+    await openApp(page);
+    const before = await page.evaluate(([h, s, sn]) => { eval(h); eval(s); return eval(sn); }, [DATE_HELPER, setup, snap]);
+    const id = await sell(page, 100, 50, 'l2');
+    const after = await page.evaluate(([i, sn]) => { undoSaleCore(i); return eval(sn); }, [id, snap]);
+    expect(JSON.parse(after)).toEqual(JSON.parse(before));
+  });
+
+  test('lần bán cũ chưa có thông tin chi tiết: trả lại cổ phiếu theo giá vốn lúc bán, không đụng Tiền mặt', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate((h) => {
+      eval(h);
+      store.assets = [__stock('FPT', [{ id: 'l2', date: __d(200), quantity: 50, boughtQty: 100, unitPrice: 12000 }])];
+      store.salesHistory = [{ id: 's1', assetId: 'FPT', channel: 'co_phieu', date: __d(50), quantity: 150, costBasis: 1650000, sellTotal: 1950000, realizedPnL: 300000, txId: 't1' }];
+      store.transactions = [{ id: 't1', date: __d(50), type: 'income', category: 'dau_tu', amount: 300000, note: 'Chốt lời' }];
+      store.cashBalance = 777;
+      const res = undoSaleCore('s1');
+      const e = evaluateAsset(store.assets[0]);
+      return { res, qty: e.totalQty, cost: e.totalCost, cash: store.cashBalance, tx: store.transactions.length };
+    }, DATE_HELPER);
+    expect(r.res.ok).toBe(true);
+    expect(r.res.hadCashInfo).toBe(false);
+    expect(r.qty).toBe(200);
+    expect(r.cost).toBe(50 * 12000 + 1650000);
+    expect(r.cash).toBe(777);
+    expect(r.tx).toBe(0);
+  });
+
+  test('database nhẹ: chỉ lần bán gần nhất mỗi mã giữ thông tin hoàn tác khi lưu', async ({ page }) => {
+    await openApp(page);
+    await page.evaluate(([h, s]) => { eval(h); eval(s); }, [DATE_HELPER, setup]);
+    await sell(page, 30, 50);
+    await sell(page, 40, 20);
+    const r = await page.evaluate(() => compactStoreForSave(store).salesHistory.map((x) => Boolean(x.undo)));
+    expect(r).toEqual([true, false]);
+  });
+});
+
+test.describe('Tự sao lưu trên máy', () => {
+  test('lưu bản sao trước khi app tính lại dữ liệu; không lưu trùng; tối đa 3 bản', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      const raw = { assets: [{ id: 'A', name: 'FPT', channel: 'co_phieu', unit: 'CP', lots: [] }], salesHistory: [], transactions: [], wealthHistory: [] };
+      migrateStoreIfNeeded(JSON.parse(JSON.stringify(raw)));
+      migrateStoreIfNeeded(JSON.parse(JSON.stringify(raw)));
+      const one = readAutoBackups();
+      const migrated = migrateStoreIfNeeded(JSON.parse(JSON.stringify(raw)));
+      migrateStoreIfNeeded(JSON.parse(JSON.stringify(migrated)));     // đã cập nhật rồi → không sao lưu
+      const stillOne = readAutoBackups().length;
+      for (let i = 0; i < 5; i++) saveAutoBackup({ ...raw, transactions: [{ id: 't' + i }] }, 'x' + i);
+      return { n1: one.length, reason: one[0].reason, data: JSON.parse(one[0].json).assets[0].id, stillOne, max: readAutoBackups().length, newest: readAutoBackups()[0].reason };
+    });
+    expect(r.n1).toBe(1);
+    expect(r.reason).toMatch(/cập nhật cách tính/);
+    expect(r.data).toBe('A');
+    expect(r.stillOne).toBe(1);
+    expect(r.max).toBe(3);
+    expect(r.newest).toBe('x4');
+  });
+
+  test('lưu bản sao trước khi "Thay toàn bộ nhóm" và xóa toàn bộ; hiện trong Cài đặt', async ({ page }) => {
+    const errors = await openApp(page);
+    const r = await page.evaluate(async () => {
+      store.assets = [{ id: 'A', name: 'Cổ phiếu HPG', ticker: 'HPG', channel: 'co_phieu', unit: 'CP', marketPrice: 1, lots: [{ id: 'l', date: '2026-01-01', quantity: 10, unitPrice: 20000 }] }];
+      openBulkImportModal();
+      document.getElementById('biChannel').value = 'co_phieu';
+      biOnChannelChange && biOnChannelChange();
+      document.querySelector('input[name="biMode"][value="replace"]').checked = true;
+      document.getElementById('biText').value = 'TCB; Mua; 100; 20000; 01/03/2026';
+      biRender();
+      await biSubmit();
+      await new Promise((res) => setTimeout(res, 100));
+      document.getElementById('confirmOkBtn')?.onclick && !document.getElementById('confirmModal').classList.contains('hidden') && document.getElementById('confirmOkBtn').onclick();
+      const afterReplace = readAutoBackups().map((b) => b.reason);
+      promptClearAllData();
+      document.getElementById('confirmOkBtn').onclick();
+      openSettingsModal();
+      return { afterReplace, all: readAutoBackups().map((b) => b.reason), listed: document.querySelectorAll('#autoBackupList button').length };
+    });
+    expect(r.afterReplace.join('|')).toMatch(/thay toàn bộ nhóm/);
+    expect(r.all[0]).toMatch(/xóa toàn bộ/);
+    expect(r.listed).toBe(r.all.length);
+    expect(errors).toEqual([]);
   });
 });
 
