@@ -1463,10 +1463,7 @@ function LUNAR(){
               <label class="text-[11px] text-muted-label block mb-1">Số cổ phiếu thưởng / cổ tức nhận được</label>
               <input type="text" id="divBonusSharesInput" inputmode="decimal" oninput="formatInputWithDots(this, event); updateDividendPreview();" placeholder="VD: 200 (tỷ lệ 100:20 với 1,000 cp)" class="input-minimal w-full h-10 px-3 rounded-xl text-sm font-bold tabular-nums" />
             </div>
-            <label class="flex items-center gap-2 text-xs cursor-pointer">
-              <input type="checkbox" id="divReserveStockTaxCheck" checked onchange="updateDividendPreview()" class="rounded" />
-              <span>Tính trước thuế 5% mệnh giá (500 ₫/cp) vào giá vốn</span>
-            </label>
+            <p class="text-[11px] text-muted-label leading-snug">Thuế 5% mệnh giá (500 ₫/cp) sẽ tự trừ khi bạn bán, giống TCBS.</p>
           </div>
 
           <div id="divPreviewBox" class="surface-elevated rounded-xl p-3 text-xs space-y-1"></div>
@@ -2685,6 +2682,47 @@ function LUNAR(){
       data.transactions = txs;
     }
 
+    // Thuế cổ phiếu thưởng chuyển sang trừ khi bán (như TCBS): bỏ khoản dự phòng 500 đ/cp trong giá vốn,
+    // và trừ thuế vào các lần bán cũ theo nguyên tắc bán cổ phiếu thưởng trước.
+    function migrateBonusShareTax(data) {
+      const sales = Array.isArray(data.salesHistory) ? data.salesHistory : [];
+      const txs = Array.isArray(data.transactions) ? data.transactions : [];
+      (data.assets || []).forEach((asset) => {
+        if (!asset || asset.channel !== 'co_phieu') return;
+        (asset.lots || []).forEach((l) => {
+          if (l && String(l.note || '').startsWith('Cổ tức cổ phiếu') && Number(l.unitPrice) === 500) {
+            l.unitPrice = 0;
+            l.note = 'Cổ tức cổ phiếu';
+          }
+        });
+        const own = sales
+          .map((x, idx) => ({ x, idx }))
+          .filter((o) => o.x && o.x.assetId === asset.id && o.x.bonusTaxQty === undefined)
+          .sort((a, b) => (a.x.date === b.x.date ? b.idx - a.idx : String(a.x.date).localeCompare(String(b.x.date))))
+          .map((o) => o.x);
+        own.forEach((sale) => {
+          const q = Number(sale.quantity) || 0;
+          const gross = (Number(sale.sellTotal) || 0) + (Number(sale.sellFee) || 0);
+          const price = q > 0 ? gross / q : 0;
+          const t = calcBonusShareTax(asset, sale.date, q, price, sales, sale.id);
+          sale.bonusTaxQty = t.qty;
+          sale.bonusTax = t.tax;
+          if (!(t.tax > 0)) return;
+          sale.sellTotal = roundMoney((Number(sale.sellTotal) || 0) - t.tax, 2);
+          sale.realizedPnL = roundMoney(sale.sellTotal - (Number(sale.costBasis) || 0), 2);
+          const tx = sale.txId ? txs.find((x) => x.id === sale.txId) : null;
+          if (tx) {
+            tx.amount = sale.realizedPnL;
+            if (/^Chốt (lời|lỗ)/.test(String(tx.note || ''))) tx.note = String(tx.note).replace(/^Chốt (lời|lỗ)/, sale.realizedPnL >= 0 ? 'Chốt lời' : 'Chốt lỗ');
+          } else if (sale.realizedPnL !== 0) {
+            sale.txId = makeId('tx');
+            txs.unshift({ id: sale.txId, date: sale.date, hour: '', type: 'income', category: 'dau_tu', amount: sale.realizedPnL, note: `${sale.realizedPnL >= 0 ? 'Chốt lời' : 'Chốt lỗ'} ${formatQty(q)} ${asset.unit || ''} ${asset.name || ''}`.replace(/\s+/g, ' ').trim(), beforeCashAnchor: true, cashSyncedEffect: 0 });
+          }
+        });
+      });
+      data.transactions = txs;
+    }
+
     function migrateStoreIfNeeded(incoming) {
       const base = createSampleStore();
       const isFirstAutoCashUpgrade = Boolean(incoming && incoming.autoSyncCash === undefined);
@@ -2727,6 +2765,10 @@ function LUNAR(){
       if (merged.costMethod !== 'avg_v1') {
         migrateSalesToAvgCost(merged);
         merged.costMethod = 'avg_v1';
+      }
+      if (merged.bonusTaxMethod !== 'on_sell_v1') {
+        migrateBonusShareTax(merged);
+        merged.bonusTaxMethod = 'on_sell_v1';
       }
       merged.wealthHistory = hasIncomingWealth ? incoming.wealthHistory : [];
       if (!merged.chipUsage || typeof merged.chipUsage !== 'object') merged.chipUsage = {};
@@ -5186,13 +5228,13 @@ function LUNAR(){
           <div class="surface-elevated rounded-xl overflow-hidden divide-y" style="border-color: var(--border-hairline);">
             ${sales.map((x) => {
               const q = Number(x.quantity) || 0;
-              const unitSell = q > 0 ? (Number(x.sellTotal) + (Number(x.sellFee) || 0)) / q : 0;
+              const unitSell = q > 0 ? (Number(x.sellTotal) + (Number(x.sellFee) || 0) + (Number(x.bonusTax) || 0)) / q : 0;
               const pnl = Number(x.realizedPnL) || 0;
               return `
               <div class="px-2.5 py-2 flex items-center justify-between gap-2">
                 <div class="min-w-0">
                   <div class="text-[11px] font-bold tabular-nums">${formatDateDMY(x.date)}</div>
-                  <div class="text-[10px] text-dim tabular-nums truncate">Bán ${formatQty(q)} ${escapeHtml(a.unit)} @ ${formatUnitVND(unitSell)}</div>
+                  <div class="text-[10px] text-dim tabular-nums truncate">Bán ${formatQty(q)} ${escapeHtml(a.unit)} @ ${formatUnitVND(unitSell)}${Number(x.bonusTax) > 0 ? ` • thuế CP thưởng ${formatVND(x.bonusTax)}` : ''}</div>
                 </div>
                 <div class="text-right shrink-0">
                   <div class="text-[11px] font-semibold tabular-nums">${formatVND(Number(x.sellTotal) || 0)}</div>
@@ -7124,18 +7166,19 @@ function LUNAR(){
           } else if (r.kind === 'sell') {
             const asset = getAsset(r.ticker, false);
             if (!asset) return;
+            const bTax = calcBonusShareTax(asset, r.date, r.qty, r.price);
             const res = applySellCore(asset, r.date, r.qty, 'avg');
             if (res.err) return;
             asset.marketPrice = r.price;
             const gross = roundMoney(r.qty * r.price, 2);
             const feeAmt = roundMoney(gross * (sellFeePct / 100), 2);
-            const proceeds = roundMoney(gross - feeAmt, 2);
+            const proceeds = roundMoney(gross - feeAmt - bTax.tax, 2);
             const pnl = roundMoney(proceeds - res.costBasis, 2);
             const txId = pnl !== 0 ? makeId('tx') : '';
             if (txId) {
               store.transactions.unshift({ id: txId, date: r.date, hour: '', type: 'income', category: 'dau_tu', amount: pnl, note: `${pnl >= 0 ? 'Chốt lời' : 'Chốt lỗ'} ${formatQty(r.qty)} ${asset.unit} ${asset.name}`, beforeCashAnchor: true, cashSyncedEffect: 0 });
             }
-            store.salesHistory.unshift({ id: makeId('sale'), assetId: asset.id, assetName: asset.name, channel: ch, date: r.date, quantity: r.qty, costBasis: res.costBasis, sellFee: feeAmt, sellTotal: proceeds, realizedPnL: pnl, txId });
+            store.salesHistory.unshift({ id: makeId('sale'), assetId: asset.id, assetName: asset.name, channel: ch, date: r.date, quantity: r.qty, costBasis: res.costBasis, sellFee: feeAmt, bonusTax: bTax.tax, bonusTaxQty: bTax.qty, sellTotal: proceeds, realizedPnL: pnl, txId });
             stat.sell++;
           }
         });
@@ -7413,13 +7456,15 @@ function LUNAR(){
       const costBasis = dry.err ? roundMoney(sellQty * ev.avgCost, 2) : dry.costBasis;
       const grossProceeds = roundMoney(sellQty * sellPrice, 2);
       const feeAmt = roundMoney(grossProceeds * (sellFeePct / 100), 2);
-      const netProceeds = roundMoney(grossProceeds - feeAmt, 2);
+      const bonusTax = calcBonusShareTax(asset, previewDate, sellQty, sellPrice);
+      const netProceeds = roundMoney(grossProceeds - feeAmt - bonusTax.tax, 2);
       const realized = roundMoney(netProceeds - costBasis, 2);
       const roi = costBasis > 0 ? (realized / costBasis) * 100 : 0;
 
       document.getElementById('sellPreviewBox').innerHTML = `
         <div class="flex justify-between"><span class="text-dim">Giá vốn:</span><span class="font-semibold tabular-nums">${formatVND(costBasis)}</span></div>
-        <div class="flex justify-between"><span class="text-dim">Tiền thu về${feeAmt > 0 ? ` (đã trừ ${formatVND(feeAmt)})` : ''}:</span><span class="font-bold tabular-nums">${formatVND(netProceeds)}</span></div>
+        ${bonusTax.tax > 0 ? `<div class="flex justify-between"><span class="text-dim">Thuế CP thưởng (${formatQty(bonusTax.qty)} cp × 5% mệnh giá):</span><span class="font-semibold tabular-nums text-negative">-${formatVND(bonusTax.tax)}</span></div>` : ''}
+        <div class="flex justify-between"><span class="text-dim">Tiền thu về${feeAmt + bonusTax.tax > 0 ? ` (đã trừ ${formatVND(feeAmt + bonusTax.tax)})` : ''}:</span><span class="font-bold tabular-nums">${formatVND(netProceeds)}</span></div>
         <div class="flex justify-between pt-1 hairline-t"><span class="text-dim">Lãi/lỗ dự kiến:</span><span class="font-extrabold tabular-nums ${realized >= 0 ? 'text-positive' : 'text-negative'}">${formatVND(realized, true)} (${realized >= 0 ? '+' : ''}${roi.toFixed(2)}%)</span></div>
       `;
     }
@@ -7443,7 +7488,6 @@ function LUNAR(){
       document.getElementById('divCashPerShareInput').value = '';
       document.getElementById('divCashNetInput').value = '';
       document.getElementById('divBonusSharesInput').value = '';
-      document.getElementById('divReserveStockTaxCheck').checked = true;
       setDividendType('cash');
       openModal('dividendModal');
     }
@@ -7455,6 +7499,20 @@ function LUNAR(){
       document.getElementById('divCashFields').classList.toggle('hidden', type !== 'cash');
       document.getElementById('divStockFields').classList.toggle('hidden', type !== 'stock');
       updateDividendPreview();
+    }
+
+    // Thuế cổ phiếu thưởng / cổ tức bằng cổ phiếu: nộp 5% mệnh giá (10.000 đ) khi BÁN cổ phiếu cùng mã,
+    // cổ phiếu bán ra được coi là cổ phiếu thưởng trước cho tới khi hết số đã nhận (giống TCBS khấu trừ).
+    // Giá bán thấp hơn mệnh giá thì tính theo giá bán.
+    const STOCK_PAR_VALUE = 10000;
+    function calcBonusShareTax(asset, sellDate, sellQty, sellPrice, salesList, excludeSaleId) {
+      if (!asset || asset.channel !== 'co_phieu' || !(sellQty > 0)) return { qty: 0, tax: 0 };
+      const received = (asset.dividends || []).reduce((s, d) => s + (d && d.type === 'stock' && (!d.date || d.date <= sellDate) ? Number(d.qty) || 0 : 0), 0);
+      if (received <= 0) return { qty: 0, tax: 0 };
+      const taxedBefore = (salesList || store.salesHistory || []).reduce((s, x) => s + (x && x.assetId === asset.id && x.id !== excludeSaleId && (!x.date || x.date <= sellDate) ? Number(x.bonusTaxQty) || 0 : 0), 0);
+      const qty = Math.max(0, Math.min(sellQty, received - taxedBefore));
+      const unitBase = Math.min(STOCK_PAR_VALUE, Number(sellPrice) > 0 ? Number(sellPrice) : STOCK_PAR_VALUE);
+      return { qty: roundMoney(qty, 4), tax: roundMoney(qty * unitBase * 0.05, 0) };
     }
 
     // Số đang giữ vào cuối ngày iso = số giữ hôm nay − số mua sau ngày đó + số đã bán sau ngày đó
@@ -7499,13 +7557,12 @@ function LUNAR(){
         `;
       } else {
         const bonusQty = parseMoney(document.getElementById('divBonusSharesInput').value);
-        const reserveTax = document.getElementById('divReserveStockTaxCheck').checked;
-        const taxReserveTotal = reserveTax ? roundMoney(bonusQty * 500, 2) : 0;
+        const taxReserveTotal = 0;
         const newTotalQty = roundMoney(ev.totalQty + bonusQty, 4);
         const newAvgCost = newTotalQty > 0 ? (ev.totalCost + taxReserveTotal) / newTotalQty : 0;
         box.innerHTML = `
           <div class="flex justify-between"><span class="text-dim">Số lượng mới:</span><span class="font-bold tabular-nums">${formatQty(newTotalQty)} ${escapeHtml(asset.unit)}</span></div>
-          <div class="flex justify-between"><span class="text-dim">Dự phòng thuế 5% mệnh giá:</span><span class="font-semibold tabular-nums">${formatVND(taxReserveTotal)}</span></div>
+          <div class="flex justify-between"><span class="text-dim">Thuế 5% mệnh giá (trừ khi bán):</span><span class="font-semibold tabular-nums">${formatVND(roundMoney(bonusQty * 500, 0))}</span></div>
           <div class="flex justify-between pt-1 hairline-t"><span class="text-dim">Giá vốn TB mới:</span><span class="font-extrabold tabular-nums">${formatVND(newAvgCost)} / ${escapeHtml(asset.unit)}</span></div>
         `;
       }
@@ -8426,6 +8483,7 @@ function LUNAR(){
         const sellQty = parseMoney(document.getElementById('sellQtyInput').value);
         const sellPrice = parseMoney(document.getElementById('sellPriceInput').value);
 
+        const bonusTax = calcBonusShareTax(asset, sellDate, sellQty, sellPrice);
         const sellRes = applySellCore(asset, sellDate, sellQty, lotMode);
         if (sellRes.err) {
           showToast(sellRes.err, true);
@@ -8436,7 +8494,7 @@ function LUNAR(){
         const grossProceeds = roundMoney(sellQty * sellPrice, 2);
         const sellFeePct = asset.channel === 'tiet_kiem' ? 0 : (parseRate(document.getElementById('sellFeePctInput').value) || 0);
         const sellFeeAmt = roundMoney(grossProceeds * (sellFeePct / 100), 2);
-        const proceeds = roundMoney(grossProceeds - sellFeeAmt, 2);
+        const proceeds = roundMoney(grossProceeds - sellFeeAmt - bonusTax.tax, 2);
         const realizedPnL = roundMoney(proceeds - costBasis, 2);
         if (document.getElementById('sellAddProceedsToCashCheck')?.checked && proceeds > 0) {
           applyCashDelta(proceeds);
@@ -8451,6 +8509,8 @@ function LUNAR(){
           quantity: sellQty,
           costBasis,
           sellFee: sellFeeAmt,
+          bonusTax: bonusTax.tax,
+          bonusTaxQty: bonusTax.qty,
           sellTotal: proceeds,
           realizedPnL,
           txId: saleTxId
@@ -8520,8 +8580,7 @@ function LUNAR(){
             showToast('Hãy nhập số cổ phiếu nhận được', true);
             return;
           }
-          const reserveTax = document.getElementById('divReserveStockTaxCheck').checked;
-          const unitTaxCost = reserveTax ? 500 : 0;
+          const unitTaxCost = 0;
           const divLotId = makeId('lot');
           asset.dividends = [...(asset.dividends || []), { id: makeId('dv'), type: 'stock', date: divDate, qty: bonusQty, lotId: divLotId }];
           asset.lots = [
@@ -8531,7 +8590,7 @@ function LUNAR(){
               date: divDate,
               quantity: bonusQty,
               unitPrice: unitTaxCost,
-              note: reserveTax ? 'Cổ tức cổ phiếu (dự phòng thuế 5%)' : 'Cổ tức cổ phiếu'
+              note: 'Cổ tức cổ phiếu'
             }
           ];
           expandedAssetIds.add(asset.id);
