@@ -25,6 +25,8 @@ async function openApp(page, { prices = null, onPriceRequest = null } = {}) {
   await page.waitForFunction(() => typeof evaluateAsset === 'function' && typeof store === 'object');
   // Dữ liệu sạch cho mỗi test
   await page.evaluate(() => {
+    autoPriceBusy = true;          // tắt lấy giá ngầm khi mở app trong lúc test (test nào cần sẽ bật lại)
+    try { localStorage.removeItem(LIVE_PRICE_CACHE_KEY); } catch (_) {}
     store.assets = [];
     store.transactions = [];
     store.salesHistory = [];
@@ -428,6 +430,70 @@ test.describe('Lấy giá (Apps Script)', () => {
       await fetchLiveQuotesForAssets([{ id: '1', channel: 'co_phieu', ticker: 'FPT' }], (a) => a.ticker);
     });
     expect(url).toContain('/macros/s/KHAC/exec?');
+  });
+});
+
+test.describe('Tự lấy giá khi mở app (database nhẹ)', () => {
+  test('quy tắc lấy lại: trong giờ giao dịch 30 phút/lần, ngoài giờ tối đa 1 lần/ngày + sau giờ đóng cửa', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      const check = (nowStr, lastStr) => {
+        if (lastStr) localStorage.setItem(LIVE_PRICE_CACHE_KEY, JSON.stringify({ at: new Date(lastStr).toISOString(), prices: {} }));
+        else localStorage.removeItem(LIVE_PRICE_CACHE_KEY);
+        return shouldAutoRefreshPrices(new Date(nowStr));
+      };
+      return [
+        check('2026-12-02T10:00:00+07:00', null),                          // chưa lấy lần nào
+        check('2026-12-02T10:00:00+07:00', '2026-12-02T09:45:00+07:00'),   // T4 trong giờ, mới 15 phút
+        check('2026-12-02T10:00:00+07:00', '2026-12-02T09:20:00+07:00'),   // T4 trong giờ, đã 40 phút
+        check('2026-12-02T20:00:00+07:00', '2026-12-02T15:10:00+07:00'),   // tối T4, đã lấy sau đóng cửa
+        check('2026-12-02T20:00:00+07:00', '2026-12-02T14:00:00+07:00'),   // tối T4, chưa có giá đóng cửa
+        check('2026-12-05T10:00:00+07:00', '2026-12-04T16:00:00+07:00'),   // T7, hôm qua đã lấy → lấy 1 lần hôm nay
+        check('2026-12-05T18:00:00+07:00', '2026-12-05T10:00:00+07:00')    // T7, hôm nay đã lấy
+      ];
+    });
+    expect(r).toEqual([true, false, true, false, true, true, false]);
+  });
+
+  test('giá tự động chỉ lưu trên máy, KHÔNG ghi lên database; không lấy lại khi còn mới', async ({ page }) => {
+    let calls = 0;
+    await page.clock.setFixedTime(new Date('2026-12-02T10:00:00+07:00'));
+    await openApp(page, { prices: { FPT: 45100 }, onPriceRequest: () => { calls++; } });
+    const r = await page.evaluate(async () => {
+      let persisted = 0;
+      const origPersist = window.persistStore;
+      window.persistStore = (...a) => { persisted++; return origPersist(...a); };
+      store.assets = [{ id: 'A', name: 'FPT', ticker: 'FPT', channel: 'co_phieu', unit: 'CP', marketPrice: 40000, lots: [{ id: 'l', date: '2026-01-01', quantity: 10, unitPrice: 40000 }] }];
+      autoPriceBusy = false;
+      await autoRefreshPrices();
+      const first = { price: store.assets[0].marketPrice, cache: JSON.parse(localStorage.getItem(LIVE_PRICE_CACHE_KEY)).prices.A, local: JSON.parse(localStorage.getItem(LOCAL_VAULT_KEY)).assets[0].marketPrice };
+      await autoRefreshPrices();
+      window.persistStore = origPersist;
+      return { first, persisted, pushTimer: cloudPushTimer };
+    });
+    expect(r.first).toEqual({ price: 45100, cache: 45100, local: 45100 });
+    expect(r.persisted).toBe(0);
+    expect(r.pushTimer).toBeNull();
+    expect(calls).toBe(1);
+  });
+
+  test('dữ liệu đám mây mang giá cũ về thì vẫn giữ giá mới trên máy; tự sửa giá thì giá tay được ưu tiên', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      localStorage.setItem(LIVE_PRICE_CACHE_KEY, JSON.stringify({ at: new Date().toISOString(), prices: { A: 45100 } }));
+      const remote = { assets: [{ id: 'A', name: 'FPT', ticker: 'FPT', channel: 'co_phieu', unit: 'CP', marketPrice: 40000, lots: [{ id: 'l', date: '2026-01-01', quantity: 10, unitPrice: 40000 }] }], transactions: [], salesHistory: [], wealthHistory: [] };
+      window.onMyFinCloudUpdate(remote);
+      const afterCloud = store.assets[0].marketPrice;
+      openMarketPriceModal('A');
+      document.getElementById('mpPriceInput').value = '50000';
+      document.getElementById('marketPriceForm').requestSubmit();
+      const cached = JSON.parse(localStorage.getItem(LIVE_PRICE_CACHE_KEY)).prices.A;
+      window.onMyFinCloudUpdate({ ...remote, assets: [{ ...remote.assets[0], marketPrice: 50000 }] });
+      return { afterCloud, cached: cached === undefined, manual: store.assets[0].marketPrice };
+    });
+    expect(r.afterCloud).toBe(45100);
+    expect(r.cached).toBe(true);
+    expect(r.manual).toBe(50000);
   });
 });
 
