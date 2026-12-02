@@ -13,14 +13,14 @@ PWA quản lý tài chính cá nhân: Thu chi, danh mục đầu tư (cổ phi�
 ## 2. Việc bắt buộc mỗi lần phát hành
 
 1. **Tăng `CACHE_NAME` trong `sw.js`** (hiện là `myfin-shell-v18` → lần sau `v19`). Quên bước này thì máy người dùng có thể giữ bản cũ.
-2. Chạy kiểm tra cú pháp JS và thử bằng trình duyệt giả lập điện thoại (không được có lỗi console).
+2. **Chạy bộ kiểm thử** (mục 12) và đảm bảo tất cả đều đạt. GitHub cũng tự chạy sau mỗi lần tải lên (tab **Actions**, dấu ✓ xanh / ✗ đỏ cạnh commit).
 3. Tải **index.html + sw.js (+ AGENTS.md nếu đổi)** lên GitHub. Sau ~30 giây GitHub Pages build xong; kiểm tra bằng cách mở `/sw.js?x=<số bất kỳ>` xem `CACHE_NAME` đã đổi chưa.
 4. Người dùng cuối **không phải tải lại gì**: sw.js dùng "network-first" nên mở app có mạng là nhận bản mới (đóng hẳn và mở lại app một lần nếu chưa thấy).
 5. Cập nhật file này nếu thay đổi cách app hoạt động.
 
 ## 3. Cấu trúc repo
 
-Chỉ có 5 file chạy app + file này, không có thư mục khác:
+5 file chạy app + tài liệu + bộ kiểm thử:
 
 | File | Vai trò |
 |---|---|
@@ -29,6 +29,8 @@ Chỉ có 5 file chạy app + file này, không có thư mục khác:
 | `manifest.json` | PWA: tên, màu, icon (`./icon-192.png`, `./icon-512.png`, scope `./`) |
 | `icon-192.png`, `icon-512.png` | Icon app (logo "MF" có mũi tên tăng trưởng phía sau) |
 | `AGENTS.md` | File này |
+| `tests/` | Bộ kiểm thử tự động (Playwright). Không ảnh hưởng app, không tải về điện thoại |
+| `.github/workflows/test.yml` | Cho GitHub tự chạy `tests/` mỗi lần có code mới |
 
 **Không đổi tên icon.** Nếu bắt buộc đổi, sửa đủ 3 nơi: 2 thẻ `<link>` + ảnh màn hình chờ trong index.html, `manifest.json`, `SHELL_FILES` trong sw.js. Icon trên màn hình chính điện thoại **không tự đổi**: người dùng phải gỡ và cài lại (Android có thể tự cập nhật sau vài ngày). Từng có sự cố tải thừa file `-v2`/`-v3` rồi phải xóa trên GitHub; đừng lặp lại.
 
@@ -121,7 +123,6 @@ Một script trong `<head>` (sau khối CSS chú thích `TRANG TRÍ THEO MÙA`) 
 
 - Lãi/lỗ đã chốt tính FIFO nên có thể khác số của công ty chứng khoán (TCBS dùng giá vốn bình quân); tổng lãi/lỗ vẫn như nhau.
 - Lưu mã nguồn Apps Script vào repo để người sau khỏi phải xin lại.
-- Chưa có kiểm thử tự động; kiểm thử bằng Playwright thủ công (Chromium giả lập iPhone, chạy `python3 -m http.server` trong thư mục repo).
 
 ## 11. Lỗi đã gặp (đừng lặp lại)
 
@@ -132,3 +133,14 @@ Một script trong `<head>` (sau khối CSS chú thích `TRANG TRÍ THEO MÙA`) 
 - Tưởng giá lỗi do CORS/`data.prices` trong khi thật ra app **chưa có link nguồn giá** (nay đã gắn cứng).
 - Lệnh `fetch` tới Apps Script mà thêm `headers` là bị chặn CORS.
 - Không bao giờ nhập mật khẩu/thông tin đăng nhập của chủ app; chỉ làm việc trên phiên đã đăng nhập sẵn khi được yêu cầu, và hỏi lại trước khi xóa hàng loạt hoặc tải lên GitHub.
+
+## 12. Kiểm thử tự động
+
+- Nằm trong `tests/myfin.spec.js` (Playwright Test, Chromium giả lập iPhone, múi giờ Việt Nam). Mạng ngoài bị chặn trong lúc test; giá Apps Script được giả lập, nên test không phụ thuộc Internet hay dữ liệu thật.
+- Chạy trên máy: `cd tests && npm ci && npx playwright install chromium && npx playwright test` (cần Node 18+ và Python 3; tự mở server ở cổng 8765).
+- GitHub tự chạy mỗi lần push lên `main` (`.github/workflows/test.yml`). Xem kết quả ở tab **Actions** của repo; nếu đỏ, tải "playwright-report" để xem chi tiết.
+- Đang kiểm tra: app mở không lỗi JS; giá vốn gồm phí mua, thuế cổ tức không vào giá vốn; bán FIFO theo ngày + `boughtQty` + chặn bán quá số giữ; cổ tức chia đúng giữa phần còn giữ và phần đã bán, lãi/lỗ và lãi kép gồm cổ tức, giá trị không cộng cổ tức; Nhập nhanh (4 loại dòng, giá < 1000 ×1000, lỗi bán quá, phí mua %, không còn ghi chú "Nhập nhanh"); lấy giá (link mặc định, GET không header, ô nhập tay ghi đè); "Quy ra lãi kép" ẩn/hiện đúng; 12 ngày trang trí theo mùa + tên năm Can Chi.
+- Khi **cố ý** đổi cách tính: sửa đáp án trong test cùng lúc và ghi lý do ở mục 5. Khi sửa lỗi mới: thêm một test tái hiện lỗi đó.
+- Đã kiểm chứng bộ test bắt được lỗi: cố tình bỏ phí mua khỏi giá vốn và bỏ cổ tức khỏi lãi/lỗ thì 2 test báo đỏ đúng chỗ.
+- Thêm test cho hàm mới: hàm trong `<script>` chính là toàn cục, gọi được trong `page.evaluate`. Hàm `LUNAR()` nằm trong closure của `<head>` nên kiểm tra gián tiếp bằng `page.clock.setFixedTime` + class trên `<html>`.
+
