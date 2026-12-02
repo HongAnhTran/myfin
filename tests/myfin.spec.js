@@ -65,23 +65,49 @@ test.describe('Giá vốn', () => {
   });
 });
 
-test.describe('Bán (FIFO theo ngày)', () => {
-  test('bán từ lần mua cũ nhất, không đụng lần mua sau ngày bán, giữ boughtQty', async ({ page }) => {
+test.describe('Bán: giá vốn bình quân như TCBS', () => {
+  const lots3 = `[
+    { id: 'l1', date: __d(300), quantity: 100, unitPrice: 10000, fee: 0 },
+    { id: 'l2', date: __d(200), quantity: 100, unitPrice: 12000, fee: 0 },
+    { id: 'l3', date: __d(10), quantity: 100, unitPrice: 15000, fee: 0 }
+  ]`;
+
+  test('giá vốn bán = giá vốn TB × số lượng; số lượng trừ từ lần mua cũ nhất, vẫn tròn; không đụng lần mua sau ngày bán', async ({ page }) => {
     await openApp(page);
-    const r = await page.evaluate((h) => {
+    const r = await page.evaluate(([h, l]) => {
       eval(h);
-      const a = __stock('FPT', [
-        { id: 'l1', date: __d(300), quantity: 100, unitPrice: 10000, fee: 0 },
-        { id: 'l2', date: __d(200), quantity: 100, unitPrice: 12000, fee: 0 },
-        { id: 'l3', date: __d(10), quantity: 100, unitPrice: 15000, fee: 0 }
-      ]);
+      const a = __stock('FPT', eval(l));
       store.assets = [a];
-      const res = applySellCore(a, __d(50), 150, 'fifo');
-      return { res, lots: a.lots.map((l) => ({ id: l.id, q: l.quantity, b: l.boughtQty })) };
-    }, DATE_HELPER);
+      const res = applySellCore(a, __d(50), 150, 'avg');
+      const e = evaluateAsset(a);
+      return { res, lots: a.lots.map((x) => ({ id: x.id, q: x.quantity, b: x.boughtQty })), adj: a.costAdjust, totalCost: e.totalCost, qty: e.totalQty };
+    }, [DATE_HELPER, lots3]);
     expect(r.res.err).toBeFalsy();
-    expect(r.res.costBasis).toBe(100 * 10000 + 50 * 12000);
+    expect(r.res.costBasis).toBe(150 * 11000);                 // TB của 2 lần mua trước ngày bán = 11.000
     expect(r.lots).toEqual([{ id: 'l2', q: 50, b: 100 }, { id: 'l3', q: 100, b: undefined }]);
+    expect(r.adj).toBe(-50000);
+    expect(r.totalCost).toBe(50 * 11000 + 100 * 15000);        // phần còn giữ vẫn ở giá TB 11.000 + lần mua sau
+    expect(r.qty).toBe(150);
+  });
+
+  test('bán nhiều lần: giá vốn TB của phần còn giữ không đổi sau mỗi lần bán', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(([h, l]) => {
+      eval(h);
+      const a = __stock('FPT', eval(l).slice(0, 2));
+      store.assets = [a];
+      const c1 = applySellCore(a, __d(50), 30, 'avg').costBasis;
+      const c2 = applySellCore(a, __d(40), 70, 'avg').costBasis;
+      const e = evaluateAsset(a);
+      const c3 = applySellCore(a, __d(30), 100, 'avg').costBasis;
+      return { c1, c2, avgAfter: e.avgCost, c3, lotsLeft: a.lots.length, adj: a.costAdjust };
+    }, [DATE_HELPER, lots3]);
+    expect(r.c1).toBe(30 * 11000);
+    expect(r.c2).toBe(70 * 11000);
+    expect(r.avgAfter).toBeCloseTo(11000, 6);
+    expect(r.c3).toBe(100 * 11000);
+    expect(r.lotsLeft).toBe(0);
+    expect(r.adj).toBe(0);
   });
 
   test('không cho bán nhiều hơn số đang giữ tại ngày bán', async ({ page }) => {
@@ -93,11 +119,63 @@ test.describe('Bán (FIFO theo ngày)', () => {
         { id: 'l2', date: __d(10), quantity: 100, unitPrice: 15000, fee: 0 }
       ]);
       store.assets = [a];
-      const res = applySellCore(a, __d(50), 150, 'fifo');
+      const res = applySellCore(a, __d(50), 150, 'avg');
       return { err: res.err, total: a.lots.reduce((s, l) => s + l.quantity, 0) };
     }, DATE_HELPER);
     expect(r.err).toBeTruthy();
     expect(r.total).toBe(200);
+  });
+
+  test('dữ liệu cũ (bán kiểu FIFO) được tính lại một lần theo giá vốn bình quân, cập nhật Thu chi', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      // Trạng thái sau khi bán 150 kiểu FIFO cũ: hết lần mua 1, lần mua 2 còn 50
+      const raw = {
+        assets: [{ id: 'A1', name: 'FPT', ticker: 'FPT', channel: 'co_phieu', unit: 'CP', marketPrice: 13000, lots: [
+          { id: 'l2', date: '2026-02-01', quantity: 50, boughtQty: 100, unitPrice: 12000, fee: 0 },
+          { id: 'l3', date: '2026-06-01', quantity: 100, unitPrice: 15000, fee: 0 }
+        ] }],
+        salesHistory: [{ id: 's1', assetId: 'A1', channel: 'co_phieu', date: '2026-05-01', quantity: 150, costBasis: 1600000, sellTotal: 1950000, realizedPnL: 350000, txId: 't1' }],
+        transactions: [{ id: 't1', date: '2026-05-01', type: 'income', category: 'dau_tu', amount: 350000, note: 'Chốt lời 150 CP FPT' }],
+        wealthHistory: []
+      };
+      const m = migrateStoreIfNeeded(JSON.parse(JSON.stringify(raw)));
+      const again = migrateStoreIfNeeded(JSON.parse(JSON.stringify(m)));
+      store.assets = m.assets; store.salesHistory = m.salesHistory; store.transactions = m.transactions;
+      const e = evaluateAsset(m.assets[0]);
+      return {
+        cost: m.salesHistory[0].costBasis, pnl: m.salesHistory[0].realizedPnL,
+        tx: m.transactions.find((t) => t.id === 't1').amount, adj: m.assets[0].costAdjust,
+        remaining: e.totalCost, flag: m.costMethod, stable: again.salesHistory[0].costBasis === m.salesHistory[0].costBasis && again.assets[0].costAdjust === m.assets[0].costAdjust
+      };
+    });
+    expect(r.cost).toBe(1650000);       // 150 × 11.000
+    expect(r.pnl).toBe(300000);
+    expect(r.tx).toBe(300000);
+    expect(r.adj).toBe(-50000);
+    expect(r.remaining).toBe(50 * 11000 + 100 * 15000);
+    expect(r.flag).toBe('avg_v1');
+    expect(r.stable).toBe(true);        // chạy lại không tính lại lần nữa
+  });
+});
+
+test.describe('Số cổ phiếu đang giữ vào một ngày', () => {
+  test('tính cả phần đã bán sau ngày đó và bỏ phần mua sau ngày đó (dùng khi nhập cổ tức theo tiền/cổ phiếu)', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate((h) => {
+      eval(h);
+      const a = __stock('FPT', [
+        { id: 'l1', date: __d(200), quantity: 280, boughtQty: 300, unitPrice: 60000, fee: 0 },
+        { id: 'l2', date: __d(100), quantity: 30, unitPrice: 0, fee: 0 },
+        { id: 'l3', date: __d(5), quantity: 10, unitPrice: 50000, fee: 0 }
+      ]);
+      store.assets = [a];
+      store.salesHistory = [{ id: 's1', assetId: 'FPT', date: __d(30), quantity: 20 }];
+      return { before: getQtyHeldOnDate(a, __d(50)), afterSale: getQtyHeldOnDate(a, __d(20)), today: getQtyHeldOnDate(a, __d(0)) };
+    }, DATE_HELPER);
+    expect(r.before).toBe(330);      // 300 + 30, chưa bán, chưa mua lần 3
+    expect(r.afterSale).toBe(310);
+    expect(r.today).toBe(320);
   });
 });
 
