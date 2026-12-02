@@ -8,7 +8,7 @@
 |---|---|---|
 | Hằng năm | 6 mùa trang trí **tự lặp lại mỗi năm** (Tết, Trung thu tự tính theo lịch âm). Không cần làm gì, không có bảng ngày phải cập nhật. | Không |
 | Bất kỳ lúc nào | Chủ app muốn đổi/gỡ một mùa: làm theo mục "Trang trí theo mùa". | Không |
-| Mỗi lần sửa app | Tăng `CACHE_NAME` trong `sw.js` (ví dụ `myfin-shell-v15` → `v16`). | **Có** |
+| Mỗi lần sửa app | Tăng `CACHE_NAME` trong `sw.js` (ví dụ `myfin-shell-v16` → `v16`). | **Có** |
 
 ## Cấu trúc repo (GitHub Pages: https://honganhtran.github.io/myfin/)
 
@@ -76,3 +76,9 @@ Một script trong `<head>` của `index.html` (ngay sau khối CSS có chú th�
 - **Giá cổ phiếu chưa tự cập nhật**: `BUILTIN_LIVE_PRICE_API` đang để trống, chỉ quỹ (Fmarket) tự lấy giá. Giá cổ phiếu phải nhập tay (chạm "Giá hiện tại" trên thẻ) cho tới khi có nguồn giá.
 - Cổ tức hiện chỉ hiển thị, **chưa** cộng vào lãi/lỗ và lãi kép bình quân/năm.
 - Lãi/lỗ đã chốt tính theo FIFO nên có thể khác số của công ty chứng khoán (TCBS dùng giá vốn bình quân); tổng lãi/lỗ vẫn như nhau.
+
+
+## Nguồn giá cổ phiếu & vàng (Apps Script)
+- Link Web App `/exec` được gắn cứng ở hằng số `BUILTIN_LIVE_PRICE_API` trong index.html. Người dùng không cần nhập; ô "Nguồn giá nâng cao" chỉ để ghi đè (store.customPriceApiUrl).
+- Gọi GET `?stocks=FPT,TCB&funds=..&golds=SJC_MIENG,...`, trả JSON `{ok, updatedAt, prices:{MÃ: giá}}`. Khóa vàng: SJC_MIENG, SJC_NHAN, BTMC_NHAN, PNJ_NHAN, DOJI_NHAN, ...
+- KHÔNG thêm `headers` vào fetch (sẽ bị CORS). Khi sửa script, dùng "Quản lý bản triển khai → Sửa → Phiên bản mới" để giữ nguyên link; tạo triển khai mới sẽ đổi link và app mất giá.

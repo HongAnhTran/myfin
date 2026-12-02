@@ -1744,12 +1744,12 @@ function LUNAR(){
 
         <!-- Nguồn giá (Apps Script) -->
         <details class="shrink-0" id="priceApiBox">
-          <summary class="text-[11px] font-semibold text-muted-label cursor-pointer select-none">Nguồn giá cổ phiếu &amp; vàng (link Apps Script)</summary>
+          <summary class="text-[11px] font-semibold text-muted-label cursor-pointer select-none">Nguồn giá nâng cao (tùy chọn)</summary>
           <div class="mt-2 flex items-center gap-2">
             <input id="priceApiUrlInput" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 min-w-0 h-9 rounded-xl px-3 text-[11px]" style="background:var(--surface-elevated,#222);border:1px solid var(--hairline,#444);color:inherit;" />
             <button type="button" onclick="savePriceApiUrl()" class="btn-ghost h-9 px-3 rounded-xl text-[11px] font-bold shrink-0">Lưu</button>
           </div>
-          <p class="text-[10px] text-muted-label mt-1 leading-snug">Dán link Web App kết thúc bằng /exec, bấm Lưu rồi bấm "Lấy lại giá".</p>
+          <p class="text-[10px] text-muted-label mt-1 leading-snug">Mặc định app đã có sẵn nguồn giá. Chỉ dán link khác nếu bạn muốn dùng Apps Script riêng (để trống = dùng mặc định).</p>
         </details>
 
         <!-- Clean Asset Price Cards List -->
@@ -1840,7 +1840,7 @@ function LUNAR(){
     const DEFAULT_TODAY = getRealTodayISO();
 
     // Google Apps Script Web App API (nếu có) dùng để đồng bộ giá Vàng, Cổ phiếu VN & Chứng chỉ quỹ
-    const BUILTIN_LIVE_PRICE_API = '';
+    const BUILTIN_LIVE_PRICE_API = 'https://script.google.com/macros/s/AKfycbzkBSHXX4-Ypwnx-nO2WpVNtma_vASTBebNYfv-vcnxzE1xMFhYBumUlGmqAszwXr1D/exec';
 
     const GOLD_BRAND_PRESETS = [
       { ticker: 'SJC_MIENG', name: 'Vàng miếng SJC', unit: 'lượng' },
