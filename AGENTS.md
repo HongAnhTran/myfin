@@ -12,7 +12,7 @@ PWA quản lý tài chính cá nhân: Thu chi, danh mục đầu tư (cổ phi�
 
 ## 2. Việc bắt buộc mỗi lần phát hành
 
-1. **Tăng `CACHE_NAME` trong `sw.js`** (hiện là `myfin-shell-v18` → lần sau `v19`). Quên bước này thì máy người dùng có thể giữ bản cũ.
+1. **Tăng `CACHE_NAME` trong `sw.js`** (hiện là `myfin-shell-v19` → lần sau `v20`). Quên bước này thì máy người dùng có thể giữ bản cũ.
 2. **Chạy bộ kiểm thử** (mục 12) và đảm bảo tất cả đều đạt. GitHub cũng tự chạy sau mỗi lần tải lên (tab **Actions**, dấu ✓ xanh / ✗ đỏ cạnh commit).
 3. Tải **index.html + sw.js (+ AGENTS.md nếu đổi)** lên GitHub. Sau ~30 giây GitHub Pages build xong; kiểm tra bằng cách mở `/sw.js?x=<số bất kỳ>` xem `CACHE_NAME` đã đổi chưa.
 4. Người dùng cuối **không phải tải lại gì**: sw.js dùng "network-first" nên mở app có mạng là nhận bản mới (đóng hẳn và mở lại app một lần nếu chưa thấy).
@@ -31,6 +31,7 @@ PWA quản lý tài chính cá nhân: Thu chi, danh mục đầu tư (cổ phi�
 | `AGENTS.md` | File này |
 | `tests/` | Bộ kiểm thử tự động (Playwright). Không ảnh hưởng app, không tải về điện thoại |
 | `.github/workflows/test.yml` | Cho GitHub tự chạy `tests/` mỗi lần có code mới |
+| `apps-script/Code.gs` | Bản sao script lấy giá (mục 6). Không chạy trên GitHub |
 
 **Không đổi tên icon.** Nếu bắt buộc đổi, sửa đủ 3 nơi: 2 thẻ `<link>` + ảnh màn hình chờ trong index.html, `manifest.json`, `SHELL_FILES` trong sw.js. Icon trên màn hình chính điện thoại **không tự đổi**: người dùng phải gỡ và cài lại (Android có thể tự cập nhật sau vài ngày). Từng có sự cố tải thừa file `-v2`/`-v3` rồi phải xóa trên GitHub; đừng lặp lại.
 
@@ -56,7 +57,9 @@ PWA quản lý tài chính cá nhân: Thu chi, danh mục đầu tư (cổ phi�
   - `wealthHistory` (snapshot tài sản), `cashBalance`, `autoSyncCash`, `customPriceApiUrl`, `lastPriceSync`.
 - **Quy tắc tính toán (đã thống nhất với chủ app, đừng đổi tùy tiện):**
   - Giá vốn **gồm phí mua**. Thuế cổ tức **không** cộng vào giá vốn. Phí/thuế bán chỉ ảnh hưởng lãi/lỗ đã chốt.
-  - Bán: `applySellCore(asset, sellDate, sellQty, lotMode)`, chế độ `'fifo'` (mặc định cho cổ phiếu), `'avg'`, hoặc id lần mua. Chỉ trừ các lần mua **có trước ngày bán**.
+  - **Bán = giá vốn bình quân như TCBS** (mọi nhóm tài sản): `applySellCore(asset, sellDate, sellQty, 'avg')` → giá vốn bán = giá vốn TB của các lần mua **có trước ngày bán** × số lượng bán; lãi/lỗ đã chốt = tiền thu về (sau phí + thuế bán) − giá vốn bán. Số lượng vẫn trừ từ lần mua cũ nhất để luôn tròn; chênh lệch giữa giá vốn kiểu cũ nhất-trước và giá vốn TB được giữ ở **`asset.costAdjust`** (cộng vào `totalCost` trong `evaluateAsset`, dàn theo tỷ lệ vào dòng tiền cho lãi kép). Nhờ vậy giá vốn TB của phần còn giữ **không đổi sau khi bán**, đúng như TCBS. Giá mua gốc từng lần mua không bị sửa (lãi/lỗ hiển thị theo từng lần mua vì thế có thể không cộng đúng bằng tổng của mã). Vẫn có tùy chọn bán theo một lần mua cụ thể (`lotMode` = id lần mua) — khi đó dùng giá vốn của lần mua đó.
+  - Dữ liệu cũ (bán kiểu cũ nhất-trước) được tính lại **một lần** khi mở app (`migrateSalesToAvgCost`, cờ `store.costMethod = 'avg_v1'`): cập nhật `costBasis`, `realizedPnL` của từng lần bán, số tiền khoản "Chốt lời/lỗ" trong Thu chi, và `costAdjust`. Tiền mặt không bị đụng tới.
+  - `getQtyHeldOnDate(asset, ngày)` = số giữ hôm nay − số mua sau ngày đó + số đã bán sau ngày đó. Dùng cho nhập cổ tức theo tiền/cổ phiếu và chia cổ tức giữ/đã bán.
   - Cổ phiếu thưởng = lần mua giá 0 (làm giảm giá vốn bình quân). Cổ tức tiền mặt ghi số thực nhận sau thuế.
   - **Cổ tức tiền mặt được cộng vào lãi/lỗ và lãi kép bình quân/năm** (trong `evaluateAsset`: `divCash`, `divInflows`, `pnlTotal`, `roiTotal`). Chỉ tính phần ứng với số cổ phiếu **còn giữ** (số giữ tại ngày nhận được dựng lại từ `boughtQty` + `salesHistory`), để khớp với giá vốn đang hiển thị. Lãi kép coi cổ tức là dòng tiền nhận vào đúng ngày nhận (kiểu XIRR, tham số `inflows` của `computeAnnualizedCagr`). **Giá trị tài sản không cộng cổ tức** vì tiền đó đã nằm trong Tiền mặt (tránh đếm hai lần). `a.pnl`/`a.roi` vẫn là lãi/lỗ chỉ do giá.
   - Phần cổ tức ứng với cổ phiếu **đã bán** (hàm `getSoldDividendParts`) được cộng vào **lãi/lỗ đã chốt** (đầu tab Đầu tư, phần tổng kết theo kỳ, từng nhóm, và dòng "Cổ tức của phần đã bán" trong danh sách đã bán của mỗi mã). Phần còn giữ + phần đã bán luôn bằng đúng tổng cổ tức đã nhận. Chỉ là hiển thị: không tạo thêm khoản thu nào trong Thu chi (cổ tức đã được ghi thu một lần lúc nhập).
@@ -81,7 +84,21 @@ PWA quản lý tài chính cá nhân: Thu chi, danh mục đầu tư (cổ phi�
 **Rủi ro cần nhớ:**
 - Link `/exec` nằm công khai trong mã nguồn. Script chỉ được trả giá thị trường; **không bao giờ cho script đọc/ghi dữ liệu cá nhân**.
 - Sửa script Apps Script: dùng **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới** để **giữ nguyên link**. Tạo triển khai mới sẽ đổi link và app mất giá (khi đó sửa `BUILTIN_LIVE_PRICE_API`).
-- Mã nguồn script **không nằm trong repo**; nằm trong tài khoản Google của chủ app. Hãy hỏi chủ app và cân nhắc lưu một bản sao vào repo (ví dụ `apps-script/Code.gs`).
+- Bản sao mã nguồn script: `apps-script/Code.gs` (bản chạy thật nằm trong tài khoản Google của chủ app; sửa bên đó xong thì chép lại file này cho khớp). Không được đưa khóa bí mật hay dữ liệu cá nhân vào script vì repo công khai.
+
+**Script lấy giá từ đâu** (mỗi nguồn có bộ nhớ đệm trong `CacheService`):
+
+| Loại | Nguồn (theo thứ tự thử) | Đệm |
+|---|---|---|
+| Cổ phiếu | VPS `bgapidatafeed` (giá khớp gần nhất, hết giờ thì giá tham chiếu) → Entrade (giá đóng cửa 7 ngày gần nhất) → Yahoo Finance `.VN` | 3 phút |
+| Quỹ | API Fmarket (NAV) | 10 phút |
+| Vàng | Đọc bảng giá HTML trên webgia.com → giavang.org, lọc dòng theo từ khóa trong `brandConfigs` | 5 phút |
+
+- Vàng lấy **giá mua vào của tiệm** (giá bạn bán lại được), tức định giá thận trọng, không phải giá bán ra.
+- **Chỗ dễ hỏng nhất là giá vàng**: script đọc HTML của trang web khác. Nếu trang đổi giao diện, giá vàng trả về rỗng và app báo "cần nhập tay". Khi đó sửa `getParsedRowsForSlug` / từ khóa trong `brandConfigs`.
+- `normalizeGoldUnit` đoán đơn vị bằng ngưỡng cố định (giá < 300.000 coi là nghìn đồng; vàng miếng < 30 triệu thì nhân 10; vàng nhẫn > 30 triệu thì chia 10). Đúng ở mức giá hiện tại (miếng ~130 triệu/lượng, nhẫn ~13 triệu/chỉ), nhưng **sẽ sai nếu vàng tăng quá ~2,3 lần** (nhẫn > 30 triệu/chỉ). Khi đó phải nâng ngưỡng.
+- Gọi không kèm tham số thì trả vài mã mẫu (FPT, VEA, SJC_MIENG, PNJ_NHAN), chỉ để kiểm tra nhanh.
+- Bộ kiểm thử trong `tests/` giả lập script, **không** kiểm tra script thật. Muốn kiểm tra script thật: mở `<link /exec>?stocks=FPT&golds=SJC_MIENG,PNJ_NHAN` trên trình duyệt.
 - Khi lấy giá lỗi, banner ở màn "Cập nhật giá" nêu lý do (chưa có link, HTTP lỗi, không phải JSON, JSON rỗng). Biến debug: `window.__priceApiError`.
 - Giá lấy được chỉ là **bản nháp** cho tới khi người dùng bấm "Lưu bảng giá".
 
@@ -121,8 +138,6 @@ Một script trong `<head>` (sau khối CSS chú thích `TRANG TRÍ THEO MÙA`) 
 
 ## 10. Việc còn dang dở / gợi ý
 
-- Lãi/lỗ đã chốt tính FIFO nên có thể khác số của công ty chứng khoán (TCBS dùng giá vốn bình quân); tổng lãi/lỗ vẫn như nhau.
-- Lưu mã nguồn Apps Script vào repo để người sau khỏi phải xin lại.
 
 ## 11. Lỗi đã gặp (đừng lặp lại)
 
@@ -130,6 +145,8 @@ Một script trong `<head>` (sau khối CSS chú thích `TRANG TRÍ THEO MÙA`) 
 - Bán một phần khiến mọi lần mua (kể cả mua sau) bị co lại → đã sửa bằng `applySellCore` có kiểm tra ngày + `boughtQty`.
 - Cộng thuế cổ tức vào giá vốn làm giá vốn bình quân sai → đã bỏ + migration.
 - Tưởng app mất dữ liệu vì Thu chi chỉ hiện tháng hiện tại.
+- Lãi/lỗ đã chốt từng tính theo lần mua cũ nhất trước nên lệch TCBS → đã đổi sang giá vốn bình quân + `costAdjust`.
+- Nhập cổ tức theo tiền/cổ phiếu cho ngày cũ từng dùng số cổ phiếu hiện tại (thiếu phần đã bán sau đó) → đã sửa `getQtyHeldOnDate`.
 - Tưởng giá lỗi do CORS/`data.prices` trong khi thật ra app **chưa có link nguồn giá** (nay đã gắn cứng).
 - Lệnh `fetch` tới Apps Script mà thêm `headers` là bị chặn CORS.
 - Không bao giờ nhập mật khẩu/thông tin đăng nhập của chủ app; chỉ làm việc trên phiên đã đăng nhập sẵn khi được yêu cầu, và hỏi lại trước khi xóa hàng loạt hoặc tải lên GitHub.
@@ -139,7 +156,7 @@ Một script trong `<head>` (sau khối CSS chú thích `TRANG TRÍ THEO MÙA`) 
 - Nằm trong `tests/myfin.spec.js` (Playwright Test, Chromium giả lập iPhone, múi giờ Việt Nam). Mạng ngoài bị chặn trong lúc test; giá Apps Script được giả lập, nên test không phụ thuộc Internet hay dữ liệu thật.
 - Chạy trên máy: `cd tests && npm ci && npx playwright install chromium && npx playwright test` (cần Node 18+ và Python 3; tự mở server ở cổng 8765).
 - GitHub tự chạy mỗi lần push lên `main` (`.github/workflows/test.yml`). Xem kết quả ở tab **Actions** của repo; nếu đỏ, tải "playwright-report" để xem chi tiết.
-- Đang kiểm tra: app mở không lỗi JS; giá vốn gồm phí mua, thuế cổ tức không vào giá vốn; bán FIFO theo ngày + `boughtQty` + chặn bán quá số giữ; cổ tức chia đúng giữa phần còn giữ và phần đã bán, lãi/lỗ và lãi kép gồm cổ tức, giá trị không cộng cổ tức; Nhập nhanh (4 loại dòng, giá < 1000 ×1000, lỗi bán quá, phí mua %, không còn ghi chú "Nhập nhanh"); lấy giá (link mặc định, GET không header, ô nhập tay ghi đè); "Quy ra lãi kép" ẩn/hiện đúng; 12 ngày trang trí theo mùa + tên năm Can Chi.
+- Đang kiểm tra: app mở không lỗi JS; giá vốn gồm phí mua, thuế cổ tức không vào giá vốn; bán theo giá vốn bình quân (giá vốn TB phần còn giữ không đổi, số lượng tròn, không đụng lần mua sau ngày bán, `costAdjust`, bán nhiều lần, chặn bán quá số giữ), tính lại dữ liệu cũ đúng một lần; số cổ phiếu giữ vào một ngày; cổ tức chia đúng giữa phần còn giữ và phần đã bán, lãi/lỗ và lãi kép gồm cổ tức, giá trị không cộng cổ tức; Nhập nhanh (4 loại dòng, giá < 1000 ×1000, lỗi bán quá, phí mua %, không còn ghi chú "Nhập nhanh"); lấy giá (link mặc định, GET không header, ô nhập tay ghi đè); "Quy ra lãi kép" ẩn/hiện đúng; 12 ngày trang trí theo mùa + tên năm Can Chi.
 - Khi **cố ý** đổi cách tính: sửa đáp án trong test cùng lúc và ghi lý do ở mục 5. Khi sửa lỗi mới: thêm một test tái hiện lỗi đó.
 - Đã kiểm chứng bộ test bắt được lỗi: cố tình bỏ phí mua khỏi giá vốn và bỏ cổ tức khỏi lãi/lỗ thì 2 test báo đỏ đúng chỗ.
 - Thêm test cho hàm mới: hàm trong `<script>` chính là toàn cục, gọi được trong `page.evaluate`. Hàm `LUNAR()` nằm trong closure của `<head>` nên kiểm tra gián tiếp bằng `page.clock.setFixedTime` + class trên `<html>`.

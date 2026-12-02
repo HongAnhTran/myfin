@@ -2633,6 +2633,58 @@ function LUNAR(){
     }
 
     // ==================== DATA MIGRATION & HYBRID LOCAL+CLOUD PERSISTENCE ====================
+    // Đổi lãi/lỗ đã chốt của các lần bán cũ (FIFO / chọn lần mua) sang giá vốn bình quân như TCBS.
+    // Dựng lại trạng thái trước mỗi lần bán = các lần mua còn lại (có trước ngày bán) + phần đã bán từ lần đó về sau.
+    function migrateSalesToAvgCost(data) {
+      const sales = Array.isArray(data.salesHistory) ? data.salesHistory : [];
+      const txs = Array.isArray(data.transactions) ? data.transactions : [];
+      (data.assets || []).forEach((asset) => {
+        if (!asset || asset.channel === 'tiet_kiem') return;
+        const lots = Array.isArray(asset.lots) ? asset.lots : [];
+        const own = sales
+          .map((x, idx) => ({ x, idx }))
+          .filter((o) => o.x && o.x.assetId === asset.id)
+          .sort((a, b) => (a.x.date === b.x.date ? b.idx - a.idx : String(a.x.date).localeCompare(String(b.x.date))))
+          .map((o) => o.x);
+        if (!own.length) return;
+        let adj = 0;
+        own.forEach((sale, k) => {
+          const d = sale.date;
+          let C = 0, Q = 0;
+          lots.forEach((l) => {
+            if (l.date && l.date > d) return;
+            const q = Number(l.quantity) || 0;
+            C += q * (Number(l.unitPrice) || 0) + (Number(l.fee) || 0);
+            Q += q;
+          });
+          for (let j = k; j < own.length; j++) {
+            C += Number(own[j].costBasis) || 0;
+            Q += Number(own[j].quantity) || 0;
+          }
+          const q = Number(sale.quantity) || 0;
+          if (Q <= 0 || q <= 0) return;
+          const oldCost = Number(sale.costBasis) || 0;
+          const newCost = roundMoney(q * ((C + adj) / Q), 2);
+          adj += oldCost - newCost;
+          if (Math.abs(newCost - oldCost) < 0.005) return;
+          sale.costBasis = newCost;
+          sale.realizedPnL = roundMoney((Number(sale.sellTotal) || 0) - newCost, 2);
+          const note = `${sale.realizedPnL >= 0 ? 'Chốt lời' : 'Chốt lỗ'} ${formatQty(q)} ${asset.unit || ''} ${asset.name || ''}`.replace(/\s+/g, ' ').trim();
+          const tx = sale.txId ? txs.find((t) => t.id === sale.txId) : null;
+          if (tx) {
+            tx.amount = sale.realizedPnL;
+            if (/^Chốt (lời|lỗ)/.test(String(tx.note || ''))) tx.note = String(tx.note).replace(/^Chốt (lời|lỗ)/, sale.realizedPnL >= 0 ? 'Chốt lời' : 'Chốt lỗ');
+          } else if (sale.realizedPnL !== 0) {
+            sale.txId = makeId('tx');
+            txs.unshift({ id: sale.txId, date: d, hour: '', type: 'income', category: 'dau_tu', amount: sale.realizedPnL, note, beforeCashAnchor: true, cashSyncedEffect: 0 });
+          }
+        });
+        asset.costAdjust = lots.length ? roundMoney(adj, 2) : 0;
+        if (Math.abs(asset.costAdjust) < 0.005) asset.costAdjust = 0;
+      });
+      data.transactions = txs;
+    }
+
     function migrateStoreIfNeeded(incoming) {
       const base = createSampleStore();
       const isFirstAutoCashUpgrade = Boolean(incoming && incoming.autoSyncCash === undefined);
@@ -2672,6 +2724,10 @@ function LUNAR(){
       // Dọn ghi chú tự động 'Nhập nhanh' của các lần nhập trước
       merged.assets.forEach((a) => (a.lots || []).forEach((l) => { if (l && l.note === 'Nhập nhanh') delete l.note; }));
       if (!Array.isArray(merged.salesHistory)) merged.salesHistory = [];
+      if (merged.costMethod !== 'avg_v1') {
+        migrateSalesToAvgCost(merged);
+        merged.costMethod = 'avg_v1';
+      }
       merged.wealthHistory = hasIncomingWealth ? incoming.wealthHistory : [];
       if (!merged.chipUsage || typeof merged.chipUsage !== 'object') merged.chipUsage = {};
       merged.cashBalance = roundMoney(Number(merged.cashBalance) || 0, 2);
@@ -4541,6 +4597,14 @@ function LUNAR(){
         })
         .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
+      const costAdjust = (!startFilter && !endFilter && !isSavings && detailedLots.length) ? (Number(asset.costAdjust) || 0) : 0;
+      if (costAdjust !== 0 && totalCost > 0) {
+        // Dàn đều khoản điều chỉnh theo tỷ lệ giá vốn từng lần mua (giữ đúng thời điểm bỏ tiền cho lãi kép)
+        const factor = (totalCost + costAdjust) / totalCost;
+        cashflows.forEach((cf) => { cf.cost = cf.cost * factor; });
+        totalCost = roundMoney(totalCost + costAdjust, 2);
+      }
+
       if (taxDragTotal > 0) {
         totalCost = roundMoney(totalCost + taxDragTotal, 2);
         const earliestDate = detailedLots.length ? detailedLots[detailedLots.length - 1].date : DEFAULT_TODAY;
@@ -4558,9 +4622,7 @@ function LUNAR(){
           const net = Number(d.net) || 0;
           if (net <= 0 || d.date > DEFAULT_TODAY) return;
           if (endFilter && d.date > endFilter) return;
-          const boughtAfter = rawLots.reduce((s, l) => s + (l.date && l.date > d.date ? (l.boughtQty !== undefined ? Number(l.boughtQty) : Number(l.quantity)) || 0 : 0), 0);
-          const soldAfter = assetSales.reduce((s, x) => s + (x.date > d.date ? Number(x.quantity) || 0 : 0), 0);
-          const heldThen = nowQty - boughtAfter + soldAfter;
+          const heldThen = getQtyHeldOnDate(asset, d.date);
           const stillHeld = detailedLots.reduce((s, l) => s + (!l.date || l.date <= d.date ? l.qty : 0), 0);
           if (heldThen <= 0 || stillHeld <= 0) return;
           const part = roundMoney(net * Math.min(1, stillHeld / heldThen), 2);
@@ -4603,6 +4665,7 @@ function LUNAR(){
         savHasMonthly,
         cagr,
         cashflows,
+        costAdjust,
         divCash,
         divInflows,
         pnlTotal,
@@ -5090,9 +5153,7 @@ function LUNAR(){
         if (d.type !== 'cash' || !d.date || d.date > DEFAULT_TODAY) return;
         const net = Number(d.net) || 0;
         if (net <= 0) return;
-        const boughtAfter = lots.reduce((s, l) => s + (l.date && l.date > d.date ? (l.boughtQty !== undefined ? Number(l.boughtQty) : Number(l.quantity)) || 0 : 0), 0);
-        const soldAfter = assetSales.reduce((s, x) => s + (x.date > d.date ? Number(x.quantity) || 0 : 0), 0);
-        const heldThen = nowQty - boughtAfter + soldAfter;
+        const heldThen = getQtyHeldOnDate(asset, d.date);
         const stillHeld = lots.reduce((s, l) => s + (!l.date || l.date <= d.date ? Number(l.quantity) || 0 : 0), 0);
         let soldPart;
         if (heldThen <= 0 || stillHeld <= 0) soldPart = stillHeld > 0 ? 0 : net;
@@ -7063,7 +7124,7 @@ function LUNAR(){
           } else if (r.kind === 'sell') {
             const asset = getAsset(r.ticker, false);
             if (!asset) return;
-            const res = applySellCore(asset, r.date, r.qty, ch === 'co_phieu' ? 'fifo' : 'avg');
+            const res = applySellCore(asset, r.date, r.qty, 'avg');
             if (res.err) return;
             asset.marketPrice = r.price;
             const gross = roundMoney(r.qty * r.price, 2);
@@ -7222,14 +7283,13 @@ function LUNAR(){
       `;
 
       const sel = document.getElementById('sellLotSelect');
-      let opts = `<option value="fifo">Bán từ lần mua cũ nhất trước (số lượng tròn)</option>`;
-      opts += `<option value="avg">Theo giá vốn trung bình (${formatVND(ev.avgCost)} / ${escapeHtml(asset.unit)})</option>`;
+      let opts = `<option value="avg">Giá vốn bình quân ${formatVND(ev.avgCost)} / ${escapeHtml(asset.unit)} (như TCBS)</option>`;
       ev.detailedLots.forEach((l, i) => {
         const unitCostWithFee = l.qty > 0 ? l.cost / l.qty : l.uPrice;
         opts += `<option value="${l.id}">Lần mua #${ev.detailedLots.length - i} • ${formatDateDMY(l.date)} (${formatQty(l.qty)} ${escapeHtml(asset.unit)} @ ${formatVND(unitCostWithFee)})</option>`;
       });
       sel.innerHTML = opts;
-      sel.value = asset.channel === 'co_phieu' ? 'fifo' : 'avg';
+      sel.value = 'avg';
 
       const isSavings = asset.channel === 'tiet_kiem';
       document.getElementById('sellModalTitle').textContent = isSavings ? `Tất toán • ${asset.name}` : `Bán • ${asset.name}`;
@@ -7283,8 +7343,15 @@ function LUNAR(){
         const keepBought = (l) => (l.boughtQty !== undefined ? l.boughtQty : Number(l.quantity) || 0);
 
         let costBasis = 0;
-        if (lotMode === 'fifo') {
+        const isLotPick = lotMode && lotMode !== 'fifo' && lotMode !== 'avg';
+        if (!isLotPick) {
+          // Giá vốn bình quân như TCBS / các app chứng khoán: giá vốn bán = giá vốn TB × số lượng bán.
+          // Số lượng vẫn trừ từ lần mua cũ nhất để luôn tròn; phần chênh lệch giá vốn giữ ở asset.costAdjust.
+          const adjBefore = Number(asset.costAdjust) || 0;
+          const eligCostRaw = eligLots.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0) + (Number(l.fee) || 0), 0);
+          costBasis = roundMoney(sellQty * ((eligCostRaw + adjBefore) / eligQty), 2);
           let left = sellQty;
+          let fifoCost = 0;
           const order = eligLots.slice().sort((x, y) => String(x.date || '').localeCompare(String(y.date || '')));
           const consume = new Map();
           order.forEach((l) => {
@@ -7293,10 +7360,9 @@ function LUNAR(){
             const take = Math.min(q, left);
             left -= take;
             const unitCost = q > 0 ? ((q * (Number(l.unitPrice) || 0)) + (Number(l.fee) || 0)) / q : 0;
-            costBasis += take * unitCost;
+            fifoCost += take * unitCost;
             consume.set(l.id, take);
           });
-          costBasis = roundMoney(costBasis, 2);
           asset.lots = (asset.lots || []).flatMap((l) => {
             const take = consume.get(l.id);
             if (!take) return [l];
@@ -7305,26 +7371,9 @@ function LUNAR(){
             if (rem <= 1e-6) return [];
             return [{ ...l, boughtQty: keepBought(l), quantity: Number(rem.toFixed(4)), fee: roundMoney((Number(l.fee) || 0) * (rem / q), 2) }];
           });
+          asset.costAdjust = asset.lots.length ? roundMoney(adjBefore + fifoCost - costBasis, 2) : 0;
+          if (Math.abs(asset.costAdjust) < 0.005) asset.costAdjust = 0;
           if (!asset.lots.length) asset.dividendTaxDrag = 0;
-        } else if (lotMode === 'avg') {
-          const eligCost = eligLots.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0) + (Number(l.fee) || 0), 0);
-          costBasis = roundMoney(sellQty * (eligCost / eligQty), 2);
-          const ratioKeep = (eligQty - sellQty) / eligQty;
-          const totalBefore = totalNow;
-          asset.lots = (asset.lots || []).flatMap((l) => {
-            if (!isEligible(l)) return [l];
-            if (ratioKeep <= 1e-6) return [];
-            return [{
-              ...l,
-              boughtQty: keepBought(l),
-              quantity: Number((Number(l.quantity) * ratioKeep).toFixed(4)),
-              fee: roundMoney((Number(l.fee) || 0) * ratioKeep, 2)
-            }];
-          });
-          if (!asset.lots.length) asset.dividendTaxDrag = 0;
-          else if (asset.dividendTaxDrag && totalBefore > 0) {
-            asset.dividendTaxDrag = roundMoney(Number(asset.dividendTaxDrag) * ((totalBefore - sellQty) / totalBefore), 2);
-          }
         } else {
           const targetLot = (asset.lots || []).find((l) => l.id === lotMode);
           if (targetLot && !isEligible(targetLot)) {
@@ -7340,7 +7389,7 @@ function LUNAR(){
           const rem = origQty - sellQty;
           if (rem <= 1e-6) {
             asset.lots = asset.lots.filter((l) => l.id !== lotMode);
-            if (!asset.lots.length) asset.dividendTaxDrag = 0;
+            if (!asset.lots.length) { asset.dividendTaxDrag = 0; asset.costAdjust = 0; }
           } else {
             targetLot.fee = roundMoney((Number(targetLot.fee) || 0) * (rem / origQty), 2);
             targetLot.quantity = Number(rem.toFixed(4));
@@ -7408,9 +7457,14 @@ function LUNAR(){
       updateDividendPreview();
     }
 
+    // Số đang giữ vào cuối ngày iso = số giữ hôm nay − số mua sau ngày đó + số đã bán sau ngày đó
     function getQtyHeldOnDate(asset, iso) {
-      const q = (asset.lots || []).reduce((s, l) => s + (!l.date || !iso || l.date <= iso ? (Number(l.quantity) || 0) : 0), 0);
-      return q > 0 ? q : evaluateAsset(asset).totalQty;
+      const lots = Array.isArray(asset.lots) ? asset.lots : [];
+      const nowQty = lots.reduce((s, l) => s + (Number(l.quantity) || 0), 0);
+      if (!iso) return nowQty;
+      const boughtAfter = lots.reduce((s, l) => s + (l.date && l.date > iso ? (l.boughtQty !== undefined ? Number(l.boughtQty) : Number(l.quantity)) || 0 : 0), 0);
+      const soldAfter = (store.salesHistory || []).reduce((s, x) => s + (x.assetId === asset.id && x.date > iso ? Number(x.quantity) || 0 : 0), 0);
+      return Math.max(0, roundMoney(nowQty - boughtAfter + soldAfter, 4));
     }
 
     function calcCashDividend(asset) {
