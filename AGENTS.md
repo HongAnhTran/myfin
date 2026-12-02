@@ -8,7 +8,7 @@
 |---|---|---|
 | Hằng năm | 6 mùa trang trí **tự lặp lại mỗi năm** (Tết, Trung thu tự tính theo lịch âm). Không cần làm gì, không có bảng ngày phải cập nhật. | Không |
 | Bất kỳ lúc nào | Chủ app muốn đổi/gỡ một mùa: làm theo mục "Trang trí theo mùa". | Không |
-| Mỗi lần sửa app | Tăng `CACHE_NAME` trong `sw.js` (ví dụ `myfin-shell-v14` → `v15`). | **Có** |
+| Mỗi lần sửa app | Tăng `CACHE_NAME` trong `sw.js` (ví dụ `myfin-shell-v15` → `v16`). | **Có** |
 
 ## Cấu trúc repo (GitHub Pages: https://honganhtran.github.io/myfin/)
 

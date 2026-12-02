@@ -1742,6 +1742,16 @@ function LUNAR(){
           </button>
         </div>
 
+        <!-- Nguồn giá (Apps Script) -->
+        <details class="shrink-0" id="priceApiBox">
+          <summary class="text-[11px] font-semibold text-muted-label cursor-pointer select-none">Nguồn giá cổ phiếu &amp; vàng (link Apps Script)</summary>
+          <div class="mt-2 flex items-center gap-2">
+            <input id="priceApiUrlInput" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 min-w-0 h-9 rounded-xl px-3 text-[11px]" style="background:var(--surface-elevated,#222);border:1px solid var(--hairline,#444);color:inherit;" />
+            <button type="button" onclick="savePriceApiUrl()" class="btn-ghost h-9 px-3 rounded-xl text-[11px] font-bold shrink-0">Lưu</button>
+          </div>
+          <p class="text-[10px] text-muted-label mt-1 leading-snug">Dán link Web App kết thúc bằng /exec, bấm Lưu rồi bấm "Lấy lại giá".</p>
+        </details>
+
         <!-- Clean Asset Price Cards List -->
         <div id="quickPriceTableRows" class="space-y-2 overflow-y-auto pr-0.5 flex-1 min-h-[120px] max-h-[380px]"></div>
 
@@ -7356,6 +7366,19 @@ function LUNAR(){
     }
 
     // ==================== SYNC PRICES (BEGINNER-FRIENDLY SINGLE SCREEN) ====================
+    function savePriceApiUrl() {
+      const inp = document.getElementById('priceApiUrlInput');
+      const v = String(inp ? inp.value : '').trim();
+      if (v && !/^https:\/\/script\.google\.com\/.+\/exec/.test(v)) {
+        window.__priceApiError = 'Link phải có dạng https://script.google.com/macros/s/.../exec';
+        updateSyncSummaryBanner();
+        return;
+      }
+      store.customPriceApiUrl = v;
+      persistStore();
+      runAutoPriceSync();
+    }
+
     function openSyncPricesModal() {
       const iconSlot = document.getElementById('syncModalRefreshIcon');
       if (iconSlot) iconSlot.innerHTML = ICONS.sync;
@@ -7375,6 +7398,8 @@ function LUNAR(){
         syncDraftTickers[a.id] = String(a.ticker || inferTickerFromAssetName(a.name, a.channel) || '').trim().toUpperCase();
       });
 
+      const _pi = document.getElementById('priceApiUrlInput');
+      if (_pi) _pi.value = store.customPriceApiUrl || '';
       renderQuickPriceTableRows();
       updateSyncSummaryBanner();
       openModal('syncPricesModal');
@@ -7458,7 +7483,7 @@ function LUNAR(){
         const sub = needAttentionCount > 0 ? ` • <span class="text-negative">${needAttentionCount} cần nhập tay</span>` : '';
         el.innerHTML = `<span class="w-2 h-2 rounded-full shrink-0" style="background-color: var(--positive);"></span><span>Cập nhật ${syncedCount + editedCount}/${marketAssets.length} tài sản${sub}</span>`;
       } else {
-        el.innerHTML = `<span class="w-2 h-2 rounded-full shrink-0" style="background-color: var(--negative);"></span><span class="text-negative">Chưa lấy được giá tự động — bạn có thể nhập tay</span>`;
+        el.innerHTML = `<span class="w-2 h-2 rounded-full shrink-0" style="background-color: var(--negative);"></span><span class="text-negative">Chưa lấy được giá tự động${window.__priceApiError ? ' — ' + window.__priceApiError : ''}</span>`;
       }
     }
 
@@ -7495,20 +7520,34 @@ function LUNAR(){
           if (goldSet.size > 0) params.set('golds', Array.from(goldSet).join(','));
 
           try {
-            const apiRes = await fetch(`${apiEndpoint}?${params.toString()}`, { redirect: 'follow' });
-            if (apiRes.ok) {
-              const payload = await apiRes.json();
-              const livePrices = payload && payload.prices ? payload.prices : {};
+            const sep = apiEndpoint.includes('?') ? '&' : '?';
+            const apiRes = await fetch(`${apiEndpoint}${sep}${params.toString()}`, { redirect: 'follow' });
+            const rawText = await apiRes.text();
+            let payload = null;
+            try { payload = JSON.parse(rawText); } catch (_) {}
+            if (!apiRes.ok || !payload) {
+              window.__priceApiError = !apiRes.ok ? `HTTP ${apiRes.status}` : 'Link trả về không phải JSON (kiểm tra quyền "Anyone" khi Deploy Web App)';
+            } else {
+              const rawPrices = payload.prices || payload.data || payload;
+              const livePrices = {};
+              Object.keys(rawPrices || {}).forEach((k) => { livePrices[String(k).trim().toUpperCase()] = rawPrices[k]; });
+              window.__priceApiError = Object.keys(livePrices).length ? '' : 'Link trả về JSON rỗng';
               targetAssets.forEach((a) => {
                 if (a.channel === 'crypto' || a.channel === 'bat_dong_san') return;
                 const lookupKey = resolvedKeyByAsset[a.id];
-                const liveVal = lookupKey ? Number(livePrices[lookupKey]) : 0;
+                let raw = lookupKey ? livePrices[String(lookupKey).toUpperCase()] : 0;
+                if (raw && typeof raw === 'object') raw = raw.price ?? raw.sell ?? raw.close ?? raw.last ?? raw.nav ?? 0;
+                const liveVal = Number(raw);
                 if (liveVal > 0) {
                   liveResultByAsset[a.id] = roundMoney(liveVal, 4);
                 }
               });
             }
-          } catch (_) {}
+          } catch (e) {
+            window.__priceApiError = 'Không kết nối được tới link giá';
+          }
+        } else {
+          window.__priceApiError = 'Chưa cài link nguồn giá';
         }
 
         // Fallback trực tiếp cho Chứng chỉ quỹ mở từ Fmarket nếu chưa lấy được qua Apps Script
