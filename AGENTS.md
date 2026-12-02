@@ -1,84 +1,133 @@
-# MyFin — Ghi chú bảo trì (dành cho người và AI agent tiếp quản)
+# MyFin — Bản bàn giao (dành cho người và AI agent tiếp quản)
 
-Đọc file này trước khi sửa code. Chủ app: Hong Anh. Ngôn ngữ giao diện: **tiếng Việt** (giữ tiếng Anh chỉ với từ quen thuộc).
+**Đọc hết file này trước khi sửa bất cứ thứ gì.** Chủ app: Hong Anh (Tenzing VN). Ngôn ngữ giao diện: **tiếng Việt** (chỉ giữ tiếng Anh với từ quen thuộc như CAGR, ticker; không dùng "lot" — gọi là "lần mua"). Người dùng ưu tiên: **thân thiện, dễ dùng, ít bước nhập liệu**.
 
-## Việc cần nhớ theo lịch
+## 1. App là gì
 
-| Khi nào | Việc | Bắt buộc? |
-|---|---|---|
-| Hằng năm | 6 mùa trang trí **tự lặp lại mỗi năm** (Tết, Trung thu tự tính theo lịch âm). Không cần làm gì, không có bảng ngày phải cập nhật. | Không |
-| Bất kỳ lúc nào | Chủ app muốn đổi/gỡ một mùa: làm theo mục "Trang trí theo mùa". | Không |
-| Mỗi lần sửa app | Tăng `CACHE_NAME` trong `sw.js` (ví dụ `myfin-shell-v16` → `v16`). | **Có** |
+PWA quản lý tài chính cá nhân: Thu chi, danh mục đầu tư (cổ phiếu, quỹ mở, vàng, tiết kiệm, crypto, bất động sản), cổ tức, lãi kép bình quân/năm (CAGR), lịch sử tài sản (snapshot). Chạy hoàn toàn ở trình duyệt, **không có server riêng, không có bước build**.
 
-## Cấu trúc repo (GitHub Pages: https://honganhtran.github.io/myfin/)
+- Địa chỉ: https://honganhtran.github.io/myfin/ (GitHub Pages, repo `HongAnhTran/myfin`, nhánh `main`).
+- Đăng nhập + đồng bộ: Firebase Auth + Firestore (dự án `myfin-7e050`; cấu hình client nằm trong `SELF_HOST_CLOUD_CONFIG` ở index.html — đây là cấu hình công khai của Firebase, bảo mật dựa vào Firestore Rules, không phải giấu key).
+- Giá thị trường: Apps Script (cổ phiếu, vàng) + API Fmarket (quỹ) + CoinGecko (crypto). Xem mục 6.
 
-Chỉ có 5 file chạy app, không có bước build:
+## 2. Việc bắt buộc mỗi lần phát hành
 
-- `index.html` — toàn bộ app (HTML + CSS + JS trong một file).
-- `sw.js` — service worker, cache "network-first" (luôn lấy bản mới khi có mạng).
-- `manifest.json` — thông tin PWA (tên, icon, màu).
-- `icon-192.png`, `icon-512.png` — icon app.
-- `AGENTS.md` — file này.
+1. **Tăng `CACHE_NAME` trong `sw.js`** (hiện là `myfin-shell-v16` → lần sau `v17`). Quên bước này thì máy người dùng có thể giữ bản cũ.
+2. Chạy kiểm tra cú pháp JS và thử bằng trình duyệt giả lập điện thoại (không được có lỗi console).
+3. Tải **index.html + sw.js (+ AGENTS.md nếu đổi)** lên GitHub. Sau ~30 giây GitHub Pages build xong; kiểm tra bằng cách mở `/sw.js?x=<số bất kỳ>` xem `CACHE_NAME` đã đổi chưa.
+4. Người dùng cuối **không phải tải lại gì**: sw.js dùng "network-first" nên mở app có mạng là nhận bản mới (đóng hẳn và mở lại app một lần nếu chưa thấy).
+5. Cập nhật file này nếu thay đổi cách app hoạt động.
 
-## Quy tắc khi sửa
+## 3. Cấu trúc repo
 
-1. **Tăng `CACHE_NAME` trong `sw.js` mỗi lần phát hành** để máy người dùng bỏ cache cũ.
-2. **Tailwind đã biên dịch sẵn** trong `<style id="tw-build">` (không dùng CDN). Class Tailwind mới chưa có trong khối này sẽ không có tác dụng. Hãy dùng class đã có, hoặc CSS/inline style riêng, hoặc biên dịch lại Tailwind.
-3. **Không đổi tên file icon** trừ khi thật cần. Nếu đổi, phải sửa đủ 3 nơi: `index.html` (2 thẻ `<link>` + ảnh màn hình chờ), `manifest.json`, danh sách `SHELL_FILES` trong `sw.js`. Lưu ý: icon trên màn hình chính điện thoại **không tự đổi**; người dùng phải gỡ và cài lại app (Android có thể tự cập nhật sau vài ngày).
-4. **Không đụng vào dữ liệu người dùng** khi chỉ sửa giao diện. Mọi thay đổi cấu trúc dữ liệu phải có migration trong `migrateStoreIfNeeded()`.
-5. Kiểm tra bằng trình duyệt giả lập điện thoại trước khi tải lên; không được có lỗi JavaScript.
+Chỉ có 5 file chạy app + file này, không có thư mục khác:
 
-## Dữ liệu
+| File | Vai trò |
+|---|---|
+| `index.html` | Toàn bộ app (HTML + CSS + JS trong một file, ~475 KB) |
+| `sw.js` | Service worker, cache network-first, `skipWaiting` + `clients.claim` |
+| `manifest.json` | PWA: tên, màu, icon (`./icon-192.png`, `./icon-512.png`, scope `./`) |
+| `icon-192.png`, `icon-512.png` | Icon app (logo "MF" có mũi tên tăng trưởng phía sau) |
+| `AGENTS.md` | File này |
 
-- Lưu trong máy: `localStorage` khóa `myfin_local_vault_v2`.
-- Đồng bộ đám mây (khi đăng nhập): Firestore `artifacts/{appId}/users/{uid}/myfin_vault/main_state`.
-- Đối tượng chính `store`:
-  - `assets[]` — tài sản theo nhóm (`channel`: `co_phieu`, `quy_dau_tu`, `vang`, `tiet_kiem`, `crypto`, `bat_dong_san`).
+**Không đổi tên icon.** Nếu bắt buộc đổi, sửa đủ 3 nơi: 2 thẻ `<link>` + ảnh màn hình chờ trong index.html, `manifest.json`, `SHELL_FILES` trong sw.js. Icon trên màn hình chính điện thoại **không tự đổi**: người dùng phải gỡ và cài lại (Android có thể tự cập nhật sau vài ngày). Từng có sự cố tải thừa file `-v2`/`-v3` rồi phải xóa trên GitHub; đừng lặp lại.
+
+## 4. Quy tắc sửa code
+
+- **Tailwind đã biên dịch sẵn** trong `<style id="tw-build">`, không dùng CDN. Class mới chưa có trong khối này sẽ **không có tác dụng** (ví dụ `max-w-[440px]` không chạy). Dùng class đã có, CSS riêng, hoặc style inline.
+- **Không bao giờ phá dữ liệu người dùng, và không đưa dữ liệu cá nhân của ai (số liệu tài khoản, file nhập, link riêng) vào repo hay tài liệu.** Đổi cấu trúc dữ liệu thì phải thêm migration trong `migrateStoreIfNeeded()` (đã có: backfill `dividends`, xóa `dividendTaxDrag`, dọn ghi chú "Nhập nhanh").
+- **Không dùng `localStorage` mới cho dữ liệu tài chính**; mọi thứ đi qua `store` + `persistStore()` để đồng bộ Firestore.
+- **Không thêm `headers` vào `fetch` gọi Apps Script** (bị CORS, vì Apps Script chuyển hướng 302). Chỉ `fetch(url, {redirect:'follow'})`.
+- Đừng viết tiếng Anh vào giao diện nếu đã có từ tiếng Việt quen thuộc. Từ khóa người dùng thích: "Lãi kép bình quân/năm" (hiển thị nổi bật), "lần mua".
+- Số tiền: VND, định dạng kiểu Việt; giá cổ phiếu trong app là **đồng/cổ phiếu** (không phải nghìn đồng).
+
+## 5. Dữ liệu
+
+- Lưu máy: `localStorage` khóa `myfin_local_vault_v2`.
+- Đám mây: Firestore `artifacts/{appId}/users/{uid}/myfin_vault/main_state` (`appId` mặc định `myfin-cloud-app`).
+- Đối tượng `store`:
+  - `assets[]` — `channel`: `co_phieu`, `quy_dau_tu`, `vang`, `tiet_kiem`, `crypto`, `bat_dong_san`. Có `ticker`, `marketPrice`, `unit`.
     - `lots[]` — các lần mua: `date`, `quantity` (số còn giữ), `unitPrice`, `fee`, `feePct`, `boughtQty` (số mua ban đầu nếu đã bán bớt).
-    - `dividends[]` — cổ tức: `type: 'cash'` (có `net`, `tax`, `txId` trỏ tới khoản thu trong Thu chi) hoặc `type: 'stock'` (có `qty`, `lotId` trỏ tới lần mua giá 0).
+    - `dividends[]` — `type:'cash'` (có `net`, `tax`, `txId` trỏ khoản thu trong Thu chi) hoặc `type:'stock'` (có `qty`, `lotId` trỏ lần mua giá 0).
   - `transactions[]` — Thu chi. Cổ tức tiền mặt và lãi/lỗ chốt khi bán là khoản thu nhóm `dau_tu`.
-  - `salesHistory[]` — lịch sử bán (`txId` trỏ tới khoản chốt lời/lỗ).
-- Giá vốn đã **gồm phí mua**. Thuế cổ tức **không** cộng vào giá vốn.
-- Bán: chỉ trừ các lần mua có trước ngày bán (`applySellCore`). Cổ phiếu mặc định bán từ lần mua cũ nhất (FIFO) để số lượng luôn tròn.
+  - `salesHistory[]` — lịch sử bán (có `txId` trỏ khoản chốt lãi/lỗ).
+  - `wealthHistory` (snapshot tài sản), `cashBalance`, `autoSyncCash`, `customPriceApiUrl`, `lastPriceSync`.
+- **Quy tắc tính toán (đã thống nhất với chủ app, đừng đổi tùy tiện):**
+  - Giá vốn **gồm phí mua**. Thuế cổ tức **không** cộng vào giá vốn. Phí/thuế bán chỉ ảnh hưởng lãi/lỗ đã chốt.
+  - Bán: `applySellCore(asset, sellDate, sellQty, lotMode)`, chế độ `'fifo'` (mặc định cho cổ phiếu), `'avg'`, hoặc id lần mua. Chỉ trừ các lần mua **có trước ngày bán**.
+  - Cổ phiếu thưởng = lần mua giá 0 (làm giảm giá vốn bình quân). Cổ tức tiền mặt ghi số thực nhận sau thuế.
+- Thu chi mặc định lọc **tháng hiện tại**: khoản nhập ngày cũ sẽ không hiện ở tháng này (người dùng từng tưởng mất dữ liệu).
 
-## Nhập nhanh (dán / file CSV)
+## 6. Giá thị trường
 
-Tab Đầu tư → "Nhập nhanh nhiều mã". Mỗi dòng: `Mã; [Loại]; Số lượng; Giá; Ngày`.
+| Loại | Nguồn | Ghi chú |
+|---|---|---|
+| Cổ phiếu, vàng | Google Apps Script, link `/exec` gắn cứng ở hằng số `BUILTIN_LIVE_PRICE_API` trong index.html | Người dùng không phải nhập. Ô "Nguồn giá nâng cao" chỉ để ghi đè (`store.customPriceApiUrl`, ưu tiên hơn mặc định) |
+| Quỹ mở | `POST https://api.fmarket.vn/res/products/filter` (gọi thẳng từ app, lấy NAV theo `shortName`) | Dự phòng nếu script không có mã quỹ |
+| Crypto | CoinGecko `simple/price` (VND) | Chỉ BTC, ETH, SOL, BNB, USDT, USDC, XRP, ADA, DOGE |
+| Tiết kiệm, BĐS | Nhập tay | |
 
-- Loại: bỏ trống hoặc `Mua`; `Bán`; `Cổ tức` (chỉ ghi số tiền thực nhận sau thuế); `CP thưởng` (chỉ ghi số cổ phiếu).
-- Có ô phí mua % và phí + thuế bán % (cổ phiếu TCBS: 0,03% và 0,13%).
-- Chế độ **"Thay toàn bộ nhóm"** xóa sạch tài sản, lịch sử bán, cổ tức của nhóm đó rồi nhập lại; tiền mặt giữ nguyên.
-- Dữ liệu gốc của chủ app (đã đối chiếu với TCBS/Fmarket) được lưu ngoài repo dưới dạng file `tcbs_full.csv` và `fmarket_import.csv`.
+**Giao thức Apps Script:** `GET <exec>?stocks=FPT,TCB&funds=..&golds=SJC_MIENG,PNJ_NHAN` → JSON `{ok, updatedAt, prices:{MÃ: giá}}`. App cũng chấp nhận `data` hoặc JSON phẳng, khóa không phân biệt hoa thường. Mã không tồn tại bị bỏ qua (dòng đó báo "cần nhập tay"). Script nhận **mã cổ phiếu bất kỳ** (đã thử VNM, VCB, SSI), nhưng chỉ trả các loại vàng nó biết.
 
-## Trang trí theo mùa (tự lặp lại hằng năm)
+**Mã vàng** (`GOLD_BRAND_PRESETS`): `SJC_MIENG` (lượng), `SJC_NHAN`, `BTMC_SJC`, `BTMC_NHAN`, `PNJ_SJC`, `PNJ_NHAN`, `DOJI_SJC`, `DOJI_NHAN`, `PHUQUY_SJC`, `PHUQUY_NHAN`, `MIHONG_SJC`, `MIHONG_999` (nhẫn tính theo chỉ). Hàm `resolveGoldApiCode` đổi bí danh (SJC → SJC_MIENG…).
 
-Một script trong `<head>` của `index.html` (ngay sau khối CSS có chú thích `TRANG TRÍ THEO MÙA`) chọn **một** mùa theo ngày hôm nay và gắn class lên thẻ `<html>`. Thứ tự ưu tiên từ trên xuống:
+**Tài sản phải có `ticker`** thì app mới biết gọi mã nào (nếu thiếu, app đoán từ tên bằng `inferTickerFromAssetName`; không đoán được thì báo "cần nhập tay").
+
+**Rủi ro cần nhớ:**
+- Link `/exec` nằm công khai trong mã nguồn. Script chỉ được trả giá thị trường; **không bao giờ cho script đọc/ghi dữ liệu cá nhân**.
+- Sửa script Apps Script: dùng **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới** để **giữ nguyên link**. Tạo triển khai mới sẽ đổi link và app mất giá (khi đó sửa `BUILTIN_LIVE_PRICE_API`).
+- Mã nguồn script **không nằm trong repo**; nằm trong tài khoản Google của chủ app. Hãy hỏi chủ app và cân nhắc lưu một bản sao vào repo (ví dụ `apps-script/Code.gs`).
+- Khi lấy giá lỗi, banner ở màn "Cập nhật giá" nêu lý do (chưa có link, HTTP lỗi, không phải JSON, JSON rỗng). Biến debug: `window.__priceApiError`.
+- Giá lấy được chỉ là **bản nháp** cho tới khi người dùng bấm "Lưu bảng giá".
+
+## 7. Nhập nhanh (dán / file CSV)
+
+Tab Đầu tư → "Nhập nhanh nhiều mã". Mỗi dòng: `Mã; [Loại]; Số lượng; Giá; Ngày dd/mm/yyyy`.
+
+- Loại: bỏ trống hoặc `Mua`; `Bán`; `Cổ tức` (ghi **số tiền thực nhận**); `CP thưởng` (ghi số cổ phiếu).
+- Giá cổ phiếu nhỏ hơn 1000 tự nhân 1000 (người dùng hay gõ "62.7").
+- Có ô phí mua % và phí + thuế bán %. Mặc định cổ phiếu (TCBS): mua 0,03%, bán + thuế 0,13%.
+- Chế độ **"Thay toàn bộ nhóm"** xóa sạch tài sản, lịch sử bán, cổ tức của nhóm đó rồi nhập lại; tiền mặt giữ nguyên. **Rất nguy hiểm**: luôn xác nhận với người dùng trước.
+- Hàm: `biParse`, `biRender`, `biSubmit`, `biWipeChannel`, `openBulkImportModal`, `biOnChannelChange`.
+- Không có API chính thức để lấy lệnh/giá vốn/cổ tức từ TCBS hay Fmarket nên phải nhập qua dán/CSV.
+
+## 8. Trang trí theo mùa (tự lặp lại hằng năm)
+
+Một script trong `<head>` (sau khối CSS chú thích `TRANG TRÍ THEO MÙA`) chọn **một** mùa theo ngày hôm nay và gắn class lên `<html>`. Thứ tự ưu tiên từ trên xuống:
 
 | Class | Thời gian | Màn hình chờ | Logo "M" |
 |---|---|---|---|
-| `bday` | Cả tháng 7 ("Birthday Month") | Bóng bay, kim tuyến, "Happy Birthday Month" | Mũ sinh nhật |
+| `bday` | Cả tháng 7 ("Birthday Month") | Bóng bay, kim tuyến | Mũ sinh nhật |
 | `xmas` | 01/12 → 06/01 | Tuyết, "Merry Christmas" | Mũ ông già Noel |
-| `valentine` | 12/02 → 14/02 (nhường Tết nếu rơi vào mùng 1–3) | Tim rơi, "Happy Valentine's Day" | Trái tim |
-| `tet` | 10/01 → hết mùng 10 Tết | Đèn lồng, cánh mai, "Chúc mừng năm mới / Xuân [Can Chi] [năm]" | Hoa mai |
-| `halloween` | 24/10 → 31/10 | Dơi, lá cam/tím, "Happy Halloween" | Bí ngô |
-| `trungthu` | Rằm tháng 8 âm lịch −7 ngày → +1 ngày | Trăng tròn, đèn ông sao, sao lấp lánh, "Trung thu vui vẻ" | Mặt trăng |
+| `valentine` | 12/02 → 14/02 (nhường Tết nếu rơi vào mùng 1–3) | Tim rơi | Trái tim |
+| `tet` | 10/01 → hết mùng 10 Tết | Đèn lồng, mai, "Chúc mừng năm mới / Xuân [Can Chi] [năm]" | Hoa mai |
+| `halloween` | 24/10 → 31/10 | Dơi, bí ngô | Bí ngô |
+| `trungthu` | Rằm tháng 8 âm lịch −7 ngày → +1 ngày | Trăng tròn, đèn ông sao | Mặt trăng |
 
-- Ngày Tết và Trung thu được **tính bằng thuật toán lịch âm Việt Nam** (Hồ Ngọc Đức, múi giờ +7, hàm `LUNAR()`), đúng cho mọi năm. Đã đối chiếu Tết 2024–2033 và Trung thu 2024–2028. Lưu ý: Tết 2030 theo lịch Việt Nam là **02/02/2030** (sớm hơn lịch Trung Quốc 1 ngày); đây là đúng, không phải lỗi.
-- Tên năm Can Chi tính tự động (`CAN[y%10]`, `CHI[y%12]`).
-- Phần tử chỉ hiện trong mùa có class `<mùa>-only` (ví dụ `tet-only`). Ngoài mùa bị ẩn (`display:none`), tổng cả 6 mùa khoảng 15 KB.
-- **Đổi thời gian một mùa**: sửa điều kiện tương ứng trong script chọn mùa.
-- **Gỡ một mùa**: xóa dòng `else if` của mùa đó trong script (phần tử `<mùa>-only` sẽ không bao giờ hiện; muốn sạch hẳn thì xóa luôn các phần tử và CSS của mùa đó).
-- **Gỡ toàn bộ**: xóa khối CSS `TRANG TRÍ THEO MÙA`, script chọn mùa, script nhỏ điền `seasonGreet` ngay sau `#appSplash`, mọi phần tử `*-only` / `.deco` / `.fx` / `.lantern` / `.bigmoon` / `.bats` / `.balloon` / `.season-greet`.
-- Sau mọi thay đổi: tăng `CACHE_NAME` trong `sw.js`.
+- Tết/Trung thu tính bằng thuật toán lịch âm Việt Nam (Hồ Ngọc Đức, múi giờ +7, hàm `LUNAR()`), đúng cho mọi năm; Can Chi tính tự động. Tết 2030 theo lịch Việt là **02/02/2030** (sớm hơn lịch Trung Quốc 1 ngày): đúng, không phải lỗi. Tết luôn rơi khoảng 21/01–20/02 nên 10/01 luôn là trước Tết.
+- Phần tử chỉ hiện trong mùa có class `<mùa>-only`; ngoài mùa bị ẩn. Cả 6 mùa khoảng 15 KB.
+- **Đổi thời gian**: sửa điều kiện trong script chọn mùa. **Gỡ một mùa**: xóa dòng `else if` của mùa đó (muốn sạch hẳn thì xóa luôn phần tử + CSS). **Gỡ tất cả**: xóa khối CSS, script chọn mùa, script điền `seasonGreet` sau `#appSplash`, mọi phần tử `*-only`/`.deco`/`.fx`/`.lantern`/`.bigmoon`/`.bats`/`.balloon`/`.season-greet`.
+- Không cần làm gì hằng năm.
 
-## Việc còn dang dở / gợi ý
+## 9. Màn hình chờ, icon, cập nhật
 
-- **Giá cổ phiếu chưa tự cập nhật**: `BUILTIN_LIVE_PRICE_API` đang để trống, chỉ quỹ (Fmarket) tự lấy giá. Giá cổ phiếu phải nhập tay (chạm "Giá hiện tại" trên thẻ) cho tới khi có nguồn giá.
+- Màn hình chờ trong app: `#appSplash` (logo MF + chữ "MyFin" màu xám mờ + lời chào mùa). Logo header: `.hdr-logo`.
+- App tự cập nhật nhờ sw.js (xem mục 2). Dữ liệu và app chỉ nặng thêm vài KB cho phần trang trí.
+
+## 10. Việc còn dang dở / gợi ý
+
 - Cổ tức hiện chỉ hiển thị, **chưa** cộng vào lãi/lỗ và lãi kép bình quân/năm.
-- Lãi/lỗ đã chốt tính theo FIFO nên có thể khác số của công ty chứng khoán (TCBS dùng giá vốn bình quân); tổng lãi/lỗ vẫn như nhau.
+- Lãi/lỗ đã chốt tính FIFO nên có thể khác số của công ty chứng khoán (TCBS dùng giá vốn bình quân); tổng lãi/lỗ vẫn như nhau.
+- Lưu mã nguồn Apps Script vào repo để người sau khỏi phải xin lại.
+- Thẻ tiết kiệm còn dòng nhỏ "Quy ra lãi kép" mà chủ app thấy hơi thừa (chưa yêu cầu bỏ).
+- Chưa có kiểm thử tự động; kiểm thử bằng Playwright thủ công (Chromium giả lập iPhone, chạy `python3 -m http.server` trong thư mục repo).
 
+## 11. Lỗi đã gặp (đừng lặp lại)
 
-## Nguồn giá cổ phiếu & vàng (Apps Script)
-- Link Web App `/exec` được gắn cứng ở hằng số `BUILTIN_LIVE_PRICE_API` trong index.html. Người dùng không cần nhập; ô "Nguồn giá nâng cao" chỉ để ghi đè (store.customPriceApiUrl).
-- Gọi GET `?stocks=FPT,TCB&funds=..&golds=SJC_MIENG,...`, trả JSON `{ok, updatedAt, prices:{MÃ: giá}}`. Khóa vàng: SJC_MIENG, SJC_NHAN, BTMC_NHAN, PNJ_NHAN, DOJI_NHAN, ...
-- KHÔNG thêm `headers` vào fetch (sẽ bị CORS). Khi sửa script, dùng "Quản lý bản triển khai → Sửa → Phiên bản mới" để giữ nguyên link; tạo triển khai mới sẽ đổi link và app mất giá.
+- Đổi tên icon rồi tải thừa file → clutter + cache icon cũ.
+- Bán một phần khiến mọi lần mua (kể cả mua sau) bị co lại → đã sửa bằng `applySellCore` có kiểm tra ngày + `boughtQty`.
+- Cộng thuế cổ tức vào giá vốn làm giá vốn bình quân sai → đã bỏ + migration.
+- Tưởng app mất dữ liệu vì Thu chi chỉ hiện tháng hiện tại.
+- Tưởng giá lỗi do CORS/`data.prices` trong khi thật ra app **chưa có link nguồn giá** (nay đã gắn cứng).
+- Lệnh `fetch` tới Apps Script mà thêm `headers` là bị chặn CORS.
+- Không bao giờ nhập mật khẩu/thông tin đăng nhập của chủ app; chỉ làm việc trên phiên đã đăng nhập sẵn khi được yêu cầu, và hỏi lại trước khi xóa hàng loạt hoặc tải lên GitHub.
