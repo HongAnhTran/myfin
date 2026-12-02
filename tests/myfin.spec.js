@@ -159,6 +159,98 @@ test.describe('Bán: giá vốn bình quân như TCBS', () => {
   });
 });
 
+test.describe('Thuế cổ phiếu thưởng (trừ khi bán, như TCBS)', () => {
+  const setupBonus = `
+    store.assets = [__stock('FPT', [
+      { id: 'l1', date: __d(300), quantity: 100, unitPrice: 10000, fee: 0 },
+      { id: 'lb', date: __d(200), quantity: 10, unitPrice: 0, note: 'Cổ tức cổ phiếu' }
+    ], [{ id: 'dv1', type: 'stock', date: __d(200), qty: 10, lotId: 'lb' }])];
+    store.salesHistory = []; store.transactions = [];
+  `;
+  async function sellViaForm(page, qty, price, daysAgo) {
+    return page.evaluate(async ([q, p, n]) => {
+      openSellAssetModal('FPT');
+      document.getElementById('sellQtyInput').value = String(q);
+      document.getElementById('sellPriceInput').value = String(p);
+      document.getElementById('sellFeePctInput').value = '0';
+      const iso = __d(n);
+      document.getElementById('sellDateInput').value = iso;
+      document.getElementById('sellDateDisplay').value = iso.split('-').reverse().join('/');
+      updateSellPreview();
+      const preview = document.getElementById('sellPreviewBox').textContent;
+      document.getElementById('sellAssetForm').requestSubmit();
+      await new Promise((r) => setTimeout(r, 200));
+      const s = store.salesHistory[0];
+      return { preview, tax: s.bonusTax, taxQty: s.bonusTaxQty, cost: s.costBasis, total: s.sellTotal, pnl: s.realizedPnL };
+    }, [qty, price, daysAgo]);
+  }
+
+  test('lần bán đầu sau khi nhận CP thưởng trừ 5% mệnh giá cho số CP thưởng; lần sau không trừ nữa', async ({ page }) => {
+    const errors = await openApp(page);
+    await page.evaluate(([h, s]) => { eval(h); eval(s); }, [DATE_HELPER, setupBonus]);
+    const s1 = await sellViaForm(page, 20, 12000, 100);
+    expect(s1.preview).toContain('Thuế CP thưởng');
+    expect(s1.taxQty).toBe(10);
+    expect(s1.tax).toBe(5000);                                  // 10 cp × 10.000 × 5%
+    expect(s1.cost).toBe(Math.round(20 * (1000000 / 110) * 100) / 100);
+    expect(s1.total).toBe(20 * 12000 - 5000);
+    expect(s1.pnl).toBeCloseTo(s1.total - s1.cost, 2);         // lãi/lỗ đã chốt đã trừ thuế
+    const s2 = await sellViaForm(page, 20, 12000, 50);
+    expect(s2.taxQty).toBe(0);
+    expect(s2.tax).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('giá bán thấp hơn mệnh giá thì tính thuế theo giá bán', async ({ page }) => {
+    await openApp(page);
+    await page.evaluate(([h, s]) => { eval(h); eval(s); }, [DATE_HELPER, setupBonus]);
+    const s1 = await sellViaForm(page, 5, 6000, 100);
+    expect(s1.taxQty).toBe(5);
+    expect(s1.tax).toBe(5 * 6000 * 0.05);
+  });
+
+  test('nhận CP thưởng không còn cộng 500 đ/cp vào giá vốn (tránh trừ thuế hai lần)', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(([h, s]) => {
+      eval(h); eval(s);
+      return { checkbox: !!document.getElementById('divReserveStockTaxCheck'), cost: evaluateAsset(store.assets[0]).totalCost };
+    }, [DATE_HELPER, setupBonus]);
+    expect(r.checkbox).toBe(false);
+    expect(r.cost).toBe(1000000);
+  });
+
+  test('dữ liệu cũ: bỏ dự phòng 500 đ/cp, trừ thuế vào lần bán cũ, cập nhật Thu chi, chạy đúng một lần', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      const raw = {
+        costMethod: 'avg_v1',
+        assets: [{ id: 'A1', name: 'FPT', ticker: 'FPT', channel: 'co_phieu', unit: 'CP', marketPrice: 12000, lots: [
+          { id: 'l1', date: '2026-01-01', quantity: 80, boughtQty: 100, unitPrice: 10000 },
+          { id: 'lb', date: '2026-03-01', quantity: 10, unitPrice: 500, note: 'Cổ tức cổ phiếu (dự phòng thuế 5%)' }
+        ], dividends: [{ id: 'dv1', type: 'stock', date: '2026-03-01', qty: 10, lotId: 'lb' }] }],
+        salesHistory: [{ id: 's1', assetId: 'A1', channel: 'co_phieu', date: '2026-04-01', quantity: 20, costBasis: 200000, sellFee: 0, sellTotal: 240000, realizedPnL: 40000, txId: 't1' }],
+        transactions: [{ id: 't1', date: '2026-04-01', type: 'income', category: 'dau_tu', amount: 40000, note: 'Chốt lời 20 CP FPT' }],
+        wealthHistory: []
+      };
+      const m = migrateStoreIfNeeded(JSON.parse(JSON.stringify(raw)));
+      const again = migrateStoreIfNeeded(JSON.parse(JSON.stringify(m)));
+      return {
+        lotPrice: m.assets[0].lots.find((l) => l.id === 'lb').unitPrice,
+        tax: m.salesHistory[0].bonusTax, total: m.salesHistory[0].sellTotal, pnl: m.salesHistory[0].realizedPnL,
+        tx: m.transactions.find((t) => t.id === 't1').amount, flag: m.bonusTaxMethod,
+        stable: again.salesHistory[0].sellTotal === m.salesHistory[0].sellTotal
+      };
+    });
+    expect(r.lotPrice).toBe(0);
+    expect(r.tax).toBe(5000);
+    expect(r.total).toBe(235000);
+    expect(r.pnl).toBe(35000);
+    expect(r.tx).toBe(35000);
+    expect(r.flag).toBe('on_sell_v1');
+    expect(r.stable).toBe(true);
+  });
+});
+
 test.describe('Số cổ phiếu đang giữ vào một ngày', () => {
   test('tính cả phần đã bán sau ngày đó và bỏ phần mua sau ngày đó (dùng khi nhập cổ tức theo tiền/cổ phiếu)', async ({ page }) => {
     await openApp(page);
