@@ -12,7 +12,7 @@ PWA quản lý tài chính cá nhân: Thu chi, danh mục đầu tư (cổ phi�
 
 ## 2. Việc bắt buộc mỗi lần phát hành
 
-1. **Tăng `CACHE_NAME` trong `sw.js`** (hiện là `myfin-shell-v16` → lần sau `v17`). Quên bước này thì máy người dùng có thể giữ bản cũ.
+1. **Tăng `CACHE_NAME` trong `sw.js`** (hiện là `myfin-shell-v17` → lần sau `v18`). Quên bước này thì máy người dùng có thể giữ bản cũ.
 2. Chạy kiểm tra cú pháp JS và thử bằng trình duyệt giả lập điện thoại (không được có lỗi console).
 3. Tải **index.html + sw.js (+ AGENTS.md nếu đổi)** lên GitHub. Sau ~30 giây GitHub Pages build xong; kiểm tra bằng cách mở `/sw.js?x=<số bất kỳ>` xem `CACHE_NAME` đã đổi chưa.
 4. Người dùng cuối **không phải tải lại gì**: sw.js dùng "network-first" nên mở app có mạng là nhận bản mới (đóng hẳn và mở lại app một lần nếu chưa thấy).
@@ -56,6 +56,8 @@ Chỉ có 5 file chạy app + file này, không có thư mục khác:
   - Giá vốn **gồm phí mua**. Thuế cổ tức **không** cộng vào giá vốn. Phí/thuế bán chỉ ảnh hưởng lãi/lỗ đã chốt.
   - Bán: `applySellCore(asset, sellDate, sellQty, lotMode)`, chế độ `'fifo'` (mặc định cho cổ phiếu), `'avg'`, hoặc id lần mua. Chỉ trừ các lần mua **có trước ngày bán**.
   - Cổ phiếu thưởng = lần mua giá 0 (làm giảm giá vốn bình quân). Cổ tức tiền mặt ghi số thực nhận sau thuế.
+  - **Cổ tức tiền mặt được cộng vào lãi/lỗ và lãi kép bình quân/năm** (trong `evaluateAsset`: `divCash`, `divInflows`, `pnlTotal`, `roiTotal`). Chỉ tính phần ứng với số cổ phiếu **còn giữ** (số giữ tại ngày nhận được dựng lại từ `boughtQty` + `salesHistory`), để khớp với giá vốn đang hiển thị. Lãi kép coi cổ tức là dòng tiền nhận vào đúng ngày nhận (kiểu XIRR, tham số `inflows` của `computeAnnualizedCagr`). **Giá trị tài sản không cộng cổ tức** vì tiền đó đã nằm trong Tiền mặt (tránh đếm hai lần). `a.pnl`/`a.roi` vẫn là lãi/lỗ chỉ do giá.
+  - Thẻ tiết kiệm chỉ hiện "Quy ra lãi kép" khi khác lãi thực nhận ≥ 0,05 điểm % (ví dụ trả lãi hàng tháng), tránh hiện hai số giống nhau.
 - Thu chi mặc định lọc **tháng hiện tại**: khoản nhập ngày cũ sẽ không hiện ở tháng này (người dùng từng tưởng mất dữ liệu).
 
 ## 6. Giá thị trường
@@ -116,10 +118,9 @@ Một script trong `<head>` (sau khối CSS chú thích `TRANG TRÍ THEO MÙA`) 
 
 ## 10. Việc còn dang dở / gợi ý
 
-- Cổ tức hiện chỉ hiển thị, **chưa** cộng vào lãi/lỗ và lãi kép bình quân/năm.
+- Cổ tức của phần cổ phiếu **đã bán** chưa được tính vào lãi/lỗ đã chốt (chỉ hiện trong danh sách cổ tức).
 - Lãi/lỗ đã chốt tính FIFO nên có thể khác số của công ty chứng khoán (TCBS dùng giá vốn bình quân); tổng lãi/lỗ vẫn như nhau.
 - Lưu mã nguồn Apps Script vào repo để người sau khỏi phải xin lại.
-- Thẻ tiết kiệm còn dòng nhỏ "Quy ra lãi kép" mà chủ app thấy hơi thừa (chưa yêu cầu bỏ).
 - Chưa có kiểm thử tự động; kiểm thử bằng Playwright thủ công (Chromium giả lập iPhone, chạy `python3 -m http.server` trong thư mục repo).
 
 ## 11. Lỗi đã gặp (đừng lặp lại)

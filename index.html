@@ -910,7 +910,7 @@ function LUNAR(){
             </div>
 
             <div class="flex items-center justify-between pt-2 hairline-t">
-              <span class="text-xs text-dim font-medium">Lãi/lỗ tạm tính</span>
+              <span id="invSummaryPnLLabel" class="text-xs text-dim font-medium">Lãi/lỗ tạm tính</span>
               <span id="invSummaryPnL" class="text-base font-extrabold tabular-nums">0 ₫</span>
             </div>
 
@@ -4170,7 +4170,7 @@ function LUNAR(){
       const { netAnnualRate, effectiveApy } = computeAnnualizedSavingsRates(params);
       box.innerHTML = `
         <span class="text-dim font-medium">Lãi thực nhận: <strong class="text-positive tabular-nums">${netAnnualRate.toFixed(2)}%/năm</strong></span>
-        <span class="text-muted-label">Quy ra lãi kép: <strong class="tabular-nums" style="color:var(--text-main)">${effectiveApy.toFixed(2)}%/năm</strong></span>
+        ${Math.abs(effectiveApy - netAnnualRate) >= 0.05 ? `<span class="text-muted-label">Quy ra lãi kép: <strong class="tabular-nums" style="color:var(--text-main)">${effectiveApy.toFixed(2)}%/năm</strong></span>` : ''}
       `;
     }
 
@@ -4412,8 +4412,11 @@ function LUNAR(){
       showToast(`Đã ghi nhận ${pending.length} kỳ lãi (+${formatVND(sumNet)}) vào Thu chi`);
     }
 
-    function computeAnnualizedCagr(cashflows, terminalValue) {
-      if (!cashflows.length || terminalValue <= 0) return null;
+    // inflows: tiền nhận về giữa kỳ (cổ tức tiền mặt) [{ amount, days }] — days = số ngày từ lúc nhận tới hôm nay
+    function computeAnnualizedCagr(cashflows, terminalValue, inflows = []) {
+      const inList = (inflows || []).filter((f) => Number(f.amount) > 0);
+      const totalIn = inList.reduce((s, f) => s + Number(f.amount), 0);
+      if (!cashflows.length || terminalValue + totalIn <= 0) return null;
       let totalOutflow = 0;
       let weightedDays = 0;
       cashflows.forEach((cf) => {
@@ -4426,6 +4429,9 @@ function LUNAR(){
 
       const npvAt = (rate) => {
         let sum = terminalValue;
+        for (let j = 0; j < inList.length; j++) {
+          sum += inList[j].amount * Math.pow(1 + rate, Math.max(inList[j].days, 0) / 365);
+        }
         for (let i = 0; i < cashflows.length; i++) {
           const yrs = Math.max(cashflows[i].days / 365, 1 / 365);
           sum -= cashflows[i].cost * Math.pow(1 + rate, yrs);
@@ -4438,7 +4444,7 @@ function LUNAR(){
       let fLow = npvAt(low);
       let fHigh = npvAt(high);
       if (fLow * fHigh > 0) {
-        const simpleRatio = terminalValue / totalOutflow;
+        const simpleRatio = (terminalValue + totalIn) / totalOutflow;
         return (Math.pow(simpleRatio, 365 / avgDays) - 1) * 100;
       }
       for (let iter = 0; iter < 45; iter++) {
@@ -4541,13 +4547,38 @@ function LUNAR(){
         cashflows.push({ cost: taxDragTotal, days: daysBetweenISO(earliestDate, DEFAULT_TODAY) });
       }
 
+      // Cổ tức tiền mặt: chỉ tính phần ứng với số cổ phiếu CÒN GIỮ (khớp với giá vốn đang hiển thị)
+      let divCash = 0;
+      const divInflows = [];
+      if (!isSavings && Array.isArray(asset.dividends) && asset.dividends.length && detailedLots.length) {
+        const nowQty = rawLots.reduce((s, l) => s + (Number(l.quantity) || 0), 0);
+        const assetSales = (store.salesHistory || []).filter((x) => x.assetId === asset.id);
+        getAssetDividends(asset).forEach((d) => {
+          if (d.type !== 'cash' || !d.date) return;
+          const net = Number(d.net) || 0;
+          if (net <= 0 || d.date > DEFAULT_TODAY) return;
+          if (endFilter && d.date > endFilter) return;
+          const boughtAfter = rawLots.reduce((s, l) => s + (l.date && l.date > d.date ? (l.boughtQty !== undefined ? Number(l.boughtQty) : Number(l.quantity)) || 0 : 0), 0);
+          const soldAfter = assetSales.reduce((s, x) => s + (x.date > d.date ? Number(x.quantity) || 0 : 0), 0);
+          const heldThen = nowQty - boughtAfter + soldAfter;
+          const stillHeld = detailedLots.reduce((s, l) => s + (!l.date || l.date <= d.date ? l.qty : 0), 0);
+          if (heldThen <= 0 || stillHeld <= 0) return;
+          const part = roundMoney(net * Math.min(1, stillHeld / heldThen), 2);
+          if (part <= 0) return;
+          divCash = roundMoney(divCash + part, 2);
+          divInflows.push({ amount: part, days: daysBetweenISO(d.date, DEFAULT_TODAY) });
+        });
+      }
+
       const avgCost = totalQty > 0 ? totalCost / totalQty : 0;
       const pnl = roundMoney(totalVal - totalCost, 2);
+      const pnlTotal = roundMoney(pnl + divCash, 2);
+      const roiTotal = totalCost > 0 ? (pnlTotal / totalCost) * 100 : 0;
       const roi = totalCost > 0 ? (pnl / totalCost) * 100 : 0;
       const savTotalRoi = (isSavings && totalCost > 0) ? (savTotalEarned / totalCost) * 100 : roi;
       const savNetRate = savPrincipalSum > 0 ? (savWeightedNetRateSum / savPrincipalSum) : 0;
       const savEffectiveApy = savPrincipalSum > 0 ? (savWeightedApySum / savPrincipalSum) : 0;
-      const cagr = computeAnnualizedCagr(cashflows, totalCagrTerminal);
+      const cagr = computeAnnualizedCagr(cashflows, totalCagrTerminal, divInflows);
 
       return {
         ...asset,
@@ -4572,6 +4603,10 @@ function LUNAR(){
         savHasMonthly,
         cagr,
         cashflows,
+        divCash,
+        divInflows,
+        pnlTotal,
+        roiTotal,
         taxDragTotal
       };
     }
@@ -4830,8 +4865,8 @@ function LUNAR(){
           const expanded = expandedAssetIds.has(a.id);
           const pendingSavEvents = isSavings ? getUnsyncedSavingsEvents(a) : [];
           const pendingSavSum = pendingSavEvents.reduce((s, e) => s + e.net, 0);
-          const pnlVal = isSavings ? a.savTotalEarned : a.pnl;
-          const roiVal = isSavings ? a.savTotalRoi : a.roi;
+          const pnlVal = isSavings ? a.savTotalEarned : a.pnlTotal;
+          const roiVal = isSavings ? a.savTotalRoi : a.roiTotal;
           const hasCagr = a.cagr !== null && Number.isFinite(a.cagr);
           const cagrBig = hasCagr ? `${a.cagr >= 0 ? '+' : ''}${a.cagr.toFixed(2)}` : '--';
           const cagrCls = !hasCagr ? 'text-dim' : (a.cagr >= 0 ? 'text-positive' : 'text-negative');
@@ -4850,7 +4885,7 @@ function LUNAR(){
 
                 <div class="grid grid-cols-2 gap-3 items-end px-0.5">
                   <div>
-                    <div class="text-[10px] text-muted-label">${isSavings ? 'Lãi tích lũy' : 'Lãi/lỗ tạm tính'}</div>
+                    <div class="text-[10px] text-muted-label">${isSavings ? 'Lãi tích lũy' : (a.divCash > 0 ? 'Lãi/lỗ (gồm cổ tức)' : 'Lãi/lỗ tạm tính')}</div>
                     <div class="font-extrabold tabular-nums text-sm mt-0.5 ${pnlVal >= 0 ? 'text-positive' : 'text-negative'}">${isSavings && pnlVal >= 0 ? '+' : ''}${formatVND(pnlVal, !isSavings)}</div>
                     <div class="text-[11px] font-semibold tabular-nums ${pnlVal >= 0 ? 'text-positive' : 'text-negative'}">${roiVal >= 0 ? '+' : ''}${roiVal.toFixed(2)}%</div>
                   </div>
@@ -4901,7 +4936,7 @@ function LUNAR(){
                       <div class="text-right">
                         <div class="text-[10px] text-muted-label">Lãi thực nhận/năm</div>
                         <div class="font-bold tabular-nums text-positive mt-0.5">${a.savNetRate.toFixed(2)}%/năm</div>
-                        <div class="text-[10px] text-dim tabular-nums">Quy ra lãi kép ${a.savEffectiveApy.toFixed(2)}%</div>
+                        ${Math.abs(a.savEffectiveApy - a.savNetRate) >= 0.05 ? `<div class="text-[10px] text-dim tabular-nums">Quy ra lãi kép ${a.savEffectiveApy.toFixed(2)}%</div>` : ''}
                       </div>
                       <div class="pt-1.5 hairline-t">
                         <div class="text-[10px] text-muted-label">Giá trị sổ${a.savHasMonthly ? ' (gốc + lãi lẻ)' : ''}</div>
@@ -5457,18 +5492,23 @@ function LUNAR(){
         .map((a) => evaluateAsset(a, bounds.start, bounds.end))
         .filter((a) => a.detailedLots.length > 0);
 
-      let sumCost = 0, sumVal = 0;
+      let sumCost = 0, sumVal = 0, sumDiv = 0;
       const allFlows = [];
+      const allInflows = [];
       const byCh = {};
       ASSET_CHANNELS.forEach((c) => {
-        byCh[c.id] = { ...c, cost: 0, val: 0, flows: [], realized: 0, count: 0 };
+        byCh[c.id] = { ...c, cost: 0, val: 0, flows: [], inflows: [], div: 0, realized: 0, count: 0 };
       });
 
       evalFiltered.forEach((a) => {
         sumCost += a.totalCost;
         sumVal += a.totalVal;
         allFlows.push(...a.cashflows);
+        sumDiv += a.divCash || 0;
+        allInflows.push(...(a.divInflows || []));
         if (byCh[a.channel]) {
+          byCh[a.channel].div += a.divCash || 0;
+          byCh[a.channel].inflows.push(...(a.divInflows || []));
           byCh[a.channel].cost += a.totalCost;
           byCh[a.channel].val += a.totalVal;
           byCh[a.channel].cagrVal = (byCh[a.channel].cagrVal || 0) + (a.totalCagrTerminal || a.totalVal);
@@ -5486,10 +5526,12 @@ function LUNAR(){
         if (byCh[s.channel]) byCh[s.channel].realized += rp;
       });
 
-      const sumPnL = sumVal - sumCost;
+      const sumPnL = sumVal - sumCost + sumDiv;
+      const pnlLbl = document.getElementById('invSummaryPnLLabel');
+      if (pnlLbl) pnlLbl.textContent = sumDiv > 0 ? 'Lãi/lỗ (gồm cổ tức)' : 'Lãi/lỗ tạm tính';
       const sumRoi = sumCost > 0 ? (sumPnL / sumCost) * 100 : 0;
       const totalCagrValAll = evalFiltered.reduce((acc, a) => acc + (a.totalCagrTerminal || a.totalVal), 0);
-      const overallCagr = computeAnnualizedCagr(allFlows, totalCagrValAll);
+      const overallCagr = computeAnnualizedCagr(allFlows, totalCagrValAll, allInflows);
       document.getElementById('invOverallCagrBadge').textContent = `Lợi suất: ${formatCagrLabel(overallCagr)}`;
       document.getElementById('invSummaryCost').textContent = formatVND(sumCost);
       document.getElementById('invSummaryValue').textContent = formatVND(sumVal);
@@ -5513,9 +5555,9 @@ function LUNAR(){
         chEl.innerHTML = `<p class="text-xs text-muted-label py-2">Không có khoản đầu tư nào trong khoảng thời gian này.</p>`;
       } else {
         chEl.innerHTML = chRows.map((c) => {
-          const pnl = c.val - c.cost;
+          const pnl = c.val - c.cost + (c.div || 0);
           const roi = c.cost > 0 ? (pnl / c.cost) * 100 : 0;
-          const cagr = computeAnnualizedCagr(c.flows, c.cagrVal || c.val);
+          const cagr = computeAnnualizedCagr(c.flows, c.cagrVal || c.val, c.inflows);
           return `
             <button type="button" onclick="openChannelInAssetsView('${c.id}')" class="w-full text-left p-3 rounded-xl border transition surface-card hover:opacity-90" style="border-color: var(--border-hairline)">
               <div class="flex items-center justify-between mb-1.5">
