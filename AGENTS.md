@@ -12,7 +12,7 @@ PWA quản lý tài chính cá nhân: Thu chi, danh mục đầu tư (cổ phi�
 
 ## 2. Việc bắt buộc mỗi lần phát hành
 
-1. **Tăng `CACHE_NAME` trong `sw.js`** (hiện là `myfin-shell-v20` → lần sau `v21`). Quên bước này thì máy người dùng có thể giữ bản cũ.
+1. **Tăng `CACHE_NAME` trong `sw.js`** (hiện là `myfin-shell-v21` → lần sau `v22`). Quên bước này thì máy người dùng có thể giữ bản cũ.
 2. **Chạy bộ kiểm thử** (mục 12) và đảm bảo tất cả đều đạt. GitHub cũng tự chạy sau mỗi lần tải lên (tab **Actions**, dấu ✓ xanh / ✗ đỏ cạnh commit).
 3. Tải **index.html + sw.js (+ AGENTS.md nếu đổi)** lên GitHub. Sau ~30 giây GitHub Pages build xong; kiểm tra bằng cách mở `/sw.js?x=<số bất kỳ>` xem `CACHE_NAME` đã đổi chưa.
 4. Người dùng cuối **không phải tải lại gì**: sw.js dùng "network-first" nên mở app có mạng là nhận bản mới (đóng hẳn và mở lại app một lần nếu chưa thấy).
@@ -102,7 +102,10 @@ PWA quản lý tài chính cá nhân: Thu chi, danh mục đầu tư (cổ phi�
 - Gọi không kèm tham số thì trả vài mã mẫu (FPT, VEA, SJC_MIENG, PNJ_NHAN), chỉ để kiểm tra nhanh.
 - Bộ kiểm thử trong `tests/` giả lập script, **không** kiểm tra script thật. Muốn kiểm tra script thật: mở `<link /exec>?stocks=FPT&golds=SJC_MIENG,PNJ_NHAN` trên trình duyệt.
 - Khi lấy giá lỗi, banner ở màn "Cập nhật giá" nêu lý do (chưa có link, HTTP lỗi, không phải JSON, JSON rỗng). Biến debug: `window.__priceApiError`.
-- Giá lấy được chỉ là **bản nháp** cho tới khi người dùng bấm "Lưu bảng giá".
+- Giá lấy được trong màn "Cập nhật giá" chỉ là **bản nháp** cho tới khi người dùng bấm "Lưu bảng giá".
+- **Tự lấy giá ngầm khi mở app** (`autoRefreshPrices`, chạy 2,5 giây sau khi mở và khi app quay lại từ nền). Trong giờ giao dịch (T2–T6, 9:00–15:00) lấy lại nếu đã quá 30 phút; ngoài giờ chỉ lấy nếu chưa có giá sau giờ đóng cửa gần nhất hoặc chưa lấy trong hôm nay (`shouldAutoRefreshPrices`). Không có bộ hẹn giờ chạy nền.
+- **Ưu tiên database nhẹ:** giá lấy tự động **chỉ lưu trên máy** (`localStorage` khóa `myfin_live_prices_v1` + bản dữ liệu trên máy), **không** gọi `persistStore()` nên không tạo lần ghi Firestore nào. Giá chỉ lên đám mây khi người dùng tự lưu giá hoặc khi có thay đổi khác cần lưu. Khi dữ liệu đám mây về (`onMyFinCloudUpdate`) thì áp lại giá trên máy (`applyCachedLivePrices`) để không lùi về giá cũ. Người dùng tự sửa giá (chạm giá trên thẻ hoặc "Lưu bảng giá") thì xóa giá tự động tương ứng (`forgetLivePrices`) để giá tay được ưu tiên. **Đừng đổi sang `persistStore()`** — có test bảo vệ.
+- Database không phình theo thời gian vì giá: không lưu lịch sử giá, mỗi lần lưu chỉ ghi đè đúng một bản ghi.
 
 ## 7. Nhập nhanh (dán / file CSV)
 
@@ -158,7 +161,7 @@ Một script trong `<head>` (sau khối CSS chú thích `TRANG TRÍ THEO MÙA`) 
 - Nằm trong `tests/myfin.spec.js` (Playwright Test, Chromium giả lập iPhone, múi giờ Việt Nam). Mạng ngoài bị chặn trong lúc test; giá Apps Script được giả lập, nên test không phụ thuộc Internet hay dữ liệu thật.
 - Chạy trên máy: `cd tests && npm ci && npx playwright install chromium && npx playwright test` (cần Node 18+ và Python 3; tự mở server ở cổng 8765).
 - GitHub tự chạy mỗi lần push lên `main` (`.github/workflows/test.yml`). Xem kết quả ở tab **Actions** của repo; nếu đỏ, tải "playwright-report" để xem chi tiết.
-- Đang kiểm tra: app mở không lỗi JS; giá vốn gồm phí mua, thuế cổ tức không vào giá vốn; bán theo giá vốn bình quân (giá vốn TB phần còn giữ không đổi, số lượng tròn, không đụng lần mua sau ngày bán, `costAdjust`, bán nhiều lần, chặn bán quá số giữ), tính lại dữ liệu cũ đúng một lần; thuế cổ phiếu thưởng khi bán (bán qua màn Bán, giá dưới mệnh giá, không tính hai lần, chuyển dữ liệu cũ); số cổ phiếu giữ vào một ngày; cổ tức chia đúng giữa phần còn giữ và phần đã bán, lãi/lỗ và lãi kép gồm cổ tức, giá trị không cộng cổ tức; Nhập nhanh (4 loại dòng, giá < 1000 ×1000, lỗi bán quá, phí mua %, không còn ghi chú "Nhập nhanh"); lấy giá (link mặc định, GET không header, ô nhập tay ghi đè); "Quy ra lãi kép" ẩn/hiện đúng; 12 ngày trang trí theo mùa + tên năm Can Chi.
+- Đang kiểm tra: app mở không lỗi JS; giá vốn gồm phí mua, thuế cổ tức không vào giá vốn; bán theo giá vốn bình quân (giá vốn TB phần còn giữ không đổi, số lượng tròn, không đụng lần mua sau ngày bán, `costAdjust`, bán nhiều lần, chặn bán quá số giữ), tính lại dữ liệu cũ đúng một lần; thuế cổ phiếu thưởng khi bán (bán qua màn Bán, giá dưới mệnh giá, không tính hai lần, chuyển dữ liệu cũ); số cổ phiếu giữ vào một ngày; tự lấy giá khi mở app (quy tắc thời gian, không ghi database, giữ giá khi dữ liệu đám mây về, giá tay được ưu tiên); cổ tức chia đúng giữa phần còn giữ và phần đã bán, lãi/lỗ và lãi kép gồm cổ tức, giá trị không cộng cổ tức; Nhập nhanh (4 loại dòng, giá < 1000 ×1000, lỗi bán quá, phí mua %, không còn ghi chú "Nhập nhanh"); lấy giá (link mặc định, GET không header, ô nhập tay ghi đè); "Quy ra lãi kép" ẩn/hiện đúng; 12 ngày trang trí theo mùa + tên năm Can Chi.
 - Khi **cố ý** đổi cách tính: sửa đáp án trong test cùng lúc và ghi lý do ở mục 5. Khi sửa lỗi mới: thêm một test tái hiện lỗi đó.
 - Đã kiểm chứng bộ test bắt được lỗi: cố tình bỏ phí mua khỏi giá vốn và bỏ cổ tức khỏi lãi/lỗ thì 2 test báo đỏ đúng chỗ.
 - Thêm test cho hàm mới: hàm trong `<script>` chính là toàn cục, gọi được trong `page.evaluate`. Hàm `LUNAR()` nằm trong closure của `<head>` nên kiểm tra gián tiếp bằng `page.clock.setFixedTime` + class trên `<html>`.

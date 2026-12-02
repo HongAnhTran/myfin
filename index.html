@@ -2901,6 +2901,7 @@ function LUNAR(){
       // Đang có thay đổi cục bộ chờ đẩy lên -> giữ bản trên máy (tránh bị ghi đè bởi bản cũ)
       if (cloudPushTimer) return;
       store = migrateStoreIfNeeded(remoteData);
+      applyCachedLivePrices();
       saveLocalVault(store);
       applyTheme(store.theme || 'light');
       renderAll();
@@ -7831,6 +7832,93 @@ function LUNAR(){
       } catch (_) {}
     }
 
+    // ==================== TỰ LẤY GIÁ NGẦM KHI MỞ APP ====================
+    // Giá lấy tự động CHỈ lưu trên máy (localStorage), không đẩy lên Firestore => không tốn thêm lần ghi database.
+    // Mỗi máy tự lấy giá khi mở app. Giá chỉ lên đám mây khi người dùng tự lưu giá hoặc khi có thay đổi khác cần lưu.
+    const LIVE_PRICE_CACHE_KEY = 'myfin_live_prices_v1';
+    let autoPriceBusy = false;
+
+    function readLivePriceCache() {
+      try { return JSON.parse(localStorage.getItem(LIVE_PRICE_CACHE_KEY) || 'null'); } catch (_) { return null; }
+    }
+
+    function writeLivePriceCache(obj) {
+      try { localStorage.setItem(LIVE_PRICE_CACHE_KEY, JSON.stringify(obj)); } catch (_) {}
+    }
+
+    // Bỏ giá tự động đã lưu trên máy của các tài sản (khi người dùng tự sửa giá), giữ mốc thời gian
+    function forgetLivePrices(assetIds) {
+      const c = readLivePriceCache();
+      if (!c || !c.prices) return;
+      if (!assetIds) c.prices = {};
+      else assetIds.forEach((id) => { delete c.prices[id]; });
+      writeLivePriceCache(c);
+    }
+
+    // Áp lại giá tự động trên máy sau khi dữ liệu từ đám mây về (bản đám mây có thể mang giá cũ hơn)
+    function applyCachedLivePrices() {
+      const c = readLivePriceCache();
+      if (!c || !c.prices) return false;
+      let changed = false;
+      (store.assets || []).forEach((a) => {
+        const p = Number(c.prices[a.id]);
+        if (p > 0 && Number(a.marketPrice) !== p) { a.marketPrice = p; changed = true; }
+      });
+      return changed;
+    }
+
+    // Trong giờ giao dịch (T2–T6, 9:00–15:00): lấy lại nếu đã quá 30 phút.
+    // Ngoài giờ: chỉ lấy nếu lần trước có trước giờ đóng cửa gần nhất, hoặc chưa lấy trong hôm nay.
+    function shouldAutoRefreshPrices(now = new Date()) {
+      const c = readLivePriceCache();
+      const last = c && c.at ? new Date(c.at) : null;
+      if (!last || isNaN(last) || last > now) return true;
+      const day = now.getDay();
+      const mins = now.getHours() * 60 + now.getMinutes();
+      const trading = day >= 1 && day <= 5 && mins >= 9 * 60 && mins < 15 * 60;
+      if (trading) return now - last >= 30 * 60000;
+      const lastClose = new Date(now);
+      lastClose.setHours(15, 0, 0, 0);
+      if (lastClose > now) lastClose.setDate(lastClose.getDate() - 1);
+      while (lastClose.getDay() === 0 || lastClose.getDay() === 6) lastClose.setDate(lastClose.getDate() - 1);
+      if (last < lastClose) return true;
+      return last.toDateString() !== now.toDateString();
+    }
+
+    async function autoRefreshPrices() {
+      if (autoPriceBusy || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+      const modal = document.getElementById('syncPricesModal');
+      if (modal && !modal.classList.contains('hidden')) return;
+      const now = new Date();
+      if (!shouldAutoRefreshPrices(now)) return;
+      const assets = (store.assets || []).filter((a) => a.channel !== 'tiet_kiem' && a.channel !== 'bat_dong_san' && (a.lots || []).length);
+      if (!assets.length) return;
+      autoPriceBusy = true;
+      try {
+        const map = await fetchLiveQuotesForAssets(assets, (a) => a.ticker || inferTickerFromAssetName(a.name, a.channel));
+        const ids = Object.keys(map).filter((id) => map[id] > 0);
+        if (!ids.length) return;
+        const liveIds = new Set((store.assets || []).map((a) => a.id));
+        const prev = readLivePriceCache();
+        const prices = {};
+        Object.entries((prev && prev.prices) || {}).forEach(([id, v]) => { if (liveIds.has(id)) prices[id] = v; });
+        ids.forEach((id) => { prices[id] = map[id]; });
+        writeLivePriceCache({ at: now.toISOString(), prices });
+        let changed = false;
+        ids.forEach((id) => {
+          const a = store.assets.find((x) => x.id === id);
+          if (a && Number(a.marketPrice) !== map[id]) { a.marketPrice = map[id]; changed = true; }
+        });
+        if (changed) {
+          saveLocalVault(store);   // chỉ lưu trên máy, KHÔNG đẩy lên database
+          if (activeTab === 'portfolio') renderPortfolioTab();
+        }
+      } catch (_) {
+      } finally {
+        autoPriceBusy = false;
+      }
+    }
+
     async function runAutoPriceSync() {
       const marketAssets = store.assets.filter((a) => a.channel !== 'tiet_kiem');
       if (!marketAssets.length) {
@@ -8031,6 +8119,7 @@ function LUNAR(){
     }
 
     function saveQuickPriceTable() {
+      forgetLivePrices(null);
       let count = 0;
       store.assets.forEach((a) => {
         if (a.channel === 'tiet_kiem') return;
@@ -8333,6 +8422,7 @@ function LUNAR(){
         const asset = store.assets.find((a) => a.id === id);
         if (asset) {
           asset.marketPrice = price;
+          forgetLivePrices([asset.id]);
           persistStore();
           closeModal('marketPriceModal');
           renderPortfolioTab();
@@ -8769,6 +8859,11 @@ function LUNAR(){
 
       applyTheme(store.theme || 'light');
       switchTab('quick_add');
+      applyCachedLivePrices();
+      setTimeout(autoRefreshPrices, 2500);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) setTimeout(autoRefreshPrices, 1500);
+      });
     }
 
     window.addEventListener('load', () => {
