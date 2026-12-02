@@ -720,13 +720,13 @@ function LUNAR(){
                 <span id="pfTotalCost" class="font-bold tabular-nums">0 ₫</span>
               </div>
               <div class="text-right">
-                <span class="text-[11px] text-muted-label block">Lãi/lỗ tạm tính</span>
+                <span id="pfTotalPnLLabel" class="text-[11px] text-muted-label block">Lãi/lỗ tạm tính</span>
                 <span id="pfTotalPnL" class="font-bold tabular-nums">0 ₫</span>
               </div>
             </div>
 
             <div id="pfRealizedSummaryRow" class="hidden flex items-center justify-between pt-2 hairline-t text-xs">
-              <span class="text-[11px] text-muted-label">Lãi/lỗ đã chốt</span>
+              <span id="pfRealizedLabel" class="text-[11px] text-muted-label">Lãi/lỗ đã chốt</span>
               <span id="pfTotalRealizedPnL" class="font-bold tabular-nums">0 ₫</span>
             </div>
 
@@ -915,7 +915,7 @@ function LUNAR(){
             </div>
 
             <div id="invRealizedRow" class="hidden flex items-center justify-between pt-2 hairline-t text-xs">
-              <span class="text-dim">Lãi/lỗ đã chốt</span>
+              <span id="invRealizedLabel" class="text-dim">Lãi/lỗ đã chốt</span>
               <span id="invRealizedValue" class="font-bold tabular-nums">0 ₫</span>
             </div>
           </div>
@@ -4733,9 +4733,15 @@ function LUNAR(){
         }
       });
 
-      const totalPnLAll = totalValAll - totalCostAll;
+      const totalDivHeldAll = evaluatedAll.reduce((s, a) => s + (a.divCash || 0), 0);
+      const totalPnLAll = totalValAll - totalCostAll + totalDivHeldAll;
       const totalRoiAll = totalCostAll > 0 ? (totalPnLAll / totalCostAll) * 100 : 0;
-      const totalRealizedAll = (store.salesHistory || []).reduce((s, x) => s + (Number(x.realizedPnL) || 0), 0);
+      const totalSoldDivAll = store.assets.reduce((s, a) => s + getSoldDividendParts(a).reduce((t, x) => t + x.amount, 0), 0);
+      const totalRealizedAll = (store.salesHistory || []).reduce((s, x) => s + (Number(x.realizedPnL) || 0), 0) + totalSoldDivAll;
+      const pfPnlLbl = document.getElementById('pfTotalPnLLabel');
+      if (pfPnlLbl) pfPnlLbl.textContent = totalDivHeldAll > 0 ? 'Lãi/lỗ (gồm cổ tức)' : 'Lãi/lỗ tạm tính';
+      const pfRealLbl = document.getElementById('pfRealizedLabel');
+      if (pfRealLbl) pfRealLbl.textContent = totalSoldDivAll > 0 ? 'Lãi/lỗ đã chốt (gồm cổ tức)' : 'Lãi/lỗ đã chốt';
 
       const rawCashAmt = roundMoney(Number(store.cashBalance) || 0, 2);
       const positiveCashForChart = Math.max(0, rawCashAmt);
@@ -5073,6 +5079,30 @@ function LUNAR(){
     }
 
     // ==================== ASSETS: COMPACT LOT LIST + INLINE EDIT ====================
+    // Phần cổ tức tiền mặt ứng với số cổ phiếu ĐÃ BÁN (tính vào lãi/lỗ đã chốt). Phần còn lại nằm trong evaluateAsset().divCash
+    function getSoldDividendParts(asset) {
+      if (!asset || asset.channel === 'tiet_kiem' || !Array.isArray(asset.dividends) || !asset.dividends.length) return [];
+      const lots = Array.isArray(asset.lots) ? asset.lots : [];
+      const nowQty = lots.reduce((s, l) => s + (Number(l.quantity) || 0), 0);
+      const assetSales = (store.salesHistory || []).filter((x) => x.assetId === asset.id);
+      const out = [];
+      getAssetDividends(asset).forEach((d) => {
+        if (d.type !== 'cash' || !d.date || d.date > DEFAULT_TODAY) return;
+        const net = Number(d.net) || 0;
+        if (net <= 0) return;
+        const boughtAfter = lots.reduce((s, l) => s + (l.date && l.date > d.date ? (l.boughtQty !== undefined ? Number(l.boughtQty) : Number(l.quantity)) || 0 : 0), 0);
+        const soldAfter = assetSales.reduce((s, x) => s + (x.date > d.date ? Number(x.quantity) || 0 : 0), 0);
+        const heldThen = nowQty - boughtAfter + soldAfter;
+        const stillHeld = lots.reduce((s, l) => s + (!l.date || l.date <= d.date ? Number(l.quantity) || 0 : 0), 0);
+        let soldPart;
+        if (heldThen <= 0 || stillHeld <= 0) soldPart = stillHeld > 0 ? 0 : net;
+        else soldPart = net - roundMoney(net * Math.min(1, stillHeld / heldThen), 2);
+        soldPart = roundMoney(soldPart, 2);
+        if (soldPart > 0) out.push({ date: d.date, amount: soldPart, channel: asset.channel });
+      });
+      return out;
+    }
+
     function getAssetDividends(a) {
       const src = store.assets.find((x) => x.id === a.id) || a;
       const txIds = new Set((store.transactions || []).map((t) => t.id));
@@ -5109,6 +5139,14 @@ function LUNAR(){
                 </div>
               </div>`;
             }).join('')}
+            ${(() => {
+              const soldDiv = getSoldDividendParts(store.assets.find((x) => x.id === a.id) || a).reduce((t, x) => t + x.amount, 0);
+              return soldDiv > 0 ? `
+              <div class="px-2.5 py-2 flex items-center justify-between gap-2">
+                <div class="text-[10px] text-dim">Cổ tức của phần đã bán</div>
+                <div class="text-[10px] font-bold tabular-nums text-positive">${formatVND(soldDiv, true)}</div>
+              </div>` : '';
+            })()}
           </div>
         </div>
       `;
@@ -5525,6 +5563,18 @@ function LUNAR(){
         realizedFiltered += rp;
         if (byCh[s.channel]) byCh[s.channel].realized += rp;
       });
+      let soldDivFiltered = 0;
+      store.assets.forEach((a) => {
+        getSoldDividendParts(a).forEach((x) => {
+          if (bounds.start && x.date < bounds.start) return;
+          if (bounds.end && x.date > bounds.end) return;
+          soldDivFiltered += x.amount;
+          realizedFiltered += x.amount;
+          if (byCh[x.channel]) byCh[x.channel].realized += x.amount;
+        });
+      });
+      const invRealLbl = document.getElementById('invRealizedLabel');
+      if (invRealLbl) invRealLbl.textContent = soldDivFiltered > 0 ? 'Lãi/lỗ đã chốt (gồm cổ tức)' : 'Lãi/lỗ đã chốt';
 
       const sumPnL = sumVal - sumCost + sumDiv;
       const pnlLbl = document.getElementById('invSummaryPnLLabel');
