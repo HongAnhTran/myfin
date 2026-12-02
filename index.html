@@ -1532,6 +1532,11 @@ function LUNAR(){
               <input type="file" accept=".json,application/json" onchange="importBackupJSON(event)" class="hidden" />
             </label>
           </div>
+          <div class="surface-elevated rounded-xl px-3 py-2">
+            <div class="text-[11px] font-bold">Bản tự sao lưu trên máy này</div>
+            <div class="text-[10px] text-muted-label leading-snug">Tự lưu trước khi app cập nhật dữ liệu hoặc ghi đè lớn (3 bản gần nhất, không chiếm dung lượng đám mây). Khôi phục bằng "Nhập file sao lưu".</div>
+            <div id="autoBackupList" class="divide-y" style="border-color: var(--border-hairline);"></div>
+          </div>
           <button type="button" onclick="promptReloadSample()" class="btn-ghost w-full h-9 rounded-xl text-xs font-semibold">
             Nạp dữ liệu mẫu
           </button>
@@ -2630,6 +2635,61 @@ function LUNAR(){
     }
 
     // ==================== DATA MIGRATION & HYBRID LOCAL+CLOUD PERSISTENCE ====================
+    // ==================== TỰ SAO LƯU TRÊN MÁY (không lên database) ====================
+    // Lưu bản sao dữ liệu trước khi app tự tính lại dữ liệu hoặc trước thao tác ghi đè lớn. Giữ 3 bản gần nhất.
+    const AUTO_BACKUP_KEY = 'myfin_auto_backups_v1';
+    const AUTO_BACKUP_MAX = 3;
+    const DATA_MIGRATION_FLAGS = [['costMethod', 'avg_v1'], ['bonusTaxMethod', 'on_sell_v1']];
+
+    function readAutoBackups() {
+      try { const v = JSON.parse(localStorage.getItem(AUTO_BACKUP_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (_) { return []; }
+    }
+
+    function saveAutoBackup(data, reason) {
+      if (!data || (!(data.assets || []).length && !(data.transactions || []).length && !(data.salesHistory || []).length)) return false;
+      let json;
+      try { json = JSON.stringify(data); } catch (_) { return false; }
+      const list = readAutoBackups();
+      if (list.length && list[0].reason === reason && list[0].json === json) return false;   // giống hệt bản gần nhất
+      list.unshift({ at: new Date().toISOString(), reason, json });
+      while (list.length > AUTO_BACKUP_MAX) list.pop();
+      for (let i = 0; i < 3; i++) {
+        try { localStorage.setItem(AUTO_BACKUP_KEY, JSON.stringify(list)); return true; } catch (_) { if (list.length > 1) list.pop(); else return false; }
+      }
+      return false;
+    }
+
+    function downloadAutoBackup(idx) {
+      const b = readAutoBackups()[idx];
+      if (!b) return;
+      const payload = JSON.stringify({ app: 'MyFin', exportedAt: b.at, reason: b.reason, data: JSON.parse(b.json) }, null, 2);
+      const blob = new Blob([payload], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const el = document.createElement('a');
+      el.href = url;
+      el.download = `MyFin_TuSaoLuu_${String(b.at).slice(0, 10)}.json`;
+      document.body.appendChild(el);
+      el.click();
+      document.body.removeChild(el);
+      URL.revokeObjectURL(url);
+    }
+
+    function renderAutoBackupList() {
+      const box = document.getElementById('autoBackupList');
+      if (!box) return;
+      const list = readAutoBackups();
+      box.innerHTML = list.length
+        ? list.map((b, i) => {
+            const d = new Date(b.at);
+            const when = isNaN(d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} ${formatDateDMY(b.at.slice(0, 10))}`;
+            return `<div class="flex items-center justify-between gap-2 py-1.5">
+              <div class="min-w-0"><div class="text-[11px] font-semibold truncate">${escapeHtml(b.reason)}</div><div class="text-[10px] text-muted-label tabular-nums">${when}</div></div>
+              <button type="button" onclick="downloadAutoBackup(${i})" class="btn-ghost h-7 px-2.5 rounded-lg text-[10px] font-bold shrink-0">Tải về</button>
+            </div>`;
+          }).join('')
+        : '<p class="text-[11px] text-muted-label py-1">Chưa có. App sẽ tự lưu trước khi cập nhật dữ liệu hoặc ghi đè lớn.</p>';
+    }
+
     // Đổi lãi/lỗ đã chốt của các lần bán cũ (FIFO / chọn lần mua) sang giá vốn bình quân như TCBS.
     // Dựng lại trạng thái trước mỗi lần bán = các lần mua còn lại (có trước ngày bán) + phần đã bán từ lần đó về sau.
     function migrateSalesToAvgCost(data) {
@@ -2762,6 +2822,9 @@ function LUNAR(){
       // Dọn ghi chú tự động 'Nhập nhanh' của các lần nhập trước
       merged.assets.forEach((a) => (a.lots || []).forEach((l) => { if (l && l.note === 'Nhập nhanh') delete l.note; }));
       if (!Array.isArray(merged.salesHistory)) merged.salesHistory = [];
+      if (incoming && DATA_MIGRATION_FLAGS.some(([k, v]) => incoming[k] !== v)) {
+        saveAutoBackup(incoming, 'Trước khi app cập nhật cách tính dữ liệu');
+      }
       if (merged.costMethod !== 'avg_v1') {
         migrateSalesToAvgCost(merged);
         merged.costMethod = 'avg_v1';
@@ -2833,6 +2896,19 @@ function LUNAR(){
     // Bỏ các trường mặc định (rỗng / 0 / false) để dữ liệu lưu & đồng bộ nhẹ hơn
     function compactStoreForSave(src) {
       const out = { ...src };
+      // Chỉ lần bán gần nhất của mỗi mã mới hoàn tác được -> bỏ thông tin hoàn tác của các lần cũ cho database nhẹ
+      const latestSale = {};
+      (src.salesHistory || []).forEach((x) => {
+        if (!x) return;
+        const cur = latestSale[x.assetId];
+        if (!cur || String(x.date) > String(cur.date)) latestSale[x.assetId] = x;
+      });
+      out.salesHistory = (src.salesHistory || []).map((x) => {
+        if (!x || !x.undo || latestSale[x.assetId] === x) return x;
+        const o = { ...x };
+        delete o.undo;
+        return o;
+      });
       out.transactions = (src.transactions || []).map((t) => {
         const o = { ...t };
         if (!o.hour) delete o.hour;
@@ -5227,7 +5303,8 @@ function LUNAR(){
             <span>Lãi/lỗ đã chốt</span>
           </div>
           <div class="surface-elevated rounded-xl overflow-hidden divide-y" style="border-color: var(--border-hairline);">
-            ${sales.map((x) => {
+            ${(() => { const latestId = getLatestSaleIdOfAsset(a.id); return sales.map((x) => {
+              const canUndo = x.id === latestId;
               const q = Number(x.quantity) || 0;
               const unitSell = q > 0 ? (Number(x.sellTotal) + (Number(x.sellFee) || 0) + (Number(x.bonusTax) || 0)) / q : 0;
               const pnl = Number(x.realizedPnL) || 0;
@@ -5240,9 +5317,10 @@ function LUNAR(){
                 <div class="text-right shrink-0">
                   <div class="text-[11px] font-semibold tabular-nums">${formatVND(Number(x.sellTotal) || 0)}</div>
                   <div class="text-[10px] font-bold tabular-nums ${pnl >= 0 ? 'text-positive' : 'text-negative'}">${formatVND(pnl, true)}</div>
+                  ${canUndo ? `<button type="button" onclick="promptUndoSale('${x.id}')" class="text-[10px] font-semibold text-dim underline underline-offset-2 mt-0.5">Hoàn tác</button>` : ''}
                 </div>
               </div>`;
-            }).join('')}
+            }).join(''); })()}
             ${(() => {
               const soldDiv = getSoldDividendParts(store.assets.find((x) => x.id === a.id) || a).reduce((t, x) => t + x.amount, 0);
               return soldDiv > 0 ? `
@@ -5254,6 +5332,82 @@ function LUNAR(){
           </div>
         </div>
       `;
+    }
+
+    // ==================== HOÀN TÁC LẦN BÁN ====================
+    // Chỉ hoàn tác được lần bán gần nhất của mỗi mã (lần bán cũ hơn ảnh hưởng giá vốn / thuế CP thưởng của các lần sau).
+    function getLatestSaleIdOfAsset(assetId) {
+      let best = null;
+      (store.salesHistory || []).forEach((x) => {
+        if (!x || x.assetId !== assetId) return;
+        if (!best || String(x.date) > String(best.date)) best = x;   // cùng ngày: phần tử đứng trước (mới ghi hơn) được giữ
+      });
+      return best ? best.id : null;
+    }
+
+    function undoSaleCore(saleId) {
+      const sale = (store.salesHistory || []).find((x) => x.id === saleId);
+      if (!sale) return { err: 'Không tìm thấy lần bán' };
+      if (getLatestSaleIdOfAsset(sale.assetId) !== saleId) return { err: 'Chỉ hoàn tác được lần bán gần nhất của mã này' };
+      const asset = store.assets.find((a) => a.id === sale.assetId);
+      let cashReverted = 0;
+      if (asset) {
+        const q = Number(sale.quantity) || 0;
+        if (sale.undo && Array.isArray(sale.undo.consumed)) {
+          sale.undo.consumed.forEach((c) => {
+            const lot = (asset.lots || []).find((l) => l.id === c.id);
+            if (lot) {
+              lot.quantity = Number(((Number(lot.quantity) || 0) + (Number(c.qty) || 0)).toFixed(4));
+              lot.fee = roundMoney((Number(lot.fee) || 0) + (Number(c.fee) || 0), 2);
+            } else if (c.lot) {
+              asset.lots = [...(asset.lots || []), { ...c.lot }];
+            }
+          });
+          asset.costAdjust = roundMoney((Number(asset.costAdjust) || 0) - (Number(sale.undo.adjDelta) || 0), 2);
+          if (Math.abs(asset.costAdjust) < 0.005) asset.costAdjust = 0;
+        } else if (q > 0) {
+          // Lần bán cũ chưa lưu chi tiết: trả lại cổ phiếu thành một lần mua theo đúng giá vốn lúc bán
+          const older = (asset.lots || []).filter((l) => l.date && l.date <= sale.date).map((l) => l.date).sort();
+          asset.lots = [...(asset.lots || []), {
+            id: makeId('lot'),
+            date: older[0] || sale.date,
+            quantity: q,
+            unitPrice: roundMoney((Number(sale.costBasis) || 0) / q, 4),
+            note: `Hoàn tác lần bán ${formatDateDMY(sale.date)}`
+          }];
+        }
+      }
+      if (sale.txId) {
+        const tx = (store.transactions || []).find((t) => t.id === sale.txId);
+        if (tx && Number(tx.cashSyncedEffect)) { applyCashDelta(-Number(tx.cashSyncedEffect)); cashReverted += Number(tx.cashSyncedEffect); }
+        store.transactions = (store.transactions || []).filter((t) => t.id !== sale.txId);
+      }
+      if (Number(sale.cashAdded)) { applyCashDelta(-Number(sale.cashAdded)); cashReverted += Number(sale.cashAdded); }
+      store.salesHistory = (store.salesHistory || []).filter((x) => x.id !== saleId);
+      return { ok: true, cashReverted, hadCashInfo: sale.cashAdded !== undefined };
+    }
+
+    function promptUndoSale(saleId) {
+      const sale = (store.salesHistory || []).find((x) => x.id === saleId);
+      if (!sale) return;
+      const asset = store.assets.find((a) => a.id === sale.assetId);
+      const unit = asset ? asset.unit : '';
+      const cashLine = Number(sale.cashAdded) > 0
+        ? ` Tiền mặt sẽ bị trừ lại ${formatVND(sale.cashAdded)}.`
+        : (sale.cashAdded === undefined ? ' Lần bán này ghi trước khi app lưu số tiền đã cộng, nên Tiền mặt không tự trừ lại — hãy chỉnh tay nếu cần.' : '');
+      openConfirm({
+        title: 'Hoàn tác lần bán này?',
+        desc: `Trả lại ${formatQty(Number(sale.quantity) || 0)} ${unit} vào tài sản và xóa khoản lãi/lỗ đã chốt trong Thu chi.${cashLine}`,
+        confirmText: 'Hoàn tác',
+        danger: true,
+        onOk: () => {
+          const res = undoSaleCore(saleId);
+          if (res.err) { showToast(res.err, true); return; }
+          persistStore();
+          renderAll();
+          showToast('Đã hoàn tác lần bán');
+        }
+      });
     }
 
     function renderDividendListHtml(a) {
@@ -7121,7 +7275,10 @@ function LUNAR(){
       const buyFeePct = parseRate(document.getElementById('biBuyFee').value) || 0;
       const sellFeePct = parseRate(document.getElementById('biSellFee').value) || 0;
       const run = () => {
-        if (replace) biWipeChannel(ch);
+        if (replace) {
+          saveAutoBackup(store, `Trước khi thay toàn bộ nhóm ${(ASSET_CHANNELS.find((c) => c.id === ch) || {}).name || ch}`);
+          biWipeChannel(ch);
+        }
         const meta = ASSET_CHANNELS.find((c) => c.id === ch) || { defaultUnit: 'unit' };
         const order = { buy: 0, stock: 1, cash: 2, sell: 3 };
         const sorted = rows.slice().sort((x, y) => (x.date === y.date ? order[x.kind] - order[y.kind] : x.date.localeCompare(y.date)));
@@ -7179,7 +7336,7 @@ function LUNAR(){
             if (txId) {
               store.transactions.unshift({ id: txId, date: r.date, hour: '', type: 'income', category: 'dau_tu', amount: pnl, note: `${pnl >= 0 ? 'Chốt lời' : 'Chốt lỗ'} ${formatQty(r.qty)} ${asset.unit} ${asset.name}`, beforeCashAnchor: true, cashSyncedEffect: 0 });
             }
-            store.salesHistory.unshift({ id: makeId('sale'), assetId: asset.id, assetName: asset.name, channel: ch, date: r.date, quantity: r.qty, costBasis: res.costBasis, sellFee: feeAmt, bonusTax: bTax.tax, bonusTaxQty: bTax.qty, sellTotal: proceeds, realizedPnL: pnl, txId });
+            store.salesHistory.unshift({ id: makeId('sale'), assetId: asset.id, assetName: asset.name, channel: ch, date: r.date, quantity: r.qty, costBasis: res.costBasis, sellFee: feeAmt, bonusTax: bTax.tax, bonusTaxQty: bTax.qty, cashAdded: 0, undo: res.undo || null, sellTotal: proceeds, realizedPnL: pnl, txId });
             stat.sell++;
           }
         });
@@ -7387,11 +7544,13 @@ function LUNAR(){
         const keepBought = (l) => (l.boughtQty !== undefined ? l.boughtQty : Number(l.quantity) || 0);
 
         let costBasis = 0;
+        let sellUndo = null;
         const isLotPick = lotMode && lotMode !== 'fifo' && lotMode !== 'avg';
         if (!isLotPick) {
           // Giá vốn bình quân như TCBS / các app chứng khoán: giá vốn bán = giá vốn TB × số lượng bán.
           // Số lượng vẫn trừ từ lần mua cũ nhất để luôn tròn; phần chênh lệch giá vốn giữ ở asset.costAdjust.
           const adjBefore = Number(asset.costAdjust) || 0;
+          const undoConsumed = [];
           const eligCostRaw = eligLots.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0) + (Number(l.fee) || 0), 0);
           costBasis = roundMoney(sellQty * ((eligCostRaw + adjBefore) / eligQty), 2);
           let left = sellQty;
@@ -7412,11 +7571,17 @@ function LUNAR(){
             if (!take) return [l];
             const q = Number(l.quantity) || 0;
             const rem = q - take;
-            if (rem <= 1e-6) return [];
-            return [{ ...l, boughtQty: keepBought(l), quantity: Number(rem.toFixed(4)), fee: roundMoney((Number(l.fee) || 0) * (rem / q), 2) }];
+            if (rem <= 1e-6) {
+              undoConsumed.push({ id: l.id, qty: take, fee: Number(l.fee) || 0, lot: { ...l } });
+              return [];
+            }
+            const newFee = roundMoney((Number(l.fee) || 0) * (rem / q), 2);
+            undoConsumed.push({ id: l.id, qty: take, fee: roundMoney((Number(l.fee) || 0) - newFee, 2) });
+            return [{ ...l, boughtQty: keepBought(l), quantity: Number(rem.toFixed(4)), fee: newFee }];
           });
           asset.costAdjust = asset.lots.length ? roundMoney(adjBefore + fifoCost - costBasis, 2) : 0;
           if (Math.abs(asset.costAdjust) < 0.005) asset.costAdjust = 0;
+          sellUndo = { consumed: undoConsumed, adjDelta: roundMoney((Number(asset.costAdjust) || 0) - adjBefore, 2) };
           if (!asset.lots.length) asset.dividendTaxDrag = 0;
         } else {
           const targetLot = (asset.lots || []).find((l) => l.id === lotMode);
@@ -7426,6 +7591,8 @@ function LUNAR(){
           if (!targetLot || sellQty > Number(targetLot.quantity) + 1e-6) {
             return { err: 'Số lượng vượt quá lần mua đã chọn' };
           }
+          const lotAdjBefore = Number(asset.costAdjust) || 0;
+          const lotCopy = { ...targetLot };
           targetLot.boughtQty = keepBought(targetLot);
           const origQty = Number(targetLot.quantity) || 1;
           const unitCostWithFee = ((origQty * Number(targetLot.unitPrice)) + (Number(targetLot.fee) || 0)) / origQty;
@@ -7434,12 +7601,15 @@ function LUNAR(){
           if (rem <= 1e-6) {
             asset.lots = asset.lots.filter((l) => l.id !== lotMode);
             if (!asset.lots.length) { asset.dividendTaxDrag = 0; asset.costAdjust = 0; }
+            sellUndo = { consumed: [{ id: lotCopy.id, qty: sellQty, fee: Number(lotCopy.fee) || 0, lot: lotCopy }], adjDelta: roundMoney((Number(asset.costAdjust) || 0) - lotAdjBefore, 2) };
           } else {
-            targetLot.fee = roundMoney((Number(targetLot.fee) || 0) * (rem / origQty), 2);
+            const oldFee = Number(targetLot.fee) || 0;
+            targetLot.fee = roundMoney(oldFee * (rem / origQty), 2);
             targetLot.quantity = Number(rem.toFixed(4));
+            sellUndo = { consumed: [{ id: targetLot.id, qty: sellQty, fee: roundMoney(oldFee - targetLot.fee, 2) }], adjDelta: 0 };
           }
         }
-      return { costBasis };
+      return { costBasis, undo: sellUndo };
     }
 
     function updateSellPreview() {
@@ -8147,6 +8317,7 @@ function LUNAR(){
       const trackCheck = document.getElementById('settingsTrackWealthCheck');
       if (trackCheck) trackCheck.checked = Boolean(store.trackWealthHistory);
       syncSettingsPortfolioLockUI();
+      renderAutoBackupList();
       openModal('settingsModal');
     }
 
@@ -8179,6 +8350,7 @@ function LUNAR(){
         try {
           const parsed = JSON.parse(e.target.result);
           const data = parsed.data || parsed;
+          saveAutoBackup(store, 'Trước khi nhập file sao lưu');
           store = migrateStoreIfNeeded(data);
           applyTheme(store.theme || 'light');
           persistStore();
@@ -8201,6 +8373,7 @@ function LUNAR(){
         confirmText: 'Nạp dữ liệu mẫu',
         danger: false,
         onOk: () => {
+          saveAutoBackup(store, 'Trước khi nạp dữ liệu mẫu');
           store = createSampleStore();
           applyTheme(store.theme);
           persistStore();
@@ -8218,6 +8391,7 @@ function LUNAR(){
         confirmText: 'Xóa hết',
         danger: true,
         onOk: () => {
+          saveAutoBackup(store, 'Trước khi xóa toàn bộ dữ liệu');
           store = {
             ...createSampleStore(),
             cashBalance: 0,
@@ -8586,8 +8760,10 @@ function LUNAR(){
         const sellFeeAmt = roundMoney(grossProceeds * (sellFeePct / 100), 2);
         const proceeds = roundMoney(grossProceeds - sellFeeAmt - bonusTax.tax, 2);
         const realizedPnL = roundMoney(proceeds - costBasis, 2);
+        let cashAdded = 0;
         if (document.getElementById('sellAddProceedsToCashCheck')?.checked && proceeds > 0) {
           applyCashDelta(proceeds);
+          cashAdded = proceeds;
         }
         const saleTxId = (document.getElementById('sellRecordIncomeCheck').checked && realizedPnL !== 0) ? makeId('tx') : '';
         store.salesHistory.unshift({
@@ -8603,7 +8779,9 @@ function LUNAR(){
           bonusTaxQty: bonusTax.qty,
           sellTotal: proceeds,
           realizedPnL,
-          txId: saleTxId
+          txId: saleTxId,
+          cashAdded,
+          undo: sellRes.undo || null
         });
 
         if (saleTxId) {
