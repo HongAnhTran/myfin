@@ -1,0 +1,11 @@
+{
+  "name": "myfin-tests",
+  "private": true,
+  "description": "Kiểm thử tự động cho MyFin (không được tải về điện thoại người dùng)",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}
