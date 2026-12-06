@@ -1,0 +1,34 @@
+# Tự chạy kiểm thử MyFin mỗi lần có code mới trên main (hoặc bấm "Run workflow" trong tab Actions).
+name: Kiểm thử MyFin
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Cài công cụ kiểm thử
+        run: npm ci
+      - name: Cài trình duyệt Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Chạy kiểm thử
+        run: npx playwright test
+      - name: Lưu báo cáo khi lỗi
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: tests/test-results
+          retention-days: 7
