@@ -1,0 +1,198 @@
+# MyFin — Bản bàn giao (dành cho người và AI agent tiếp quản)
+
+**Đọc hết file này trước khi sửa bất cứ thứ gì.** Chủ app: Hong Anh (Tenzing VN). Ngôn ngữ giao diện: **tiếng Việt** (chỉ giữ tiếng Anh với từ quen thuộc như CAGR, ticker; không dùng "lot" — gọi là "lần mua"). Người dùng ưu tiên: **thân thiện, dễ dùng, ít bước nhập liệu**.
+
+## 1. App là gì
+
+PWA quản lý tài chính cá nhân: Thu chi, danh mục đầu tư (cổ phiếu, quỹ mở, vàng, tiết kiệm, crypto, bất động sản), cổ tức, lãi kép bình quân/năm (CAGR), lịch sử tài sản (snapshot). Chạy hoàn toàn ở trình duyệt, **không có server riêng, không có bước build**.
+
+- Địa chỉ: https://honganhtran.github.io/myfin/ (GitHub Pages, repo `HongAnhTran/myfin`, nhánh `main`).
+- Đăng nhập + đồng bộ: Firebase Auth + Firestore (dự án `myfin-7e050`; cấu hình client nằm trong `SELF_HOST_CLOUD_CONFIG` ở index.html — đây là cấu hình công khai của Firebase, bảo mật dựa vào Firestore Rules, không phải giấu key).
+- Giá thị trường: Apps Script (cổ phiếu, vàng) + API Fmarket (quỹ) + CoinGecko (crypto). Xem mục 6.
+
+## 2. Việc bắt buộc mỗi lần phát hành
+
+1. **Tăng `CACHE_NAME` trong `sw.js`** (hiện là `myfin-shell-v25` → lần sau `v26`). Quên bước này thì máy người dùng có thể giữ bản cũ.
+2. **Chạy bộ kiểm thử** (mục 12) và đảm bảo tất cả đều đạt. GitHub cũng tự chạy sau mỗi lần tải lên (tab **Actions**, dấu ✓ xanh / ✗ đỏ cạnh commit).
+3. Tải **index.html + sw.js (+ AGENTS.md nếu đổi)** lên GitHub. Sau ~30 giây GitHub Pages build xong; kiểm tra bằng cách mở `/sw.js?x=<số bất kỳ>` xem `CACHE_NAME` đã đổi chưa.
+4. Người dùng cuối **không phải tải lại gì**: sw.js dùng "network-first" nên mở app có mạng là nhận bản mới (đóng hẳn và mở lại app một lần nếu chưa thấy).
+5. Cập nhật file này nếu thay đổi cách app hoạt động.
+
+## 3. Cấu trúc repo
+
+5 file chạy app + tài liệu + bộ kiểm thử:
+
+| File | Vai trò |
+|---|---|
+| `index.html` | Toàn bộ app (HTML + CSS + JS trong một file, ~475 KB) |
+| `sw.js` | Service worker, cache network-first, `skipWaiting` + `clients.claim` |
+| `manifest.json` | PWA: tên, màu, icon (`./icon-192.png`, `./icon-512.png`, scope `./`) |
+| `icon-192.png`, `icon-512.png` | Icon app (logo "MF" có mũi tên tăng trưởng phía sau) |
+| `AGENTS.md` | File này |
+| `tests/` | Bộ kiểm thử tự động (Playwright). Không ảnh hưởng app, không tải về điện thoại |
+| `.github/workflows/test.yml` | Cho GitHub tự chạy `tests/` mỗi lần có code mới |
+| `apps-script/Code.gs` | Bản sao script lấy giá (mục 6). Không chạy trên GitHub |
+
+**Không đổi tên icon.** Nếu bắt buộc đổi, sửa đủ 3 nơi: 2 thẻ `<link>` + ảnh màn hình chờ trong index.html, `manifest.json`, `SHELL_FILES` trong sw.js. Icon trên màn hình chính điện thoại **không tự đổi**: người dùng phải gỡ và cài lại (Android có thể tự cập nhật sau vài ngày). Từng có sự cố tải thừa file `-v2`/`-v3` rồi phải xóa trên GitHub; đừng lặp lại.
+
+## 4. Quy tắc sửa code
+
+- **Tailwind đã biên dịch sẵn** trong `<style id="tw-build">`, không dùng CDN. Class mới chưa có trong khối này sẽ **không có tác dụng** (ví dụ `max-w-[440px]` không chạy). Dùng class đã có, CSS riêng, hoặc style inline.
+- **Không bao giờ phá dữ liệu người dùng, và không đưa dữ liệu cá nhân của ai (số liệu tài khoản, file nhập, link riêng) vào repo hay tài liệu.** Đổi cấu trúc dữ liệu thì phải thêm migration trong `migrateStoreIfNeeded()` (đã có: backfill `dividends`, xóa `dividendTaxDrag`, dọn ghi chú "Nhập nhanh").
+- **Không dùng `localStorage` mới cho dữ liệu tài chính**; mọi thứ đi qua `store` + `persistStore()` để đồng bộ Firestore.
+- **Không thêm `headers` vào `fetch` gọi Apps Script** (bị CORS, vì Apps Script chuyển hướng 302). Chỉ `fetch(url, {redirect:'follow'})`.
+- Đừng viết tiếng Anh vào giao diện nếu đã có từ tiếng Việt quen thuộc. Từ khóa người dùng thích: "Lãi kép bình quân/năm" (hiển thị nổi bật), "lần mua".
+- Số tiền: VND, định dạng kiểu Việt; giá cổ phiếu trong app là **đồng/cổ phiếu** (không phải nghìn đồng).
+
+## 5. Dữ liệu
+
+- Lưu máy: `localStorage` khóa `myfin_local_vault_v2`.
+- Đám mây: Firestore `artifacts/{appId}/users/{uid}/myfin_vault/main_state` (`appId` mặc định `myfin-cloud-app`).
+- Đối tượng `store`:
+  - `assets[]` — `channel`: `co_phieu`, `quy_dau_tu`, `vang`, `tiet_kiem`, `crypto`, `bat_dong_san`. Có `ticker`, `marketPrice`, `unit`.
+    - `lots[]` — các lần mua: `date`, `quantity` (số còn giữ), `unitPrice`, `fee`, `feePct`, `boughtQty` (số mua ban đầu nếu đã bán bớt).
+    - `dividends[]` — `type:'cash'` (có `net`, `tax`, `txId` trỏ khoản thu trong Thu chi) hoặc `type:'stock'` (có `qty`, `lotId` trỏ lần mua giá 0).
+  - `transactions[]` — Thu chi. Cổ tức tiền mặt và lãi/lỗ chốt khi bán là khoản thu nhóm `dau_tu`.
+  - `salesHistory[]` — lịch sử bán (có `txId` trỏ khoản chốt lãi/lỗ).
+  - `wealthHistory` (snapshot tài sản), `cashBalance`, `autoSyncCash`, `customPriceApiUrl`, `lastPriceSync`.
+- **Quy tắc tính toán (đã thống nhất với chủ app, đừng đổi tùy tiện):**
+  - Giá vốn **gồm phí mua**. Thuế cổ tức **không** cộng vào giá vốn. Phí/thuế bán chỉ ảnh hưởng lãi/lỗ đã chốt.
+  - **Bán = giá vốn bình quân như TCBS** (mọi nhóm tài sản): `applySellCore(asset, sellDate, sellQty, 'avg')` → giá vốn bán = giá vốn TB của các lần mua **có trước ngày bán** × số lượng bán; lãi/lỗ đã chốt = tiền thu về (sau phí + thuế bán) − giá vốn bán. Số lượng vẫn trừ từ lần mua cũ nhất để luôn tròn; chênh lệch giữa giá vốn kiểu cũ nhất-trước và giá vốn TB được giữ ở **`asset.costAdjust`** (cộng vào `totalCost` trong `evaluateAsset`, dàn theo tỷ lệ vào dòng tiền cho lãi kép). Nhờ vậy giá vốn TB của phần còn giữ **không đổi sau khi bán**, đúng như TCBS. Giá mua gốc từng lần mua không bị sửa (lãi/lỗ hiển thị theo từng lần mua vì thế có thể không cộng đúng bằng tổng của mã). Vẫn có tùy chọn bán theo một lần mua cụ thể (`lotMode` = id lần mua) — khi đó dùng giá vốn của lần mua đó.
+  - Dữ liệu cũ (bán kiểu cũ nhất-trước) được tính lại **một lần** khi mở app (`migrateSalesToAvgCost`, cờ `store.costMethod = 'avg_v1'`): cập nhật `costBasis`, `realizedPnL` của từng lần bán, số tiền khoản "Chốt lời/lỗ" trong Thu chi, và `costAdjust`. Tiền mặt không bị đụng tới.
+  - **Hoàn tác lần bán** (`promptUndoSale` → `undoSaleCore`): chỉ cho **lần bán gần nhất của mỗi mã** (`getLatestSaleIdOfAsset`), vì lần bán cũ hơn ảnh hưởng giá vốn / thuế CP thưởng của các lần sau. `applySellCore` trả `undo = { consumed: [{ id, qty, fee, lot? }], adjDelta }` và lưu vào lần bán cùng `cashAdded` (tiền đã cộng vào Tiền mặt). Hoàn tác trả lại số lượng + phí cho từng lần mua (lần mua đã bị xóa thì thêm lại bản gốc), trừ `adjDelta` khỏi `costAdjust`, xóa khoản "Chốt lời/lỗ" trong Thu chi, trừ lại `cashAdded`. Lần bán cũ không có `undo` → trả lại cổ phiếu thành một lần mua theo giá vốn lúc bán (tổng giá vốn đúng), không đụng Tiền mặt (vì không biết đã cộng chưa). Để database nhẹ, `compactStoreForSave` **bỏ `undo` của mọi lần bán trừ lần gần nhất mỗi mã**.
+  - `getQtyHeldOnDate(asset, ngày)` = số giữ hôm nay − số mua sau ngày đó + số đã bán sau ngày đó. Dùng cho nhập cổ tức theo tiền/cổ phiếu và chia cổ tức giữ/đã bán.
+  - Cổ phiếu thưởng = lần mua giá 0 (làm giảm giá vốn bình quân), **không** cộng 500 đ/cp vào giá vốn. Cổ tức tiền mặt ghi số thực nhận sau thuế.
+  - **Thuế cổ phiếu thưởng trừ khi bán, như TCBS** (`calcBonusShareTax`): 5% × mệnh giá 10.000 đ (hoặc × giá bán nếu thấp hơn mệnh giá) cho phần cổ phiếu bán ra được coi là cổ phiếu thưởng **trước**, tới khi hết số cổ phiếu thưởng đã nhận tính đến ngày bán (theo hướng dẫn của cơ quan thuế: nộp mỗi lần chuyển nhượng cổ phiếu cùng loại cho tới khi hết số cổ phiếu nhận thay cổ tức). Lần bán lưu `bonusTax`, `bonusTaxQty`; `sellTotal` là tiền thực nhận sau phí, thuế bán và thuế CP thưởng; lãi/lỗ đã chốt = `sellTotal − costBasis`. Dữ liệu cũ được chuyển **một lần** (`migrateBonusShareTax`, cờ `store.bonusTaxMethod = 'on_sell_v1'`): bỏ dự phòng 500 đ/cp ở lần nhận cũ, trừ thuế vào lần bán cũ, cập nhật Thu chi; tiền mặt không đổi.
+  - Tổng hợp những gì lãi/lỗ đã chốt đã trừ: phí mua (trong giá vốn), phí bán 0,03% + thuế bán 0,1% (ô phí bán, mặc định 0,13% — sửa nếu biểu phí khác), thuế cổ phiếu thưởng; cộng thêm cổ tức tiền mặt (sau thuế 5%) của phần đã bán. Lãi/lỗ tạm tính **chưa** trừ phí/thuế bán dự kiến (giống TCBS).
+  - **Cổ tức tiền mặt được cộng vào lãi/lỗ và lãi kép bình quân/năm** (trong `evaluateAsset`: `divCash`, `divInflows`, `pnlTotal`, `roiTotal`). Chỉ tính phần ứng với số cổ phiếu **còn giữ** (số giữ tại ngày nhận được dựng lại từ `boughtQty` + `salesHistory`), để khớp với giá vốn đang hiển thị. Lãi kép coi cổ tức là dòng tiền nhận vào đúng ngày nhận (kiểu XIRR, tham số `inflows` của `computeAnnualizedCagr`). **Giá trị tài sản không cộng cổ tức** vì tiền đó đã nằm trong Tiền mặt (tránh đếm hai lần). `a.pnl`/`a.roi` vẫn là lãi/lỗ chỉ do giá.
+  - Phần cổ tức ứng với cổ phiếu **đã bán** (hàm `getSoldDividendParts`) được cộng vào **lãi/lỗ đã chốt** (đầu tab Đầu tư, phần tổng kết theo kỳ, từng nhóm, và dòng "Cổ tức của phần đã bán" trong danh sách đã bán của mỗi mã). Phần còn giữ + phần đã bán luôn bằng đúng tổng cổ tức đã nhận. Chỉ là hiển thị: không tạo thêm khoản thu nào trong Thu chi (cổ tức đã được ghi thu một lần lúc nhập).
+  - Thẻ tiết kiệm chỉ hiện "Quy ra lãi kép" khi khác lãi thực nhận ≥ 0,05 điểm % (ví dụ trả lãi hàng tháng), tránh hiện hai số giống nhau.
+- Thu chi mặc định lọc **tháng hiện tại**: khoản nhập ngày cũ sẽ không hiện ở tháng này (người dùng từng tưởng mất dữ liệu).
+
+- **Tự sao lưu trên máy** (`saveAutoBackup`, localStorage khóa `myfin_auto_backups_v1`, tối đa 3 bản, **không** lên database): tự lưu trước khi app tính lại dữ liệu (`migrateStoreIfNeeded` thấy dữ liệu chưa có đủ cờ trong `DATA_MIGRATION_FLAGS`), trước khi nhập file sao lưu, "Thay toàn bộ nhóm", nạp dữ liệu mẫu, xóa toàn bộ. Không lưu trùng bản giống hệt. Xem / tải về trong Cài đặt (mục "Bản tự sao lưu trên máy này"); khôi phục bằng "Nhập file sao lưu". **Khi thêm một lần tính lại dữ liệu mới: thêm cờ của nó vào `DATA_MIGRATION_FLAGS`** để được sao lưu trước.
+
+- **Nhóm lọc Thu chi** (`store.savedFilters`, chip có ★ trong tab Thu chi): dữ liệu mẫu có nhóm "Ăn nhà hàng" (`sf_nha_hang`). Bản cũ lỡ bù nhóm này vào dữ liệu thật khi dữ liệu chưa có `savedFilters` (do `{...base, ...incoming}`) — người dùng thấy chip lạ không xóa được. Đã sửa: dữ liệu thật thiếu `savedFilters` thì để `[]`; gỡ nhóm mẫu còn nguyên **một lần** (cờ `sampleFilterCleaned`). Mỗi nhóm lọc tự tạo có nút ✎ ngay cạnh để sửa / xóa. **Bài học:** khi thêm trường mới vào `createSampleStore()`, đừng để giá trị mẫu lọt vào dữ liệu thật qua `migrateStoreIfNeeded`.
+
+## 6. Giá thị trường
+
+| Loại | Nguồn | Ghi chú |
+|---|---|---|
+| Cổ phiếu, vàng | Google Apps Script, link `/exec` gắn cứng ở hằng số `BUILTIN_LIVE_PRICE_API` trong index.html | Người dùng không phải nhập. Ô "Nguồn giá nâng cao" chỉ để ghi đè (`store.customPriceApiUrl`, ưu tiên hơn mặc định) |
+| Quỹ mở | `POST https://api.fmarket.vn/res/products/filter` (gọi thẳng từ app, lấy NAV theo `shortName`) | Dự phòng nếu script không có mã quỹ |
+| Crypto | CoinGecko `simple/price` (VND) | Chỉ BTC, ETH, SOL, BNB, USDT, USDC, XRP, ADA, DOGE |
+| Tiết kiệm, BĐS | Nhập tay | |
+
+**Giao thức Apps Script:** `GET <exec>?stocks=FPT,TCB&funds=..&golds=SJC_MIENG,PNJ_NHAN` → JSON `{ok, updatedAt, prices:{MÃ: giá}}`. App cũng chấp nhận `data` hoặc JSON phẳng, khóa không phân biệt hoa thường. Mã không tồn tại bị bỏ qua (dòng đó báo "cần nhập tay"). Script nhận **mã cổ phiếu bất kỳ** (đã thử VNM, VCB, SSI), nhưng chỉ trả các loại vàng nó biết.
+
+**Mã vàng** (`GOLD_BRAND_PRESETS`): `SJC_MIENG` (lượng), `SJC_NHAN`, `BTMC_SJC`, `BTMC_NHAN`, `PNJ_SJC`, `PNJ_NHAN`, `DOJI_SJC`, `DOJI_NHAN`, `PHUQUY_SJC`, `PHUQUY_NHAN`, `MIHONG_SJC`, `MIHONG_999` (nhẫn tính theo chỉ). Hàm `resolveGoldApiCode` đổi bí danh (SJC → SJC_MIENG…).
+
+**Tài sản phải có `ticker`** thì app mới biết gọi mã nào (nếu thiếu, app đoán từ tên bằng `inferTickerFromAssetName`; không đoán được thì báo "cần nhập tay").
+
+**Rủi ro cần nhớ:**
+- Link `/exec` nằm công khai trong mã nguồn. Script chỉ được trả giá thị trường; **không bao giờ cho script đọc/ghi dữ liệu cá nhân**.
+- Sửa script Apps Script: dùng **Triển khai → Quản lý bản triển khai → Sửa → Phiên bản mới** để **giữ nguyên link**. Tạo triển khai mới sẽ đổi link và app mất giá (khi đó sửa `BUILTIN_LIVE_PRICE_API`).
+- Bản sao mã nguồn script: `apps-script/Code.gs` (bản chạy thật nằm trong tài khoản Google của chủ app; sửa bên đó xong thì chép lại file này cho khớp). Không được đưa khóa bí mật hay dữ liệu cá nhân vào script vì repo công khai.
+
+**Script lấy giá từ đâu** (mỗi nguồn có bộ nhớ đệm trong `CacheService`):
+
+| Loại | Nguồn (theo thứ tự thử) | Đệm |
+|---|---|---|
+| Cổ phiếu | VPS `bgapidatafeed` (giá khớp gần nhất, hết giờ thì giá tham chiếu) → Entrade (giá đóng cửa 7 ngày gần nhất) → Yahoo Finance `.VN` | 3 phút |
+| Quỹ | API Fmarket (NAV) | 10 phút |
+| Vàng | Đọc bảng giá HTML trên webgia.com → giavang.org, lọc dòng theo từ khóa trong `brandConfigs` | 5 phút |
+
+- Vàng lấy **giá mua vào của tiệm** (giá bạn bán lại được), tức định giá thận trọng, không phải giá bán ra.
+- **Chỗ dễ hỏng nhất là giá vàng**: script đọc HTML của trang web khác. Nếu trang đổi giao diện, giá vàng trả về rỗng và app báo "cần nhập tay". Khi đó sửa `getParsedRowsForSlug` / từ khóa trong `brandConfigs`.
+- `normalizeGoldUnit` đoán đơn vị bằng ngưỡng cố định (giá < 300.000 coi là nghìn đồng; vàng miếng < 30 triệu thì nhân 10; vàng nhẫn > 30 triệu thì chia 10). Đúng ở mức giá hiện tại (miếng ~130 triệu/lượng, nhẫn ~13 triệu/chỉ), nhưng **sẽ sai nếu vàng tăng quá ~2,3 lần** (nhẫn > 30 triệu/chỉ). Khi đó phải nâng ngưỡng.
+- Gọi không kèm tham số thì trả vài mã mẫu (FPT, VEA, SJC_MIENG, PNJ_NHAN), chỉ để kiểm tra nhanh.
+- Bộ kiểm thử trong `tests/` giả lập script, **không** kiểm tra script thật. Muốn kiểm tra script thật: mở `<link /exec>?stocks=FPT&golds=SJC_MIENG,PNJ_NHAN` trên trình duyệt.
+- Khi lấy giá lỗi, banner ở màn "Cập nhật giá" nêu lý do (chưa có link, HTTP lỗi, không phải JSON, JSON rỗng). Biến debug: `window.__priceApiError`.
+- Giá lấy được trong màn "Cập nhật giá" chỉ là **bản nháp** cho tới khi người dùng bấm "Lưu bảng giá".
+- **Tự lấy giá ngầm khi mở app** (`autoRefreshPrices`, chạy 2,5 giây sau khi mở và khi app quay lại từ nền). Trong giờ giao dịch (T2–T6, 9:00–15:00) lấy lại nếu đã quá 30 phút; ngoài giờ chỉ lấy nếu chưa có giá sau giờ đóng cửa gần nhất hoặc chưa lấy trong hôm nay (`shouldAutoRefreshPrices`). Không có bộ hẹn giờ chạy nền.
+- **Ưu tiên database nhẹ:** giá lấy tự động **chỉ lưu trên máy** (`localStorage` khóa `myfin_live_prices_v1` + bản dữ liệu trên máy), **không** gọi `persistStore()` nên không tạo lần ghi Firestore nào. Giá chỉ lên đám mây khi người dùng tự lưu giá hoặc khi có thay đổi khác cần lưu. Khi dữ liệu đám mây về (`onMyFinCloudUpdate`) thì áp lại giá trên máy (`applyCachedLivePrices`) để không lùi về giá cũ. Người dùng tự sửa giá (chạm giá trên thẻ hoặc "Lưu bảng giá") thì xóa giá tự động tương ứng (`forgetLivePrices`) để giá tay được ưu tiên. **Đừng đổi sang `persistStore()`** — có test bảo vệ.
+- Database không phình theo thời gian vì giá: không lưu lịch sử giá, mỗi lần lưu chỉ ghi đè đúng một bản ghi.
+
+## 7. Nhập nhanh (dán / file CSV)
+
+Tab Đầu tư → "Nhập nhanh nhiều mã". Mỗi dòng: `Mã; [Loại]; Số lượng; Giá; Ngày dd/mm/yyyy`.
+
+- Loại: bỏ trống hoặc `Mua`; `Bán`; `Cổ tức` (ghi **số tiền thực nhận**); `CP thưởng` (ghi số cổ phiếu).
+- Giá cổ phiếu nhỏ hơn 1000 tự nhân 1000 (người dùng hay gõ "62.7").
+- Có ô phí mua % và phí + thuế bán %. Mặc định cổ phiếu (TCBS): mua 0,03%, bán + thuế 0,13%.
+- Chế độ **"Thay toàn bộ nhóm"** xóa sạch tài sản, lịch sử bán, cổ tức của nhóm đó rồi nhập lại; tiền mặt giữ nguyên. **Rất nguy hiểm**: luôn xác nhận với người dùng trước.
+- Hàm: `biParse`, `biRender`, `biSubmit`, `biWipeChannel`, `openBulkImportModal`, `biOnChannelChange`.
+- Không có API chính thức để lấy lệnh/giá vốn/cổ tức từ TCBS hay Fmarket nên phải nhập qua dán/CSV.
+
+### Nhập crypto từ Binance (nhóm Crypto trong Nhập nhanh)
+
+Người dùng thường chỉ có app, file Excel, tài khoản sàn và AI miễn phí — hướng dẫn nằm **ngay trong màn Nhập nhanh** ("Cách lấy file?"), không phụ thuộc AI agent.
+
+- Lấy file trên binance.com: **Orders → Spot Order → Trade History → biểu tượng tải xuống → Data Download Center**. Data Type **Spot – Trade History** (lệnh Spot) hoặc **Asset History – C2C History** (P2P); Time Range **Customize** (chọn được nhiều năm); định dạng **CSV**; Generate → Download sau ~5 phút (link giữ 7 ngày; quota 300 / 100 lần mỗi tháng). Binance trả về **.zip chứa CSV** — app đọc thẳng .zip (`bnReadZipCsvTexts`, dùng `DecompressionStream('deflate-raw')`), không cần giải nén. Trang "Trade History" thường chỉ hiện 6 tháng — phải dùng Download Center.
+- Đọc theo **tên cột**, chịu được nhiều kiểu (`bnParseTrades`): "Date(UTC+7)/Date(UTC)" (UTC thì +7 giờ), Pair/Symbol, Side/Type, Price, Executed/Filled + Amount (tiền) hoặc Amount (số lượng) + Total, Fee (có thể kèm đơn vị như `0.00000056BTC`) hoặc Fee Coin riêng. Chỉ nhận cặp với stablecoin (USDT, FDUSD, USDC…); cặp khác (ETH/BTC) bị bỏ qua và báo.
+- Phí: trả bằng chính coin mua → trừ vào số lượng; bằng USDT → cộng giá vốn; bằng BNB → ước 0,075% giá trị lệnh.
+- **P2P / C2C** (`bnParseP2P`): lệnh **mua/bán coin bằng VND** (vd mua BTC 4.000.000 đ) → nhập thẳng thành lần mua/bán đúng số tiền; lệnh **mua USDT** → tính giá USDT trung bình để quy đổi lệnh Spot. Không có P2P thì dùng tỷ giá người dùng nhập (mặc định lấy giá USDT/VND hiện tại từ CoinGecko).
+- Gộp các lệnh cùng **ngày + coin + chiều** thành 1 dòng (database nhẹ). Chống nhập trùng: mỗi tài sản lưu `bnSyncedAt` (Spot) và `bnP2pSyncedAt` (P2P) = thời điểm lệnh mới nhất đã nhập; lần sau bỏ qua lệnh cũ hơn (chế độ "Thay toàn bộ nhóm" thì không bỏ qua). Dòng lỗi (vd bán nhiều hơn số giữ do coin nạp từ ví khác) bị **bỏ qua** khi nhập, các dòng khác vẫn nhập.
+- Tài sản crypto mới tạo có đơn vị = mã coin (BTC). Tự lấy giá crypto qua CoinGecko theo `cryptoMap` (~40 coin phổ biến); coin ngoài danh sách phải nhập giá tay.
+- **Số lượng giữ 8 chữ số thập phân** (`QTY_DECIMALS`) ở mọi chỗ (bán, hoàn tác, hiển thị, ô nhập). Đừng làm tròn về 4 số — 0,00056 BTC sẽ sai ~7%.
+- **Định dạng thật đã kiểm chứng (12/2026)** — file Spot tải từ Download Center: `.zip` chứa `Binance-Spot-Trade-History-<giờ>(UTC+7)-part1-of1.csv` (có BOM), cột `Order No,Time,Pair,Side,Price,Executed,Amount,Fee,AOR Conversion Pair,AOR Conversion Rate`; Time đã là giờ VN; Pair dạng `BTCUSDT`; Executed `0.00056BTC`; Amount `24.672256USDT`; Fee `0.00000056BTC`. File C2C (đã kiểm chứng): `.zip` chứa `Binance-C2C-Order-History-<giờ>(UTC+7)-part1-of1.csv`, cột `Order Number,Order Type,Asset,Fiat Type,Total Price,Price,Quantity,Exchange rate,Maker Fee,Taker Fee,Counterparty,Status,Created Time`; Status có `Completed` / `System cancelled`; **Taker Fee tính bằng coin và bị trừ vào số coin nhận** (vd mua USDT: Quantity 184.9, fee 0.07 → nhận 184.83) — parser đã trừ. Nếu báo "Không nhận ra file…", xin người dùng dòng tiêu đề để chỉnh `bnFindCol`.
+- **Bài học khi hỗ trợ người dùng thật** (đã ghi vào mục "Gặp vấn đề?" trong app, `#biBnFaq` — sửa cả hai nơi khi có thay đổi):
+  - Trang Orders → Trade History chỉ hiện 6 tháng; trang P2P Order chỉ lọc tối đa 180 ngày trong 24 tháng → luôn dùng **Data Download Center**. Bộ chọn ngày có nút **Confirm** nằm cuối hộp (có thể bị khuất, phải cuộn).
+  - **Generate ≠ tải về**: phải đợi ~5 phút, tải lại trang, rồi bấm Download. Link giữ 7 ngày. Tải nhiều không ảnh hưởng tài khoản (quota ~300 Spot / 100 C2C mỗi tháng).
+  - Đặt tiền tệ VND trong Binance chỉ đổi hiển thị; file vẫn tính USDT.
+  - Người dùng Việt thường **mua coin trực tiếp bằng VND qua P2P** (BTC, ETH, BNB…) chứ không chỉ mua USDT → thiếu file C2C thì số coin trên app ít hơn ví.
+  - Tỷ giá USDT: nếu biết lô USDT cụ thể đã dùng cho lệnh Spot thì gõ đúng giá đó thay vì giá trung bình.
+  - Coin từ ví khác / Earn / Airdrop không có trong file → thêm tay; lệnh bán vượt số giữ bị bỏ qua.
+  - Không đọc được file .zip trên trang Binance bằng script (link ở tên miền khác, bị chặn CORS) — muốn kiểm tra định dạng thì để người dùng tải về và đính kèm. **Đừng chặn `window.open` trong tab Binance** để "đọc thay vì tải": nút Download sẽ không chạy cho tới khi tải lại trang.
+
+### Không có file? Nhờ AI miễn phí
+
+Trong Nhập nhanh có mục "Không có file? Nhờ AI miễn phí chuyển giúp" với **câu lệnh mẫu** (nút Chép câu lệnh) để dán vào ChatGPT / Gemini / Copilot cùng ảnh chụp hoặc file Excel. Câu lệnh yêu cầu đúng định dạng `Mã; Loại; Số lượng; Giá; Ngày`, số không có dấu phân cách hàng nghìn, số lẻ dùng dấu chấm, giá bằng VND. Luôn nhắc người dùng kiểm tra bảng xem trước vì AI có thể đọc nhầm số.
+
+## 8. Trang trí theo mùa (tự lặp lại hằng năm)
+
+Một script trong `<head>` (sau khối CSS chú thích `TRANG TRÍ THEO MÙA`) chọn **một** mùa theo ngày hôm nay và gắn class lên `<html>`. Thứ tự ưu tiên từ trên xuống:
+
+| Class | Thời gian | Màn hình chờ | Logo "M" |
+|---|---|---|---|
+| `bday` | Cả tháng 7 ("Birthday Month") | Bóng bay, kim tuyến | Mũ sinh nhật |
+| `xmas` | 01/12 → 06/01 | Tuyết, "Merry Christmas" | Mũ ông già Noel |
+| `valentine` | 12/02 → 14/02 (nhường Tết nếu rơi vào mùng 1–3) | Tim rơi | Trái tim |
+| `tet` | 10/01 → hết mùng 10 Tết | Đèn lồng, mai, "Chúc mừng năm mới / Xuân [Can Chi] [năm]" | Hoa mai |
+| `halloween` | 24/10 → 31/10 | Dơi, bí ngô | Bí ngô |
+| `trungthu` | Rằm tháng 8 âm lịch −7 ngày → +1 ngày | Trăng tròn, đèn ông sao | Mặt trăng |
+
+- Tết/Trung thu tính bằng thuật toán lịch âm Việt Nam (Hồ Ngọc Đức, múi giờ +7, hàm `LUNAR()`), đúng cho mọi năm; Can Chi tính tự động. Tết 2030 theo lịch Việt là **02/02/2030** (sớm hơn lịch Trung Quốc 1 ngày): đúng, không phải lỗi. Tết luôn rơi khoảng 21/01–20/02 nên 10/01 luôn là trước Tết.
+- Phần tử chỉ hiện trong mùa có class `<mùa>-only`; ngoài mùa bị ẩn. Cả 6 mùa khoảng 15 KB.
+- **Đổi thời gian**: sửa điều kiện trong script chọn mùa. **Gỡ một mùa**: xóa dòng `else if` của mùa đó (muốn sạch hẳn thì xóa luôn phần tử + CSS). **Gỡ tất cả**: xóa khối CSS, script chọn mùa, script điền `seasonGreet` sau `#appSplash`, mọi phần tử `*-only`/`.deco`/`.fx`/`.lantern`/`.bigmoon`/`.bats`/`.balloon`/`.season-greet`.
+- Không cần làm gì hằng năm.
+
+## 9. Màn hình chờ, icon, cập nhật
+
+- Màn hình chờ trong app: `#appSplash` (logo MF + chữ "MyFin" màu xám mờ + lời chào mùa). Logo header: `.hdr-logo`.
+- App tự cập nhật nhờ sw.js (xem mục 2). Dữ liệu và app chỉ nặng thêm vài KB cho phần trang trí.
+
+## 10. Việc còn dang dở / gợi ý
+
+
+## 11. Lỗi đã gặp (đừng lặp lại)
+
+- Đổi tên icon rồi tải thừa file → clutter + cache icon cũ.
+- Bán một phần khiến mọi lần mua (kể cả mua sau) bị co lại → đã sửa bằng `applySellCore` có kiểm tra ngày + `boughtQty`.
+- Cộng thuế cổ tức vào giá vốn làm giá vốn bình quân sai → đã bỏ + migration.
+- Tưởng app mất dữ liệu vì Thu chi chỉ hiện tháng hiện tại.
+- Lãi/lỗ đã chốt từng tính theo lần mua cũ nhất trước nên lệch TCBS → đã đổi sang giá vốn bình quân + `costAdjust`.
+- Nhập cổ tức theo tiền/cổ phiếu cho ngày cũ từng dùng số cổ phiếu hiện tại (thiếu phần đã bán sau đó) → đã sửa `getQtyHeldOnDate`.
+- Tưởng giá lỗi do CORS/`data.prices` trong khi thật ra app **chưa có link nguồn giá** (nay đã gắn cứng).
+- Lệnh `fetch` tới Apps Script mà thêm `headers` là bị chặn CORS.
+- Không bao giờ nhập mật khẩu/thông tin đăng nhập của chủ app; chỉ làm việc trên phiên đã đăng nhập sẵn khi được yêu cầu, và hỏi lại trước khi xóa hàng loạt hoặc tải lên GitHub.
+
+## 12. Kiểm thử tự động
+
+- Nằm trong `tests/myfin.spec.js` (Playwright Test, Chromium giả lập iPhone, múi giờ Việt Nam). Mạng ngoài bị chặn trong lúc test; giá Apps Script được giả lập, nên test không phụ thuộc Internet hay dữ liệu thật.
+- Chạy trên máy: `cd tests && npm ci && npx playwright install chromium && npx playwright test` (cần Node 18+ và Python 3; tự mở server ở cổng 8765).
+- GitHub tự chạy mỗi lần push lên `main` (`.github/workflows/test.yml`). Xem kết quả ở tab **Actions** của repo; nếu đỏ, tải "playwright-report" để xem chi tiết.
+- Đang kiểm tra: app mở không lỗi JS; giá vốn gồm phí mua, thuế cổ tức không vào giá vốn; bán theo giá vốn bình quân (giá vốn TB phần còn giữ không đổi, số lượng tròn, không đụng lần mua sau ngày bán, `costAdjust`, bán nhiều lần, chặn bán quá số giữ), tính lại dữ liệu cũ đúng một lần; thuế cổ phiếu thưởng khi bán (bán qua màn Bán, giá dưới mệnh giá, không tính hai lần, chuyển dữ liệu cũ); số cổ phiếu giữ vào một ngày; tự lấy giá khi mở app (quy tắc thời gian, không ghi database, giữ giá khi dữ liệu đám mây về, giá tay được ưu tiên); nhập crypto từ Binance (.zip / .csv, 2 kiểu cột, phí BTC/USDT/BNB, P2P mua coin bằng VND + tỷ giá USDT, gộp theo ngày, bỏ qua giao dịch đã nhập, chỉ có P2P, thiếu tỷ giá); số lượng crypto 8 số lẻ; phí Taker P2P trừ vào số coin; nhóm lọc mẫu không lọt vào dữ liệu thật + nút ✎; hoàn tác lần bán (trả lại đúng như trước khi bán, chỉ lần gần nhất, bán theo lần mua, lần bán cũ không có chi tiết, chỉ giữ `undo` ở lần gần nhất khi lưu); tự sao lưu (trước khi tính lại dữ liệu, không trùng, tối đa 3 bản, trước Thay toàn bộ nhóm / xóa toàn bộ, hiện trong Cài đặt); cổ tức chia đúng giữa phần còn giữ và phần đã bán, lãi/lỗ và lãi kép gồm cổ tức, giá trị không cộng cổ tức; Nhập nhanh (4 loại dòng, giá < 1000 ×1000, lỗi bán quá, phí mua %, không còn ghi chú "Nhập nhanh"); lấy giá (link mặc định, GET không header, ô nhập tay ghi đè); "Quy ra lãi kép" ẩn/hiện đúng; 12 ngày trang trí theo mùa + tên năm Can Chi.
+- Khi **cố ý** đổi cách tính: sửa đáp án trong test cùng lúc và ghi lý do ở mục 5. Khi sửa lỗi mới: thêm một test tái hiện lỗi đó.
+- Đã kiểm chứng bộ test bắt được lỗi: cố tình bỏ phí mua khỏi giá vốn và bỏ cổ tức khỏi lãi/lỗ thì 2 test báo đỏ đúng chỗ.
+- Thêm test cho hàm mới: hàm trong `<script>` chính là toàn cục, gọi được trong `page.evaluate`. Hàm `LUNAR()` nằm trong closure của `<head>` nên kiểm tra gián tiếp bằng `page.clock.setFixedTime` + class trên `<html>`.
+
