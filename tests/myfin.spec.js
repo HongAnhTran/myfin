@@ -1,0 +1,893 @@
+// Kiểm thử tự động MyFin — mỗi nhóm test ứng với một phần đã từng hỏng hoặc dễ hỏng.
+// Khi CỐ Ý đổi cách tính, hãy cập nhật đáp án ở đây và ghi lý do vào AGENTS.md.
+const { test, expect } = require('@playwright/test');
+const zlib = require('zlib');
+
+// Tạo file .zip (nén deflate) chứa 1 file CSV — giống file Binance xuất ra
+function makeZip(name, text) {
+  const data = Buffer.from(text, 'utf8');
+  const comp = zlib.deflateRawSync(data);
+  const crc = zlib.crc32(data);
+  const nameBuf = Buffer.from(name);
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(0, 6); local.writeUInt16LE(8, 8);
+  local.writeUInt32LE(crc, 14); local.writeUInt32LE(comp.length, 18); local.writeUInt32LE(data.length, 22);
+  local.writeUInt16LE(nameBuf.length, 26); local.writeUInt16LE(0, 28);
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(8, 10);
+  central.writeUInt32LE(crc, 16); central.writeUInt32LE(comp.length, 20); central.writeUInt32LE(data.length, 24);
+  central.writeUInt16LE(nameBuf.length, 28); central.writeUInt32LE(0, 42);
+  const localPart = Buffer.concat([local, nameBuf, comp]);
+  const centralPart = Buffer.concat([central, nameBuf]);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0); eocd.writeUInt16LE(1, 8); eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(centralPart.length, 12); eocd.writeUInt32LE(localPart.length, 16);
+  return Buffer.concat([localPart, centralPart, eocd]);
+}
+
+// Mở app với mạng ngoài bị chặn (Firebase, API giá...) để test ổn định, không phụ thuộc Internet.
+// prices: nếu truyền vào, giả lập Apps Script trả JSON giá này.
+async function openApp(page, { prices = null, onPriceRequest = null } = {}) {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route('**/*', (route) => {
+    const url = route.request().url();
+    if (url.startsWith('http://localhost:8765/')) return route.continue();
+    if (prices && url.startsWith('https://script.google.com/')) {
+      if (onPriceRequest) onPriceRequest(route.request());
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify({ ok: true, prices })
+      });
+    }
+    return route.abort();
+  });
+  await page.goto('/index.html');
+  await page.waitForFunction(() => typeof evaluateAsset === 'function' && typeof store === 'object');
+  // Dữ liệu sạch cho mỗi test
+  await page.evaluate(() => {
+    autoPriceBusy = true;          // tắt lấy giá ngầm khi mở app trong lúc test (test nào cần sẽ bật lại)
+    try { localStorage.removeItem(LIVE_PRICE_CACHE_KEY); localStorage.removeItem(AUTO_BACKUP_KEY); } catch (_) {}
+    store.assets = [];
+    store.transactions = [];
+    store.salesHistory = [];
+    store.customPriceApiUrl = '';
+  });
+  return errors;
+}
+
+// Hàm tạo ngày "n ngày trước hôm nay" (chạy trong trình duyệt)
+const DATE_HELPER = `
+  window.__d = (n) => { const x = new Date(DEFAULT_TODAY + 'T00:00:00'); x.setDate(x.getDate() - n);
+    return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  window.__stock = (id, lots, dividends = [], price = 10000) => ({ id, name: id, ticker: id, channel: 'co_phieu', unit: 'CP', marketPrice: price, lots, dividends });
+`;
+
+test.describe('Khởi động', () => {
+  test('mở app không có lỗi JavaScript', async ({ page }) => {
+    const errors = await openApp(page);
+    await page.evaluate(() => { renderAll(); renderPortfolioTab(); });
+    await expect(page).toHaveTitle(/MyFin/);
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('Giá vốn', () => {
+  test('giá vốn gồm phí mua; thuế cổ tức không cộng vào giá vốn', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate((h) => {
+      eval(h);
+      const a = __stock('AAA', [{ id: 'l1', date: __d(100), quantity: 100, unitPrice: 20000, fee: 600 }],
+        [{ id: 'v1', type: 'cash', date: __d(50), net: 9500, tax: 500 }]);
+      store.assets = [a];
+      const e = evaluateAsset(a);
+      return { totalCost: e.totalCost, avgCost: e.avgCost };
+    }, DATE_HELPER);
+    expect(r.totalCost).toBe(2000600);
+    expect(r.avgCost).toBeCloseTo(20006, 6);
+  });
+});
+
+test.describe('Bán: giá vốn bình quân như TCBS', () => {
+  const lots3 = `[
+    { id: 'l1', date: __d(300), quantity: 100, unitPrice: 10000, fee: 0 },
+    { id: 'l2', date: __d(200), quantity: 100, unitPrice: 12000, fee: 0 },
+    { id: 'l3', date: __d(10), quantity: 100, unitPrice: 15000, fee: 0 }
+  ]`;
+
+  test('giá vốn bán = giá vốn TB × số lượng; số lượng trừ từ lần mua cũ nhất, vẫn tròn; không đụng lần mua sau ngày bán', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(([h, l]) => {
+      eval(h);
+      const a = __stock('FPT', eval(l));
+      store.assets = [a];
+      const res = applySellCore(a, __d(50), 150, 'avg');
+      const e = evaluateAsset(a);
+      return { res, lots: a.lots.map((x) => ({ id: x.id, q: x.quantity, b: x.boughtQty })), adj: a.costAdjust, totalCost: e.totalCost, qty: e.totalQty };
+    }, [DATE_HELPER, lots3]);
+    expect(r.res.err).toBeFalsy();
+    expect(r.res.costBasis).toBe(150 * 11000);                 // TB của 2 lần mua trước ngày bán = 11.000
+    expect(r.lots).toEqual([{ id: 'l2', q: 50, b: 100 }, { id: 'l3', q: 100, b: undefined }]);
+    expect(r.adj).toBe(-50000);
+    expect(r.totalCost).toBe(50 * 11000 + 100 * 15000);        // phần còn giữ vẫn ở giá TB 11.000 + lần mua sau
+    expect(r.qty).toBe(150);
+  });
+
+  test('bán nhiều lần: giá vốn TB của phần còn giữ không đổi sau mỗi lần bán', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(([h, l]) => {
+      eval(h);
+      const a = __stock('FPT', eval(l).slice(0, 2));
+      store.assets = [a];
+      const c1 = applySellCore(a, __d(50), 30, 'avg').costBasis;
+      const c2 = applySellCore(a, __d(40), 70, 'avg').costBasis;
+      const e = evaluateAsset(a);
+      const c3 = applySellCore(a, __d(30), 100, 'avg').costBasis;
+      return { c1, c2, avgAfter: e.avgCost, c3, lotsLeft: a.lots.length, adj: a.costAdjust };
+    }, [DATE_HELPER, lots3]);
+    expect(r.c1).toBe(30 * 11000);
+    expect(r.c2).toBe(70 * 11000);
+    expect(r.avgAfter).toBeCloseTo(11000, 6);
+    expect(r.c3).toBe(100 * 11000);
+    expect(r.lotsLeft).toBe(0);
+    expect(r.adj).toBe(0);
+  });
+
+  test('không cho bán nhiều hơn số đang giữ tại ngày bán', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate((h) => {
+      eval(h);
+      const a = __stock('FPT', [
+        { id: 'l1', date: __d(300), quantity: 100, unitPrice: 10000, fee: 0 },
+        { id: 'l2', date: __d(10), quantity: 100, unitPrice: 15000, fee: 0 }
+      ]);
+      store.assets = [a];
+      const res = applySellCore(a, __d(50), 150, 'avg');
+      return { err: res.err, total: a.lots.reduce((s, l) => s + l.quantity, 0) };
+    }, DATE_HELPER);
+    expect(r.err).toBeTruthy();
+    expect(r.total).toBe(200);
+  });
+
+  test('dữ liệu cũ (bán kiểu FIFO) được tính lại một lần theo giá vốn bình quân, cập nhật Thu chi', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      // Trạng thái sau khi bán 150 kiểu FIFO cũ: hết lần mua 1, lần mua 2 còn 50
+      const raw = {
+        assets: [{ id: 'A1', name: 'FPT', ticker: 'FPT', channel: 'co_phieu', unit: 'CP', marketPrice: 13000, lots: [
+          { id: 'l2', date: '2026-02-01', quantity: 50, boughtQty: 100, unitPrice: 12000, fee: 0 },
+          { id: 'l3', date: '2026-06-01', quantity: 100, unitPrice: 15000, fee: 0 }
+        ] }],
+        salesHistory: [{ id: 's1', assetId: 'A1', channel: 'co_phieu', date: '2026-05-01', quantity: 150, costBasis: 1600000, sellTotal: 1950000, realizedPnL: 350000, txId: 't1' }],
+        transactions: [{ id: 't1', date: '2026-05-01', type: 'income', category: 'dau_tu', amount: 350000, note: 'Chốt lời 150 CP FPT' }],
+        wealthHistory: []
+      };
+      const m = migrateStoreIfNeeded(JSON.parse(JSON.stringify(raw)));
+      const again = migrateStoreIfNeeded(JSON.parse(JSON.stringify(m)));
+      store.assets = m.assets; store.salesHistory = m.salesHistory; store.transactions = m.transactions;
+      const e = evaluateAsset(m.assets[0]);
+      return {
+        cost: m.salesHistory[0].costBasis, pnl: m.salesHistory[0].realizedPnL,
+        tx: m.transactions.find((t) => t.id === 't1').amount, adj: m.assets[0].costAdjust,
+        remaining: e.totalCost, flag: m.costMethod, stable: again.salesHistory[0].costBasis === m.salesHistory[0].costBasis && again.assets[0].costAdjust === m.assets[0].costAdjust
+      };
+    });
+    expect(r.cost).toBe(1650000);       // 150 × 11.000
+    expect(r.pnl).toBe(300000);
+    expect(r.tx).toBe(300000);
+    expect(r.adj).toBe(-50000);
+    expect(r.remaining).toBe(50 * 11000 + 100 * 15000);
+    expect(r.flag).toBe('avg_v1');
+    expect(r.stable).toBe(true);        // chạy lại không tính lại lần nữa
+  });
+});
+
+test.describe('Thuế cổ phiếu thưởng (trừ khi bán, như TCBS)', () => {
+  const setupBonus = `
+    store.assets = [__stock('FPT', [
+      { id: 'l1', date: __d(300), quantity: 100, unitPrice: 10000, fee: 0 },
+      { id: 'lb', date: __d(200), quantity: 10, unitPrice: 0, note: 'Cổ tức cổ phiếu' }
+    ], [{ id: 'dv1', type: 'stock', date: __d(200), qty: 10, lotId: 'lb' }])];
+    store.salesHistory = []; store.transactions = [];
+  `;
+  async function sellViaForm(page, qty, price, daysAgo) {
+    return page.evaluate(async ([q, p, n]) => {
+      openSellAssetModal('FPT');
+      document.getElementById('sellQtyInput').value = String(q);
+      document.getElementById('sellPriceInput').value = String(p);
+      document.getElementById('sellFeePctInput').value = '0';
+      const iso = __d(n);
+      document.getElementById('sellDateInput').value = iso;
+      document.getElementById('sellDateDisplay').value = iso.split('-').reverse().join('/');
+      updateSellPreview();
+      const preview = document.getElementById('sellPreviewBox').textContent;
+      document.getElementById('sellAssetForm').requestSubmit();
+      await new Promise((r) => setTimeout(r, 200));
+      const s = store.salesHistory[0];
+      return { preview, tax: s.bonusTax, taxQty: s.bonusTaxQty, cost: s.costBasis, total: s.sellTotal, pnl: s.realizedPnL };
+    }, [qty, price, daysAgo]);
+  }
+
+  test('lần bán đầu sau khi nhận CP thưởng trừ 5% mệnh giá cho số CP thưởng; lần sau không trừ nữa', async ({ page }) => {
+    const errors = await openApp(page);
+    await page.evaluate(([h, s]) => { eval(h); eval(s); }, [DATE_HELPER, setupBonus]);
+    const s1 = await sellViaForm(page, 20, 12000, 100);
+    expect(s1.preview).toContain('Thuế CP thưởng');
+    expect(s1.taxQty).toBe(10);
+    expect(s1.tax).toBe(5000);                                  // 10 cp × 10.000 × 5%
+    expect(s1.cost).toBe(Math.round(20 * (1000000 / 110) * 100) / 100);
+    expect(s1.total).toBe(20 * 12000 - 5000);
+    expect(s1.pnl).toBeCloseTo(s1.total - s1.cost, 2);         // lãi/lỗ đã chốt đã trừ thuế
+    const s2 = await sellViaForm(page, 20, 12000, 50);
+    expect(s2.taxQty).toBe(0);
+    expect(s2.tax).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('giá bán thấp hơn mệnh giá thì tính thuế theo giá bán', async ({ page }) => {
+    await openApp(page);
+    await page.evaluate(([h, s]) => { eval(h); eval(s); }, [DATE_HELPER, setupBonus]);
+    const s1 = await sellViaForm(page, 5, 6000, 100);
+    expect(s1.taxQty).toBe(5);
+    expect(s1.tax).toBe(5 * 6000 * 0.05);
+  });
+
+  test('nhận CP thưởng không còn cộng 500 đ/cp vào giá vốn (tránh trừ thuế hai lần)', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(([h, s]) => {
+      eval(h); eval(s);
+      return { checkbox: !!document.getElementById('divReserveStockTaxCheck'), cost: evaluateAsset(store.assets[0]).totalCost };
+    }, [DATE_HELPER, setupBonus]);
+    expect(r.checkbox).toBe(false);
+    expect(r.cost).toBe(1000000);
+  });
+
+  test('dữ liệu cũ: bỏ dự phòng 500 đ/cp, trừ thuế vào lần bán cũ, cập nhật Thu chi, chạy đúng một lần', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      const raw = {
+        costMethod: 'avg_v1',
+        assets: [{ id: 'A1', name: 'FPT', ticker: 'FPT', channel: 'co_phieu', unit: 'CP', marketPrice: 12000, lots: [
+          { id: 'l1', date: '2026-01-01', quantity: 80, boughtQty: 100, unitPrice: 10000 },
+          { id: 'lb', date: '2026-03-01', quantity: 10, unitPrice: 500, note: 'Cổ tức cổ phiếu (dự phòng thuế 5%)' }
+        ], dividends: [{ id: 'dv1', type: 'stock', date: '2026-03-01', qty: 10, lotId: 'lb' }] }],
+        salesHistory: [{ id: 's1', assetId: 'A1', channel: 'co_phieu', date: '2026-04-01', quantity: 20, costBasis: 200000, sellFee: 0, sellTotal: 240000, realizedPnL: 40000, txId: 't1' }],
+        transactions: [{ id: 't1', date: '2026-04-01', type: 'income', category: 'dau_tu', amount: 40000, note: 'Chốt lời 20 CP FPT' }],
+        wealthHistory: []
+      };
+      const m = migrateStoreIfNeeded(JSON.parse(JSON.stringify(raw)));
+      const again = migrateStoreIfNeeded(JSON.parse(JSON.stringify(m)));
+      return {
+        lotPrice: m.assets[0].lots.find((l) => l.id === 'lb').unitPrice,
+        tax: m.salesHistory[0].bonusTax, total: m.salesHistory[0].sellTotal, pnl: m.salesHistory[0].realizedPnL,
+        tx: m.transactions.find((t) => t.id === 't1').amount, flag: m.bonusTaxMethod,
+        stable: again.salesHistory[0].sellTotal === m.salesHistory[0].sellTotal
+      };
+    });
+    expect(r.lotPrice).toBe(0);
+    expect(r.tax).toBe(5000);
+    expect(r.total).toBe(235000);
+    expect(r.pnl).toBe(35000);
+    expect(r.tx).toBe(35000);
+    expect(r.flag).toBe('on_sell_v1');
+    expect(r.stable).toBe(true);
+  });
+});
+
+test.describe('Hoàn tác lần bán', () => {
+  const setup = `
+    store.assets = [__stock('FPT', [
+      { id: 'l1', date: __d(300), quantity: 100, unitPrice: 10000, fee: 300 },
+      { id: 'l2', date: __d(200), quantity: 100, unitPrice: 12000, fee: 360 }
+    ])];
+    store.salesHistory = []; store.transactions = []; store.cashBalance = 1000000;
+  `;
+  async function sell(page, qty, daysAgo, lot = 'avg') {
+    return page.evaluate(async ([q, n, lotMode]) => {
+      openSellAssetModal('FPT');
+      document.getElementById('sellLotSelect').value = lotMode;
+      document.getElementById('sellQtyInput').value = String(q);
+      document.getElementById('sellPriceInput').value = '13000';
+      const iso = __d(n);
+      document.getElementById('sellDateInput').value = iso;
+      document.getElementById('sellDateDisplay').value = iso.split('-').reverse().join('/');
+      document.getElementById('sellAddProceedsToCashCheck').checked = true;
+      document.getElementById('sellAssetForm').requestSubmit();
+      await new Promise((r) => setTimeout(r, 150));
+      return store.salesHistory[0].id;
+    }, [qty, daysAgo, lot]);
+  }
+  const snap = `(() => JSON.stringify({
+    lots: store.assets[0].lots.map((l) => ({ id: l.id, q: l.quantity, f: l.fee, p: l.unitPrice, d: l.date })).sort((a, b) => a.id.localeCompare(b.id)),
+    adj: Number(store.assets[0].costAdjust) || 0, cash: store.cashBalance, tx: store.transactions.length, sales: store.salesHistory.length,
+    cost: evaluateAsset(store.assets[0]).totalCost }))()`;
+
+  test('hoàn tác trả lại đúng như trước khi bán (cổ phiếu, phí, giá vốn, Thu chi, Tiền mặt)', async ({ page }) => {
+    const errors = await openApp(page);
+    const before = await page.evaluate(([h, s, sn]) => { eval(h); eval(s); return eval(sn); }, [DATE_HELPER, setup, snap]);
+    const saleId = await sell(page, 150, 50);
+    const mid = await page.evaluate((sn) => eval(sn), snap);
+    expect(mid).not.toBe(before);
+    const after = await page.evaluate(([id, sn]) => { const r = undoSaleCore(id); return { r, s: eval(sn) }; }, [saleId, snap]);
+    expect(after.r.ok).toBe(true);
+    expect(JSON.parse(after.s)).toEqual(JSON.parse(before));
+    expect(errors).toEqual([]);
+  });
+
+  test('chỉ hoàn tác được lần bán gần nhất; nút chỉ hiện ở lần đó', async ({ page }) => {
+    await openApp(page);
+    await page.evaluate(([h, s]) => { eval(h); eval(s); }, [DATE_HELPER, setup]);
+    const first = await sell(page, 30, 50);
+    const second = await sell(page, 40, 20);
+    const r = await page.evaluate(([a, b]) => ({
+      older: undoSaleCore(a).err || '',
+      buttons: (renderSalesListHtml(store.assets[0]).match(/promptUndoSale\(/g) || []).length,
+      latest: getLatestSaleIdOfAsset('FPT') === b
+    }), [first, second]);
+    expect(r.older).toMatch(/gần nhất/);
+    expect(r.buttons).toBe(1);
+    expect(r.latest).toBe(true);
+  });
+
+  test('hoàn tác bán theo một lần mua cụ thể', async ({ page }) => {
+    await openApp(page);
+    const before = await page.evaluate(([h, s, sn]) => { eval(h); eval(s); return eval(sn); }, [DATE_HELPER, setup, snap]);
+    const id = await sell(page, 100, 50, 'l2');
+    const after = await page.evaluate(([i, sn]) => { undoSaleCore(i); return eval(sn); }, [id, snap]);
+    expect(JSON.parse(after)).toEqual(JSON.parse(before));
+  });
+
+  test('lần bán cũ chưa có thông tin chi tiết: trả lại cổ phiếu theo giá vốn lúc bán, không đụng Tiền mặt', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate((h) => {
+      eval(h);
+      store.assets = [__stock('FPT', [{ id: 'l2', date: __d(200), quantity: 50, boughtQty: 100, unitPrice: 12000 }])];
+      store.salesHistory = [{ id: 's1', assetId: 'FPT', channel: 'co_phieu', date: __d(50), quantity: 150, costBasis: 1650000, sellTotal: 1950000, realizedPnL: 300000, txId: 't1' }];
+      store.transactions = [{ id: 't1', date: __d(50), type: 'income', category: 'dau_tu', amount: 300000, note: 'Chốt lời' }];
+      store.cashBalance = 777;
+      const res = undoSaleCore('s1');
+      const e = evaluateAsset(store.assets[0]);
+      return { res, qty: e.totalQty, cost: e.totalCost, cash: store.cashBalance, tx: store.transactions.length };
+    }, DATE_HELPER);
+    expect(r.res.ok).toBe(true);
+    expect(r.res.hadCashInfo).toBe(false);
+    expect(r.qty).toBe(200);
+    expect(r.cost).toBe(50 * 12000 + 1650000);
+    expect(r.cash).toBe(777);
+    expect(r.tx).toBe(0);
+  });
+
+  test('database nhẹ: chỉ lần bán gần nhất mỗi mã giữ thông tin hoàn tác khi lưu', async ({ page }) => {
+    await openApp(page);
+    await page.evaluate(([h, s]) => { eval(h); eval(s); }, [DATE_HELPER, setup]);
+    await sell(page, 30, 50);
+    await sell(page, 40, 20);
+    const r = await page.evaluate(() => compactStoreForSave(store).salesHistory.map((x) => Boolean(x.undo)));
+    expect(r).toEqual([true, false]);
+  });
+});
+
+test.describe('Tự sao lưu trên máy', () => {
+  test('lưu bản sao trước khi app tính lại dữ liệu; không lưu trùng; tối đa 3 bản', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      const raw = { assets: [{ id: 'A', name: 'FPT', channel: 'co_phieu', unit: 'CP', lots: [] }], salesHistory: [], transactions: [], wealthHistory: [] };
+      migrateStoreIfNeeded(JSON.parse(JSON.stringify(raw)));
+      migrateStoreIfNeeded(JSON.parse(JSON.stringify(raw)));
+      const one = readAutoBackups();
+      const migrated = migrateStoreIfNeeded(JSON.parse(JSON.stringify(raw)));
+      migrateStoreIfNeeded(JSON.parse(JSON.stringify(migrated)));     // đã cập nhật rồi → không sao lưu
+      const stillOne = readAutoBackups().length;
+      for (let i = 0; i < 5; i++) saveAutoBackup({ ...raw, transactions: [{ id: 't' + i }] }, 'x' + i);
+      return { n1: one.length, reason: one[0].reason, data: JSON.parse(one[0].json).assets[0].id, stillOne, max: readAutoBackups().length, newest: readAutoBackups()[0].reason };
+    });
+    expect(r.n1).toBe(1);
+    expect(r.reason).toMatch(/cập nhật cách tính/);
+    expect(r.data).toBe('A');
+    expect(r.stillOne).toBe(1);
+    expect(r.max).toBe(3);
+    expect(r.newest).toBe('x4');
+  });
+
+  test('lưu bản sao trước khi "Thay toàn bộ nhóm" và xóa toàn bộ; hiện trong Cài đặt', async ({ page }) => {
+    const errors = await openApp(page);
+    const r = await page.evaluate(async () => {
+      store.assets = [{ id: 'A', name: 'Cổ phiếu HPG', ticker: 'HPG', channel: 'co_phieu', unit: 'CP', marketPrice: 1, lots: [{ id: 'l', date: '2026-01-01', quantity: 10, unitPrice: 20000 }] }];
+      openBulkImportModal();
+      document.getElementById('biChannel').value = 'co_phieu';
+      biOnChannelChange && biOnChannelChange();
+      document.querySelector('input[name="biMode"][value="replace"]').checked = true;
+      document.getElementById('biText').value = 'TCB; Mua; 100; 20000; 01/03/2026';
+      biRender();
+      await biSubmit();
+      await new Promise((res) => setTimeout(res, 100));
+      document.getElementById('confirmOkBtn')?.onclick && !document.getElementById('confirmModal').classList.contains('hidden') && document.getElementById('confirmOkBtn').onclick();
+      const afterReplace = readAutoBackups().map((b) => b.reason);
+      promptClearAllData();
+      document.getElementById('confirmOkBtn').onclick();
+      openSettingsModal();
+      return { afterReplace, all: readAutoBackups().map((b) => b.reason), listed: document.querySelectorAll('#autoBackupList button').length };
+    });
+    expect(r.afterReplace.join('|')).toMatch(/thay toàn bộ nhóm/);
+    expect(r.all[0]).toMatch(/xóa toàn bộ/);
+    expect(r.listed).toBe(r.all.length);
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('Nhập crypto từ file Binance', () => {
+  const TRADES = [
+    '"Date(UTC+7)","Pair","Side","Price","Executed","Amount","Fee"',
+    '"2026-12-05 08:29:03","BTCUSDT","BUY","50,000.00","0.0005BTC","25USDT","0.0000005BTC"',
+    '"2026-12-05 08:28:52","BTCUSDT","BUY","50,000.00","0.001BTC","50USDT","0.000001BTC"',
+    '"2026-11-20 10:00:00","ETHUSDT","BUY","3,000","0.1ETH","300USDT","0.225USDT"',
+    '"2026-11-21 09:00:00","ETHBTC","BUY","0.034","0.01ETH","0.00034BTC","0.00000034BTC"',
+    '"2026-11-22 09:00:00","SOLFDUSD","BUY","200","1SOL","200FDUSD","0.00025BNB"',
+    '"2026-11-25 10:00:00","ETHUSDT","SELL","3,200","0.05ETH","160USDT","0.16USDT"'
+  ].join('\n');
+  const P2P = [
+    'Order Number,Order Type,Asset Type,Fiat Type,Total Price,Price,Quantity,Counterparty,Status,Created Time',
+    '1,Buy,USDT,VND,"2,630,000","26,300",100,a,Completed,2026-11-01 10:00:00',
+    '2,Buy,USDT,VND,"1,327,500","26,550",50,b,Completed,2026-11-10 10:00:00',
+    '3,Sell,USDT,VND,"500,000","26,700",18.7,c,Completed,2026-11-12 10:00:00',
+    '4,Buy,USDT,VND,"999,999","27,000",37,d,Cancelled,2026-11-13 10:00:00',
+    '5,Buy,BTC,VND,"3,000,000","1,500,000,000",0.002,e,Completed,2026-12-05 19:53:00'
+  ].join('\n');
+
+  async function setup(page) {
+    const errors = await openApp(page);
+    await page.evaluate(() => { openBulkImportModal(); document.getElementById('biChannel').value = 'crypto'; biOnChannelChange(); });
+    return errors;
+  }
+
+  test('đọc file .zip Binance + P2P: gộp lệnh theo ngày, trừ phí bằng coin, quy đổi theo giá P2P, bỏ cặp chưa hỗ trợ', async ({ page }) => {
+    const errors = await setup(page);
+    await page.setInputFiles('#biBnP2pFile', { name: 'p2p.csv', mimeType: 'text/csv', buffer: Buffer.from(P2P) });
+    await page.waitForFunction(() => document.getElementById('biBnRate').value !== '');
+    await page.setInputFiles('#biBnFile', { name: 'Spot_Trade_History.zip', mimeType: 'application/zip', buffer: makeZip('Spot Trade History.csv', TRADES) });
+    await page.waitForFunction(() => biBinance && biBinance.trades.length > 0);
+    const r = await page.evaluate(() => ({
+      rate: document.getElementById('biBnRate').value,
+      rows: biRows.map((x) => ({ k: x.kind, t: x.ticker, q: x.qty, p: Math.round(x.price), f: Math.round(x.feeAbs), d: x.date, err: x.err })),
+      unsupported: biBinance.unsupported,
+      status: document.getElementById('biBnStatus').textContent,
+      btn: document.getElementById('biSubmit').disabled
+    }));
+    expect(r.rate).toBe('26,383');                     // (2.630.000 + 1.327.500) / 150 USDT, bỏ lệnh bán và lệnh hủy
+    expect(r.unsupported).toEqual({ 'ETH/BTC': 1 });
+    const rate = 26383;
+    expect(r.rows).toEqual([
+      { k: 'buy', t: 'ETH', q: 0.1, p: Math.round(3000 * rate), f: Math.round(0.225 * rate), d: '2026-11-20', err: '' },
+      { k: 'buy', t: 'SOL', q: 1, p: Math.round(200 * rate), f: Math.round(200 * 0.00075 * rate), d: '2026-11-22', err: '' },
+      { k: 'sell', t: 'ETH', q: 0.05, p: Math.round(3200 * rate), f: Math.round(0.16 * rate), d: '2026-11-25', err: '' },
+      // Cùng ngày 05/12: 2 lệnh Spot (USDT, quy đổi) + 1 lệnh mua BTC trực tiếp bằng VND qua P2P -> gộp 1 dòng
+      { k: 'buy', t: 'BTC', q: 0.0034985, p: Math.round((3000000 + 75 * rate) / 0.0034985), f: 0, d: '2026-12-05', err: '' }
+    ]);
+    expect(r.status).toMatch(/5 lệnh khớp → 4 dòng/);
+    expect(r.status).toMatch(/BNB/);
+    expect(r.status).toMatch(/1 lệnh mua\/bán coin trực tiếp bằng VND/);
+    expect(r.btn).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test('nhập vào danh mục: số lượng 8 số lẻ, đơn vị là mã coin, giá vốn gồm phí; nhập lại file cũ thì tự bỏ qua', async ({ page }) => {
+    await setup(page);
+    await page.evaluate(() => { document.getElementById('biBnRate').value = '26,000'; biBnRateManual = true; });
+    await page.setInputFiles('#biBnFile', { name: 'a.zip', mimeType: 'application/zip', buffer: makeZip('a.csv', TRADES) });
+    await page.waitForFunction(() => biBinance && biBinance.trades.length > 0);
+    const r = await page.evaluate(async () => {
+      await biSubmit();
+      const btc = store.assets.find((a) => a.ticker === 'BTC');
+      const eth = store.assets.find((a) => a.ticker === 'ETH');
+      const eb = evaluateAsset(btc), ee = evaluateAsset(eth);
+      openBulkImportModal(); document.getElementById('biChannel').value = 'crypto'; biOnChannelChange();
+      return { btcQty: eb.totalQty, btcUnit: btc.unit, btcCost: eb.totalCost, ethQty: ee.totalQty, sales: store.salesHistory.length, synced: btc.bnSyncedAt };
+    });
+    expect(r.btcQty).toBe(0.0014985);
+    expect(r.btcUnit).toBe('BTC');
+    expect(r.btcCost).toBeCloseTo(75 * 26000, 0);
+    expect(r.ethQty).toBe(0.05);
+    expect(r.sales).toBe(1);
+    expect(r.synced).toBe('2026-12-05 08:29:03');
+    await page.evaluate(() => { document.getElementById('biBnRate').value = '26,000'; biBnRateManual = true; });
+    await page.setInputFiles('#biBnFile', { name: 'a.zip', mimeType: 'application/zip', buffer: makeZip('a.csv', TRADES) });
+    await page.waitForFunction(() => biBinance && biBinance.trades.length > 0);
+    const again = await page.evaluate(() => ({ rows: biRows.length, skipped: biBinance.skipped, btn: document.getElementById('biSubmit').disabled }));
+    expect(again).toEqual({ rows: 0, skipped: 5, btn: true });
+  });
+
+  test('định dạng cột khác (giờ UTC, cột Fee Coin riêng) và file .csv thường cũng đọc được', async ({ page }) => {
+    await setup(page);
+    await page.evaluate(() => { document.getElementById('biBnRate').value = '25,000'; biBnRateManual = true; });
+    const csv = 'Date(UTC),Pair,Base Asset,Quote Asset,Type,Price,Amount,Total,Fee,Fee Coin\n2026-12-04 20:00:00,BTCUSDT,BTC,USDT,BUY,50000,0.002,100,0.1,USDT\n';
+    await page.setInputFiles('#biBnFile', { name: 'trade.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+    await page.waitForFunction(() => biBinance && biBinance.trades.length > 0);
+    const r = await page.evaluate(() => biRows.map((x) => ({ t: x.ticker, q: x.qty, d: x.date, f: x.feeAbs, p: x.price })));
+    expect(r).toEqual([{ t: 'BTC', q: 0.002, d: '2026-12-05', f: 2500, p: 50000 * 25000 }]);
+  });
+
+  test('chỉ có file P2P: lệnh mua coin bằng VND nhập thẳng, không cần tỷ giá; mốc P2P riêng với Spot', async ({ page }) => {
+    await setup(page);
+    await page.route('https://api.coingecko.com/**', (r) => r.abort());
+    const p2pOnly = 'Order Number,Order Type,Asset Type,Fiat Type,Total Price,Price,Quantity,Status,Created Time\n9,Buy,BTC,VND,"3,000,000","1,500,000,000",0.002,Completed,2026-12-05 19:53:00\n';
+    await page.setInputFiles('#biBnP2pFile', { name: 'c2c.csv', mimeType: 'text/csv', buffer: Buffer.from(p2pOnly) });
+    await page.waitForFunction(() => biBinance && biBinanceAllTrades().length > 0);
+    const r = await page.evaluate(async () => {
+      const rows = biRows.map((x) => ({ t: x.ticker, q: x.qty, p: Math.round(x.price), err: x.err, note: x.note }));
+      await biSubmit();
+      const btc = store.assets.find((a) => a.ticker === 'BTC');
+      return { rows, cost: evaluateAsset(btc).totalCost, p2pMark: btc.bnP2pSyncedAt, spotMark: btc.bnSyncedAt || '' };
+    });
+    expect(r.rows).toEqual([{ t: 'BTC', q: 0.002, p: 1500000000, err: '', note: 'P2P' }]);
+    expect(r.cost).toBeCloseTo(3000000, 0);
+    expect(r.p2pMark).toBe('2026-12-05 19:53:00');
+    expect(r.spotMark).toBe('');
+  });
+
+  test('P2P: phí Taker (tính bằng coin) bị trừ vào số coin nhận; lệnh hủy bị bỏ qua', async ({ page }) => {
+    await setup(page);
+    const csv = 'Order Number,Order Type,Asset,Fiat Type,Total Price,Price,Quantity,Exchange rate,Maker Fee,Taker Fee,Counterparty,Status,Created Time\n'
+      + '1,Buy,USDT,VND,5000000,27000,185.2,,,0.07,x,Completed,2026-11-01 10:00:00\n'
+      + '2,Buy,BTC,VND,2000000,2000000000,0.001,0,,0,y,System cancelled,2026-11-02 10:00:00\n'
+      + '3,Buy,ETH,VND,1000000,50000000,0.02,,,0,z,Completed,2026-11-03 10:00:00\n';
+    await page.setInputFiles('#biBnP2pFile', { name: 'c2c.zip', mimeType: 'application/zip', buffer: makeZip('Binance-C2C-Order-History.csv', csv) });
+    await page.waitForFunction(() => biBinance && biBinance.p2p);
+    const r = await page.evaluate(() => ({ rate: biBinance.p2p.rate, usdt: biBinance.p2p.usdt, rows: biRows.map((x) => [x.ticker, x.qty, Math.round(x.price), x.date]) }));
+    expect(r.usdt).toBeCloseTo(185.13, 6);
+    expect(r.rate).toBeCloseTo(5000000 / 185.13, 1);
+    expect(r.rows).toEqual([['ETH', 0.02, 50000000, '2026-11-03']]);
+  });
+
+  test('chưa có tỷ giá thì báo cần nhập, không cho bấm Nhập', async ({ page }) => {
+    await setup(page);
+    await page.route('https://api.coingecko.com/**', (r) => r.abort());
+    await page.setInputFiles('#biBnFile', { name: 'a.zip', mimeType: 'application/zip', buffer: makeZip('a.csv', TRADES) });
+    await page.waitForFunction(() => biBinance && biBinance.trades.length > 0);
+    const r = await page.evaluate(() => ({ err: biRows[0].err, btn: document.getElementById('biSubmit').disabled }));
+    expect(r.err).toMatch(/tỷ giá/);
+    expect(r.btn).toBe(true);
+  });
+});
+
+test.describe('Số lượng crypto nhỏ', () => {
+  test('giữ đủ 8 chữ số thập phân khi bán và hiển thị', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      const a = { id: 'B', name: 'BTC', ticker: 'BTC', channel: 'crypto', unit: 'BTC', marketPrice: 1e9, lots: [{ id: 'l', date: '2026-01-01', quantity: 0.0014985, unitPrice: 1.1e9 }] };
+      store.assets = [a];
+      const res = applySellCore(a, '2026-06-01', 0.0005, 'avg');
+      return { left: a.lots[0].quantity, shown: formatQty(a.lots[0].quantity), err: res.err || '' };
+    });
+    expect(r).toEqual({ left: 0.0009985, shown: '0.0009985', err: '' });
+  });
+});
+
+test.describe('Nhóm lọc Thu chi', () => {
+  test('dữ liệu thật không bị bù nhóm mẫu "Ăn nhà hàng"; nhóm mẫu cũ bị gỡ 1 lần; nhóm tự tạo giữ nguyên', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      const base = { assets: [], transactions: [{ id: 't', date: '2026-01-01', type: 'expense', category: 'an_uong', amount: 1, note: 'x' }], salesHistory: [], wealthHistory: [] };
+      const noFilters = migrateStoreIfNeeded(JSON.parse(JSON.stringify(base)));
+      const sample = { id: 'sf_nha_hang', name: 'Ăn nhà hàng', kw: 'nha hang, lau, nuong, buffet' };
+      const mine = { id: 'sf_x', name: 'Cà phê', kw: 'ca phe' };
+      const withSample = migrateStoreIfNeeded({ ...JSON.parse(JSON.stringify(base)), savedFilters: [sample, mine] });
+      const readded = migrateStoreIfNeeded({ ...withSample, savedFilters: [...withSample.savedFilters, { ...sample, kw: 'nha hang' }] });
+      return { a: noFilters.savedFilters, b: withSample.savedFilters.map((f) => f.id), c: readded.savedFilters.map((f) => f.id), flag: withSample.sampleFilterCleaned };
+    });
+    expect(r.a).toEqual([]);
+    expect(r.b).toEqual(['sf_x']);
+    expect(r.c).toEqual(['sf_x', 'sf_nha_hang']);   // người dùng tự sửa / tạo lại thì không gỡ nữa
+    expect(r.flag).toBe(true);
+  });
+
+  test('nhóm lọc tự tạo có nút ✎ để sửa / xóa ngay', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      store.savedFilters = [{ id: 'sf_x', name: 'Cà phê', kw: 'ca phe' }];
+      store.transactions = [{ id: 't', date: DEFAULT_TODAY, type: 'expense', category: 'an_uong', amount: 30000, note: 'Cà phê sáng' }];
+      switchTab('cashflow');
+      renderCashflowTab();
+      const btn = document.querySelector('#cfPurposeChips button[title="Sửa / xóa nhóm lọc"]');
+      if (btn) btn.click();
+      return { hasBtn: !!btn, formOpen: !document.getElementById('cfSavedFilterForm').classList.contains('hidden'), delVisible: !document.getElementById('cfSfDeleteBtn').classList.contains('hidden') };
+    });
+    expect(r).toEqual({ hasBtn: true, formOpen: true, delVisible: true });
+  });
+});
+
+test.describe('Số cổ phiếu đang giữ vào một ngày', () => {
+  test('tính cả phần đã bán sau ngày đó và bỏ phần mua sau ngày đó (dùng khi nhập cổ tức theo tiền/cổ phiếu)', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate((h) => {
+      eval(h);
+      const a = __stock('FPT', [
+        { id: 'l1', date: __d(200), quantity: 280, boughtQty: 300, unitPrice: 60000, fee: 0 },
+        { id: 'l2', date: __d(100), quantity: 30, unitPrice: 0, fee: 0 },
+        { id: 'l3', date: __d(5), quantity: 10, unitPrice: 50000, fee: 0 }
+      ]);
+      store.assets = [a];
+      store.salesHistory = [{ id: 's1', assetId: 'FPT', date: __d(30), quantity: 20 }];
+      return { before: getQtyHeldOnDate(a, __d(50)), afterSale: getQtyHeldOnDate(a, __d(20)), today: getQtyHeldOnDate(a, __d(0)) };
+    }, DATE_HELPER);
+    expect(r.before).toBe(330);      // 300 + 30, chưa bán, chưa mua lần 3
+    expect(r.afterSale).toBe(310);
+    expect(r.today).toBe(320);
+  });
+});
+
+test.describe('Cổ tức trong lãi/lỗ và lãi kép', () => {
+  const setup = `
+    const A = __stock('AAA', [{ id: 'a1', date: __d(365), quantity: 100, unitPrice: 10000, fee: 0 }],
+      [{ id: 'v1', type: 'cash', date: __d(182), net: 5000 }]);
+    const B = __stock('BBB', [{ id: 'b1', date: __d(400), quantity: 50, boughtQty: 100, unitPrice: 10000, fee: 0 }],
+      [{ id: 'v2', type: 'cash', date: __d(100), net: 5000 }]);
+    const C = __stock('CCC', [{ id: 'c1', date: __d(400), quantity: 50, boughtQty: 100, unitPrice: 10000, fee: 0 }],
+      [{ id: 'v3', type: 'cash', date: __d(200), net: 10000 }]);
+    const D = __stock('DDD', [], [{ id: 'v4', type: 'cash', date: __d(100), net: 3000 }]);
+    store.assets = [A, B, C, D];
+    store.salesHistory = [
+      { id: 's1', assetId: 'BBB', channel: 'co_phieu', date: __d(300), quantity: 50, realizedPnL: 0 },
+      { id: 's2', assetId: 'CCC', channel: 'co_phieu', date: __d(100), quantity: 50, realizedPnL: 0 },
+      { id: 's3', assetId: 'DDD', channel: 'co_phieu', date: __d(50), quantity: 100, realizedPnL: 1000 }
+    ];
+  `;
+
+  test('phần còn giữ + phần đã bán = đúng tổng cổ tức (không mất, không đếm hai lần)', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(([h, s]) => {
+      eval(h); eval(s);
+      const out = {};
+      store.assets.forEach((a) => {
+        const e = evaluateAsset(a);
+        out[a.id] = { held: e.divCash, sold: getSoldDividendParts(a).reduce((t, x) => t + x.amount, 0) };
+      });
+      return out;
+    }, [DATE_HELPER, setup]);
+    expect(r).toEqual({
+      AAA: { held: 5000, sold: 0 },      // chưa bán
+      BBB: { held: 5000, sold: 0 },      // bán TRƯỚC ngày nhận cổ tức
+      CCC: { held: 5000, sold: 5000 },   // bán một nửa SAU ngày nhận cổ tức
+      DDD: { held: 0, sold: 3000 }       // đã bán hết
+    });
+  });
+
+  test('lãi/lỗ gồm cổ tức; giá trị tài sản không cộng cổ tức', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(([h, s]) => {
+      eval(h); eval(s);
+      const e = evaluateAsset(store.assets[0]);
+      return { pnl: e.pnl, pnlTotal: e.pnlTotal, roiTotal: e.roiTotal, totalVal: e.totalVal, cagr: e.cagr };
+    }, [DATE_HELPER, setup]);
+    expect(r.pnl).toBe(0);
+    expect(r.pnlTotal).toBe(5000);
+    expect(r.roiTotal).toBeCloseTo(0.5, 6);
+    expect(r.totalVal).toBe(1000000);
+    expect(r.cagr).toBeCloseTo(0.5, 1);
+  });
+
+  test('màn hình tổng: lãi/lỗ tạm tính và đã chốt đều gồm cổ tức', async ({ page }) => {
+    const errors = await openApp(page);
+    const r = await page.evaluate(([h, s]) => {
+      eval(h); eval(s);
+      renderPortfolioTab();
+      const g = (id) => document.getElementById(id).textContent;
+      return { pnlLbl: g('pfTotalPnLLabel'), pnl: g('pfTotalPnL'), realLbl: g('pfRealizedLabel'), real: g('pfTotalRealizedPnL') };
+    }, [DATE_HELPER, setup]);
+    expect(r.pnlLbl).toBe('Lãi/lỗ (gồm cổ tức)');
+    expect(r.pnl).toContain('15,000');
+    expect(r.realLbl).toBe('Lãi/lỗ đã chốt (gồm cổ tức)');
+    expect(r.real).toContain('9,000');   // 1.000 chốt lời + 8.000 cổ tức của phần đã bán
+    expect(errors).toEqual([]);
+  });
+
+  test('lãi kép không có cổ tức giữ nguyên như cũ', async ({ page }) => {
+    await openApp(page);
+    const v = await page.evaluate(() => computeAnnualizedCagr([{ cost: 1000000, days: 365 }], 1100000));
+    expect(v).toBeCloseTo(10, 3);
+  });
+});
+
+test.describe('Nhập nhanh', () => {
+  async function parse(page, text, ch = 'co_phieu') {
+    return page.evaluate(([t, c]) => {
+      openBulkImportModal();
+      document.getElementById('biChannel').value = c;
+      biOnChannelChange && biOnChannelChange();
+      document.getElementById('biText').value = t;
+      return biParse();
+    }, [text, ch]);
+  }
+
+  test('đọc đúng Mua / Bán / Cổ tức / CP thưởng, giá < 1000 tự nhân 1000', async ({ page }) => {
+    await openApp(page);
+    const rows = await parse(page, [
+      'FPT; Mua; 100; 62.7; 01/03/2026',
+      'FPT; CP thưởng; 10; 22/09/2026',
+      'FPT; Bán; 20; 53100; 04/11/2026',
+      'FPT; Cổ tức; 294500; 30/11/2026'
+    ].join('\n'));
+    expect(rows.map((r) => [r.kind, r.ticker, r.qty, r.price, r.amount, r.date, r.err])).toEqual([
+      ['buy', 'FPT', 100, 62700, NaN, '2026-03-01', ''],
+      ['stock', 'FPT', 10, NaN, NaN, '2026-09-22', ''],
+      ['sell', 'FPT', 20, 53100, NaN, '2026-11-04', ''],
+      ['cash', 'FPT', NaN, NaN, 294500, '2026-11-30', '']
+    ]);
+  });
+
+  test('báo lỗi khi bán nhiều hơn số đang giữ', async ({ page }) => {
+    await openApp(page);
+    const rows = await parse(page, 'HPG; Mua; 100; 20000; 01/03/2026\nHPG; Bán; 150; 25000; 01/04/2026');
+    expect(rows[1].err).toMatch(/chỉ giữ/);
+  });
+
+  test('nhập xong: lần mua có phí mua theo %', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(async () => {
+      openBulkImportModal();
+      document.getElementById('biChannel').value = 'co_phieu';
+      biOnChannelChange && biOnChannelChange();
+      document.getElementById('biBuyFee').value = '0.03';
+      document.getElementById('biText').value = 'TCB; Mua; 1000; 20000; 01/03/2026';
+      biRender();
+      await biSubmit();
+      const a = store.assets.find((x) => x.ticker === 'TCB');
+      return a ? { qty: a.lots[0].quantity, fee: a.lots[0].fee, note: a.lots[0].note || '' } : null;
+    });
+    expect(r).not.toBeNull();
+    expect(r.qty).toBe(1000);
+    expect(r.fee).toBeCloseTo(6000, 2);
+    expect(r.note).not.toMatch(/Nhập nhanh/);
+  });
+});
+
+test.describe('Lấy giá (Apps Script)', () => {
+  test('dùng link mặc định, đọc data.prices, không gửi header (tránh CORS)', async ({ page }) => {
+    let seen = null;
+    await openApp(page, {
+      prices: { FPT: 45100, SJC_MIENG: 130000000, PNJ_NHAN: 12480000 },
+      onPriceRequest: (req) => { seen = req; }
+    });
+    const r = await page.evaluate(async () => {
+      const assets = [
+        { id: '1', channel: 'co_phieu', ticker: 'fpt' },
+        { id: '2', channel: 'vang', ticker: 'SJC' },
+        { id: '3', channel: 'vang', ticker: 'PNJ' },
+        { id: '4', channel: 'co_phieu', ticker: 'ZZZ' }
+      ];
+      return { map: await fetchLiveQuotesForAssets(assets, (a) => a.ticker), builtin: BUILTIN_LIVE_PRICE_API };
+    });
+    expect(r.builtin).toMatch(/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/);
+    expect(r.map).toEqual({ 1: 45100, 2: 130000000, 3: 12480000 });
+    expect(seen).not.toBeNull();
+    expect(seen.method()).toBe('GET');
+    expect(seen.url()).toContain('stocks=');
+    expect(Object.keys(seen.headers()).map((k) => k.toLowerCase())).not.toContain('content-type');
+  });
+
+  test('ô nhập tay ghi đè link mặc định', async ({ page }) => {
+    let url = '';
+    await openApp(page, { prices: { FPT: 1 }, onPriceRequest: (req) => { url = req.url(); } });
+    await page.evaluate(async () => {
+      store.customPriceApiUrl = 'https://script.google.com/macros/s/KHAC/exec';
+      await fetchLiveQuotesForAssets([{ id: '1', channel: 'co_phieu', ticker: 'FPT' }], (a) => a.ticker);
+    });
+    expect(url).toContain('/macros/s/KHAC/exec?');
+  });
+});
+
+test.describe('Tự lấy giá khi mở app (database nhẹ)', () => {
+  test('quy tắc lấy lại: trong giờ giao dịch 30 phút/lần, ngoài giờ tối đa 1 lần/ngày + sau giờ đóng cửa', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      const check = (nowStr, lastStr) => {
+        if (lastStr) localStorage.setItem(LIVE_PRICE_CACHE_KEY, JSON.stringify({ at: new Date(lastStr).toISOString(), prices: {} }));
+        else localStorage.removeItem(LIVE_PRICE_CACHE_KEY);
+        return shouldAutoRefreshPrices(new Date(nowStr));
+      };
+      return [
+        check('2026-12-02T10:00:00+07:00', null),                          // chưa lấy lần nào
+        check('2026-12-02T10:00:00+07:00', '2026-12-02T09:45:00+07:00'),   // T4 trong giờ, mới 15 phút
+        check('2026-12-02T10:00:00+07:00', '2026-12-02T09:20:00+07:00'),   // T4 trong giờ, đã 40 phút
+        check('2026-12-02T20:00:00+07:00', '2026-12-02T15:10:00+07:00'),   // tối T4, đã lấy sau đóng cửa
+        check('2026-12-02T20:00:00+07:00', '2026-12-02T14:00:00+07:00'),   // tối T4, chưa có giá đóng cửa
+        check('2026-12-05T10:00:00+07:00', '2026-12-04T16:00:00+07:00'),   // T7, hôm qua đã lấy → lấy 1 lần hôm nay
+        check('2026-12-05T18:00:00+07:00', '2026-12-05T10:00:00+07:00')    // T7, hôm nay đã lấy
+      ];
+    });
+    expect(r).toEqual([true, false, true, false, true, true, false]);
+  });
+
+  test('giá tự động chỉ lưu trên máy, KHÔNG ghi lên database; không lấy lại khi còn mới', async ({ page }) => {
+    let calls = 0;
+    await page.clock.setFixedTime(new Date('2026-12-02T10:00:00+07:00'));
+    await openApp(page, { prices: { FPT: 45100 }, onPriceRequest: () => { calls++; } });
+    const r = await page.evaluate(async () => {
+      let persisted = 0;
+      const origPersist = window.persistStore;
+      window.persistStore = (...a) => { persisted++; return origPersist(...a); };
+      store.assets = [{ id: 'A', name: 'FPT', ticker: 'FPT', channel: 'co_phieu', unit: 'CP', marketPrice: 40000, lots: [{ id: 'l', date: '2026-01-01', quantity: 10, unitPrice: 40000 }] }];
+      autoPriceBusy = false;
+      await autoRefreshPrices();
+      const first = { price: store.assets[0].marketPrice, cache: JSON.parse(localStorage.getItem(LIVE_PRICE_CACHE_KEY)).prices.A, local: JSON.parse(localStorage.getItem(LOCAL_VAULT_KEY)).assets[0].marketPrice };
+      await autoRefreshPrices();
+      window.persistStore = origPersist;
+      return { first, persisted, pushTimer: cloudPushTimer };
+    });
+    expect(r.first).toEqual({ price: 45100, cache: 45100, local: 45100 });
+    expect(r.persisted).toBe(0);
+    expect(r.pushTimer).toBeNull();
+    expect(calls).toBe(1);
+  });
+
+  test('dữ liệu đám mây mang giá cũ về thì vẫn giữ giá mới trên máy; tự sửa giá thì giá tay được ưu tiên', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      localStorage.setItem(LIVE_PRICE_CACHE_KEY, JSON.stringify({ at: new Date().toISOString(), prices: { A: 45100 } }));
+      const remote = { assets: [{ id: 'A', name: 'FPT', ticker: 'FPT', channel: 'co_phieu', unit: 'CP', marketPrice: 40000, lots: [{ id: 'l', date: '2026-01-01', quantity: 10, unitPrice: 40000 }] }], transactions: [], salesHistory: [], wealthHistory: [] };
+      window.onMyFinCloudUpdate(remote);
+      const afterCloud = store.assets[0].marketPrice;
+      openMarketPriceModal('A');
+      document.getElementById('mpPriceInput').value = '50000';
+      document.getElementById('marketPriceForm').requestSubmit();
+      const cached = JSON.parse(localStorage.getItem(LIVE_PRICE_CACHE_KEY)).prices.A;
+      window.onMyFinCloudUpdate({ ...remote, assets: [{ ...remote.assets[0], marketPrice: 50000 }] });
+      return { afterCloud, cached: cached === undefined, manual: store.assets[0].marketPrice };
+    });
+    expect(r.afterCloud).toBe(45100);
+    expect(r.cached).toBe(true);
+    expect(r.manual).toBe(50000);
+  });
+});
+
+test.describe('Tiết kiệm', () => {
+  test('chỉ hiện "Quy ra lãi kép" khi khác lãi thực nhận', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      const box = document.createElement('div');
+      box.id = '__testBox';
+      document.body.appendChild(box);
+      renderSavingsYieldPreviewBox('__testBox', { rate: 6, termMonths: 12, payoutType: 'maturity', startDate: '2026-01-01' });
+      const maturity = box.textContent;
+      renderSavingsYieldPreviewBox('__testBox', { rate: 6, termMonths: 12, payoutType: 'monthly_anniv', startDate: '2026-01-01' });
+      return { maturity, monthly: box.textContent };
+    });
+    expect(r.maturity).not.toContain('Quy ra lãi kép');
+    expect(r.monthly).toContain('Quy ra lãi kép');
+    expect(r.monthly).toContain('6.17');
+  });
+});
+
+test.describe('Trang trí theo mùa (lịch âm tự tính)', () => {
+  const cases = [
+    ['2026-07-15', 'bday'],
+    ['2026-12-24', 'xmas'],
+    ['2027-01-06', 'xmas'],
+    ['2027-01-10', 'tet'],        // bắt đầu trang trí Tết
+    ['2027-02-06', 'tet'],        // mùng 1 Tết Đinh Mùi
+    ['2027-02-13', 'valentine'],  // Valentine sau mùng 3
+    ['2028-02-04', 'tet'],        // mùng 10 Tết Mậu Thân (Tết 26/01/2028)
+    ['2028-02-05', null],         // hết Tết
+    ['2030-02-02', 'tet'],        // Tết 2030 theo lịch Việt Nam
+    ['2026-09-25', 'trungthu'],   // Rằm tháng 8 năm 2026
+    ['2026-10-31', 'halloween'],
+    ['2026-03-15', null]
+  ];
+  for (const [day, season] of cases) {
+    test(`${day} → ${season || 'không trang trí'}`, async ({ page }) => {
+      await page.clock.setFixedTime(new Date(`${day}T09:00:00+07:00`));
+      await openApp(page);
+      const cls = await page.evaluate(() => ['bday', 'xmas', 'valentine', 'tet', 'halloween', 'trungthu']
+        .filter((c) => document.documentElement.classList.contains(c)));
+      expect(cls).toEqual(season ? [season] : []);
+    });
+  }
+
+  test('lời chúc Tết có đúng tên năm Can Chi', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2027-02-06T09:00:00+07:00'));
+    await openApp(page);
+    const g = await page.evaluate(() => window.__season);
+    expect(g[1]).toBe('Xuân Đinh Mùi 2027');
+  });
+});
