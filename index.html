@@ -329,6 +329,10 @@ function LUNAR(){
     <div id="toastSlot" class="fixed sm:absolute top-16 inset-x-4 z-50 pointer-events-none flex justify-center"></div>
 
     <!-- MAIN VIEWPORT -->
+    <div id="sharedBanner" class="hidden mt-2 rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[11px]" style="background-color:#FEF3C7;color:#78350F;margin-left:14px;margin-right:14px">
+      <span id="sharedBannerText" class="min-w-0"></span>
+      <button type="button" onclick="window.myfinLeaveShared && window.myfinLeaveShared()" class="shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold" style="background:#78350F;color:#fff">Về dữ liệu của tôi</button>
+    </div>
     <main class="flex-1 overflow-y-auto px-3.5 pt-2 pb-24">
 
       <!-- =====================================================================
@@ -1577,6 +1581,54 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
     </div>
 
     <!-- 6. Settings & Data Vault Modal -->
+    <!-- Chia sẻ dữ liệu có thời hạn -->
+    <div id="shareModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-3">
+      <div class="surface-card w-full max-w-[420px] rounded-2xl p-4 space-y-4 shadow-2xl max-h-[88vh] overflow-y-auto">
+        <div class="flex items-center justify-between hairline-b pb-2.5">
+          <h3 class="text-sm font-bold">Chia sẻ dữ liệu</h3>
+          <button type="button" onclick="closeModal('shareModal')" class="text-xs text-dim font-semibold">Đóng</button>
+        </div>
+
+        <div id="shareOwnBox" class="space-y-2">
+          <div>
+            <div class="text-xs font-bold">Cho người khác xem dữ liệu của bạn</div>
+            <p class="text-[11px] text-muted-label leading-snug">Người được mời đăng nhập MyFin bằng đúng email này (đã xác minh email) là mở được. Hết hạn thì tự mất quyền; bạn thu hồi lúc nào cũng được.</p>
+          </div>
+          <div class="surface-elevated rounded-xl p-2.5 space-y-2">
+            <input type="email" id="shareEmail" placeholder="Email người được mời" autocomplete="off" class="input-minimal w-full h-8 px-2.5 rounded-xl text-xs" />
+            <div class="grid grid-cols-2 gap-1.5">
+              <select id="shareRole" class="input-minimal h-8 px-2 rounded-xl text-xs font-semibold">
+                <option value="view">Chỉ xem</option>
+                <option value="edit">Xem &amp; sửa</option>
+              </select>
+              <select id="shareDuration" onchange="document.getElementById('shareUntil').classList.toggle('hidden', this.value !== 'custom')" class="input-minimal h-8 px-2 rounded-xl text-xs font-semibold">
+                <option value="7">7 ngày</option>
+                <option value="30" selected>30 ngày</option>
+                <option value="90">3 tháng</option>
+                <option value="365">1 năm</option>
+                <option value="custom">Chọn ngày…</option>
+              </select>
+            </div>
+            <input type="date" id="shareUntil" class="hidden input-minimal w-full h-8 px-2.5 rounded-xl text-xs" />
+            <button type="button" id="shareCreateBtn" onclick="createShareFromForm()" class="btn-primary w-full h-8 rounded-xl text-[11px] font-bold">Chia sẻ</button>
+          </div>
+          <div id="shareMyList" class="space-y-1.5"></div>
+        </div>
+
+        <div class="space-y-2 pt-2 hairline-t">
+          <div class="text-xs font-bold">Được chia sẻ với bạn</div>
+          <div id="shareVerifyBox" class="hidden surface-elevated rounded-xl p-2.5 space-y-2 text-[11px] leading-snug">
+            <div>Để xem dữ liệu người khác chia sẻ, bạn cần <strong>xác minh email</strong> (chứng minh email này đúng là của bạn).</div>
+            <div class="flex gap-1.5">
+              <button type="button" onclick="sendShareVerifyEmail()" class="btn-ghost flex-1 h-8 rounded-xl text-[11px] font-bold">Gửi email xác minh</button>
+              <button type="button" onclick="refreshShareVerified()" class="btn-primary flex-1 h-8 rounded-xl text-[11px] font-bold">Tôi đã xác minh</button>
+            </div>
+          </div>
+          <div id="shareWithMeList" class="space-y-1.5"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- Khoản định kỳ & Ngân sách theo nhóm -->
     <div id="planModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-3">
       <div class="surface-card w-full max-w-[420px] rounded-2xl p-4 space-y-4 shadow-2xl max-h-[88vh] overflow-y-auto">
@@ -1726,6 +1778,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
             <div id="authUserEmail" class="text-xs font-bold break-all"></div>
             <div id="authSyncStatusText" class="text-[11px] text-positive font-semibold pt-0.5">Đang đồng bộ lên Cloud</div>
           </div>
+          <button type="button" onclick="openShareModal()" class="btn-primary w-full h-9 rounded-xl text-xs font-bold">Chia sẻ dữ liệu</button>
           <p class="text-[11px] text-dim leading-relaxed">
             Mọi giao dịch và tài sản được tự động sao lưu theo tài khoản email. Đăng nhập trên điện thoại hoặc trình duyệt khác để lấy lại dữ liệu ngay.
           </p>
@@ -2800,6 +2853,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
     }
 
     function saveAutoBackup(data, reason) {
+      if (getSharedInfo()) return false;
       if (!data || !storeHasUserEntries(data)) return false;   // không sao lưu dữ liệu trống / dữ liệu mẫu
       let json;
       try { json = JSON.stringify(data); } catch (_) { return false; }
@@ -3095,7 +3149,11 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       return out;
     }
 
+    // Đang xem dữ liệu người khác chia sẻ? (null nếu là dữ liệu của mình)
+    function getSharedInfo() { return typeof window.myfinShareInfo === 'function' ? window.myfinShareInfo() : null; }
+
     function saveLocalVault(dataObj) {
+      if (getSharedInfo()) return;   // không ghi dữ liệu người khác đè lên dữ liệu của mình trên máy
       try {
         localStorage.setItem(LOCAL_VAULT_KEY, JSON.stringify(compactStoreForSave(dataObj)));
       } catch (_) {}
@@ -3114,6 +3172,17 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
     // Lưu máy ngay lập tức, gộp nhiều thao tác liên tiếp thành 1 lần đẩy lên Cloud
     let cloudPushTimer = null;
     function persistStore() {
+      const sh = getSharedInfo();
+      if (sh && sh.role !== 'edit') {
+        showToast('Bạn chỉ có quyền xem — thay đổi không được lưu', true);
+        if (typeof window.myfinReloadShared === 'function') setTimeout(window.myfinReloadShared, 300);
+        return;
+      }
+      if (sh) {   // được quyền sửa: chỉ đẩy lên Cloud của chủ dữ liệu, không lưu trên máy
+        clearTimeout(cloudPushTimer);
+        cloudPushTimer = setTimeout(() => { cloudPushTimer = null; if (typeof window.pushMyFinCloudVault === 'function') window.pushMyFinCloudVault(compactStoreForSave(store)); }, 700);
+        return;
+      }
       saveLocalVault(store);
       try { localStorage.setItem('myfin_sync_dirty_v1', '1'); } catch (_) {}
       clearTimeout(cloudPushTimer);
@@ -3137,6 +3206,32 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
     document.addEventListener('visibilitychange', () => { if (document.hidden) flushCloudPush(); });
 
     window.myfinHasPendingPush = () => Boolean(cloudPushTimer);
+    window.flushMyFinLocalPush = () => flushCloudPush();
+
+    // Vào / ra chế độ xem dữ liệu được chia sẻ
+    window.onMyFinSharedChange = function (info, reason) {
+      clearTimeout(cloudPushTimer);
+      cloudPushTimer = null;
+      if (!info) {
+        store = loadLocalVaultOrSample();   // dữ liệu của mình trên máy không bị đụng tới khi đang xem chung
+        applyCachedLivePrices();
+        applyTheme(store.theme || 'light');
+      } else {
+        portfolioSessionUnlocked = false;
+      }
+      renderSharedBanner();
+      renderAll();
+      if (reason) showToast(reason, true);
+      else if (info) showToast(`Đang mở dữ liệu của ${info.ownerEmail || 'người chia sẻ'}…`);
+    };
+    function renderSharedBanner() {
+      const el = document.getElementById('sharedBanner');
+      if (!el) return;
+      const sh = getSharedInfo();
+      el.classList.toggle('hidden', !sh);
+      if (!sh) return;
+      document.getElementById('sharedBannerText').innerHTML = `Đang xem dữ liệu của <strong>${escapeHtml(sh.ownerEmail || 'người chia sẻ')}</strong> · ${sh.role === 'edit' ? 'được sửa' : 'chỉ xem'} · hết hạn ${formatDateDMY(new Date(sh.expiresAt).toISOString().slice(0, 10))}`;
+    }
     window.myfinAllowCloudWipe = () => allowCloudWipe;
     window.myfinCloudWipeDone = () => { allowCloudWipe = false; };
 
@@ -3333,6 +3428,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
     }
 
     function isPortfolioCurrentlyLocked() {
+      if (getSharedInfo()) return false;   // đang xem dữ liệu được chia sẻ: chủ dữ liệu đã cho phép, không hỏi mã PIN của họ
       return Boolean(store.portfolioLockEnabled && store.portfolioPinHash && !portfolioSessionUnlocked);
     }
 
@@ -3720,6 +3816,111 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       inp.value = formatMoneyRawString(nextStr, false, 2);
     }
 
+    // ==================== CHIA SẺ DỮ LIỆU (giao diện) ====================
+    const fmtShareDate = (ms) => formatDateDMY(new Date(ms).toISOString().slice(0, 10));
+    const shareRoleLabel = (r) => (r === 'edit' ? 'Xem & sửa' : 'Chỉ xem');
+    let shareWithMeCache = [];
+    async function openShareModal() {
+      const acc = typeof window.myfinAccountInfo === 'function' ? window.myfinAccountInfo() : null;
+      if (!acc || !acc.email) { showToast('Hãy đăng nhập tài khoản email trước', true); return; }
+      document.getElementById('shareOwnBox').classList.toggle('hidden', Boolean(getSharedInfo()));
+      const d = new Date(); d.setDate(d.getDate() + 30);
+      document.getElementById('shareUntil').value = d.toISOString().slice(0, 10);
+      openModal('shareModal');
+      await Promise.all([renderMyShares(), renderSharedWithMe()]);
+    }
+    async function renderMyShares() {
+      const el = document.getElementById('shareMyList');
+      if (getSharedInfo()) { el.innerHTML = ''; return; }
+      el.innerHTML = '<p class="text-[11px] text-muted-label">Đang tải…</p>';
+      try {
+        const list = await window.myfinListMyShares();
+        const now = Date.now();
+        el.innerHTML = list.length ? list.map((x) => `
+          <div class="flex items-center justify-between gap-2 p-2 rounded-xl surface-elevated ${x.expiresAt <= now ? 'opacity-70' : ''}">
+            <div class="min-w-0">
+              <div class="text-xs font-bold truncate">${escapeHtml(x.email)}</div>
+              <div class="text-[10px] text-muted-label">${shareRoleLabel(x.role)} · ${x.expiresAt <= now ? 'đã hết hạn' : 'đến ' + fmtShareDate(x.expiresAt)}</div>
+            </div>
+            <button type="button" onclick="revokeShare('${escapeHtml(x.email)}')" class="btn-ghost h-7 px-2.5 rounded-lg text-[11px] font-bold text-negative shrink-0">${x.expiresAt <= now ? 'Xóa' : 'Thu hồi'}</button>
+          </div>`).join('') : '<p class="text-[11px] text-muted-label">Bạn chưa chia sẻ cho ai.</p>';
+      } catch (e) { el.innerHTML = `<p class="text-[11px] text-negative">Không tải được: ${escapeHtml(e.message || String(e))}</p>`; }
+    }
+    async function renderSharedWithMe() {
+      const el = document.getElementById('shareWithMeList');
+      const acc = window.myfinAccountInfo ? window.myfinAccountInfo() : null;
+      const verified = Boolean(acc && acc.verified);
+      document.getElementById('shareVerifyBox').classList.toggle('hidden', verified);
+      if (!verified) { el.innerHTML = ''; return; }
+      el.innerHTML = '<p class="text-[11px] text-muted-label">Đang tải…</p>';
+      try {
+        const now = Date.now();
+        shareWithMeCache = (await window.myfinListSharedWithMe()).filter((x) => x.expiresAt > now);
+        const cur = getSharedInfo();
+        el.innerHTML = shareWithMeCache.length ? shareWithMeCache.map((x, i) => `
+          <div class="flex items-center justify-between gap-2 p-2 rounded-xl surface-elevated">
+            <div class="min-w-0">
+              <div class="text-xs font-bold truncate">${escapeHtml(x.ownerEmail || 'Không rõ email')}</div>
+              <div class="text-[10px] text-muted-label">${shareRoleLabel(x.role)} · đến ${fmtShareDate(x.expiresAt)}</div>
+            </div>
+            ${cur && cur.ownerUid === x.ownerUid
+              ? '<span class="text-[11px] font-bold text-positive shrink-0">Đang mở</span>'
+              : `<button type="button" onclick="openSharedVault(${i})" class="btn-primary h-7 px-3 rounded-lg text-[11px] font-bold shrink-0">Mở</button>`}
+          </div>`).join('') : '<p class="text-[11px] text-muted-label">Chưa có ai chia sẻ với bạn.</p>';
+      } catch (e) { el.innerHTML = `<p class="text-[11px] text-negative">Không tải được: ${escapeHtml(e.message || String(e))}</p>`; }
+    }
+    async function createShareFromForm() {
+      const email = document.getElementById('shareEmail').value;
+      const role = document.getElementById('shareRole').value;
+      const dur = document.getElementById('shareDuration').value;
+      let exp;
+      if (dur === 'custom') {
+        const v = document.getElementById('shareUntil').value;
+        if (!v) { showToast('Hãy chọn ngày hết hạn', true); return; }
+        exp = new Date(v + 'T23:59:59').getTime();
+      } else {
+        exp = Date.now() + Number(dur) * 86400000;
+      }
+      const btn = document.getElementById('shareCreateBtn');
+      btn.disabled = true;
+      try {
+        await window.myfinCreateShare(email, role, exp);
+        document.getElementById('shareEmail').value = '';
+        showToast(`Đã chia sẻ (${shareRoleLabel(role).toLowerCase()}) đến ${fmtShareDate(exp)}. Báo người được mời đăng nhập MyFin bằng email đó.`);
+        await renderMyShares();
+      } catch (e) { showToast(e.message || String(e), true); }
+      finally { btn.disabled = false; }
+    }
+    function revokeShare(email) {
+      openConfirm({
+        title: 'Thu hồi quyền?',
+        desc: `${email} sẽ không xem được dữ liệu của bạn nữa (có hiệu lực ngay).`,
+        confirmText: 'Thu hồi',
+        danger: true,
+        onOk: async () => {
+          try { await window.myfinRevokeShare(email); showToast('Đã thu hồi quyền'); await renderMyShares(); }
+          catch (e) { showToast(e.message || String(e), true); }
+        }
+      });
+    }
+    async function openSharedVault(i) {
+      const x = shareWithMeCache[i];
+      if (!x) return;
+      try { await window.myfinOpenShared(x); closeModal('shareModal'); closeModal('settingsModal'); switchTab('portfolio'); }
+      catch (e) { showToast(e.message || String(e), true); }
+    }
+    async function sendShareVerifyEmail() {
+      try { await window.myfinSendVerifyEmail(); showToast('Đã gửi email xác minh — mở email và bấm vào đường link, rồi quay lại bấm "Tôi đã xác minh"'); }
+      catch (e) { showToast(e.message || String(e), true); }
+    }
+    async function refreshShareVerified() {
+      try {
+        const ok = await window.myfinRefreshVerified();
+        showToast(ok ? 'Email đã được xác minh' : 'Chưa thấy xác minh — hãy bấm link trong email rồi thử lại', !ok);
+        await renderSharedWithMe();
+      } catch (e) { showToast(e.message || String(e), true); }
+    }
+
     // ==================== KHOẢN ĐỊNH KỲ & NGÂN SÁCH NHÓM ====================
     // store.recurring = [{ id, type, category, amount, note, day, startYm, lastYm, paused }]
     //   lastYm = tháng gần nhất ĐÃ thêm (con trỏ) -> người dùng xóa giao dịch đã thêm thì tháng đó không bị thêm lại.
@@ -3767,6 +3968,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       return added;
     }
     function runRecurringAndSave() {
+      if (getSharedInfo()) return 0;   // khoản định kỳ chỉ chạy trên dữ liệu của chính mình
       const n = applyRecurring();
       if (n > 0) {
         persistStore();
@@ -9956,6 +10158,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       updatePassword,
       EmailAuthProvider,
       reauthenticateWithCredential,
+      sendEmailVerification,
       signOut
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
     import {
@@ -9963,9 +10166,12 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       doc,
       setDoc,
       getDoc,
+      getDocs,
       collection,
       onSnapshot,
-      runTransaction
+      runTransaction,
+      writeBatch,
+      Timestamp
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     const SELF_HOST_CLOUD_CONFIG = {
@@ -10006,6 +10212,10 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         let unsubscribeVault = null;
         let splitMode = true;
         let boundUid = null;
+        // Đang xem dữ liệu người khác chia sẻ: { ownerUid, ownerEmail, role: 'view'|'edit', expiresAt: ms }
+        let shared = null;
+        let sharedExpiryTimer = null;
+        const vaultUser = () => (shared ? { uid: shared.ownerUid } : activeUser);
         let remote = {};          // id -> { serialized, updatedAt }  (bản mới nhất đã thấy trên Cloud)
         let base = {};            // id -> updatedAt mà máy này đang dựa vào
         let lastPushed = {};      // id -> serialized đã đồng bộ (đẩy lên hoặc nhận về)
@@ -10088,7 +10298,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         };
         const saveBase = () => {
           try {
-            if (!activeUser) return;
+            if (!activeUser || shared) return;
             localStorage.setItem(SYNC_BASE_KEY, JSON.stringify({ uid: activeUser.uid, at: base }));
             if (!pendingState) localStorage.removeItem(DIRTY_KEY);
           } catch (_) {}
@@ -10104,7 +10314,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
           else if (typeof window.onMyFinCloudUpdate === 'function') window.onMyFinCloudUpdate(data, reason === 'foreign');
           saveBase();
           // Dữ liệu kiểu cũ (thu chi nằm trong main_state) -> tách theo năm ngay
-          if (splitMode && remote[MAIN_ID]) {
+          if (splitMode && !shared && remote[MAIN_ID]) {
             let legacyTx = false;
             try { legacyTx = (JSON.parse(remote[MAIN_ID].serialized).transactions || []).length > 0; } catch (_) {}
             if (legacyTx && typeof store !== 'undefined') {
@@ -10120,7 +10330,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
           if (!pendingState || !activeUser || !remoteLoaded) return Promise.resolve();
           if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve();
           const ser = pendingState;
-          const user = activeUser;
+          const user = vaultUser();
           pushPromise = (async () => {
             await Promise.resolve();   // để pushPromise được gán trước khi chạy (các nhánh return sớm không làm kẹt)
             try {
@@ -10168,6 +10378,12 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
               if (typeof window.myfinCloudWipeDone === 'function') window.myfinCloudWipeDone();
               saveBase();
             } catch (e) {
+              if (shared && isPermErr(e)) {
+                pushPromise = null;
+                pendingState = null;
+                leaveShared('Không lưu được: quyền sửa đã hết hạn hoặc bị thu hồi.');
+                return;
+              }
               if (splitMode && isPermErr(e)) {
                 // Rules chỉ cho phép main_state -> quay về lưu 1 document, thử lại ngay
                 console.warn('Cloud: quay về chế độ 1 document', e);
@@ -10215,7 +10431,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
             return;
           }
           let foreign = false;
-          if (firstLoad) {
+          if (firstLoad && !shared) {
             const b = readBase();
             let dirty = false;
             try { dirty = localStorage.getItem(DIRTY_KEY) === '1' || Boolean(pendingState); } catch (_) {}
@@ -10249,6 +10465,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
           if (!user) return;
           if (boundUid !== user.uid) { boundUid = user.uid; remote = {}; base = {}; lastPushed = {}; splitMode = true; }
           const handleErr = (err) => {
+            if (shared && isPermErr(err)) { leaveShared('Quyền xem dữ liệu được chia sẻ đã hết hạn hoặc bị thu hồi.'); return; }
             if (splitMode && isPermErr(err)) {
               console.warn('Cloud: không đọc được cả thư mục, quay về chế độ 1 document', err);
               splitMode = false;
@@ -10275,9 +10492,104 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
 
         window.pushMyFinCloudVault = async (stateObj) => {
           if (!activeUser) return;
+          if (shared && shared.role !== 'edit') return;
           pendingState = JSON.stringify(stateObj);
           await flushPending();
         };
+
+        // ==================== CHIA SẺ DỮ LIỆU CÓ THỜI HẠN ====================
+        // Chủ dữ liệu ghi 2 bản: users/{owner}/shares/{email}  (Rules dùng để cấp quyền)
+        //                   và shareIndex/{email}/from/{owner} (để người được mời tìm thấy).
+        // Người được mời phải đăng nhập bằng đúng email đó và đã XÁC MINH email (chống giả mạo email khi đăng ký).
+        const normEmail = (e) => String(e || '').trim().toLowerCase();
+        const tsMs = (t) => (t && typeof t.toMillis === 'function' ? t.toMillis() : Number(t) || 0);
+        const sharesCol = (uid) => collection(db, 'artifacts', appId, 'users', uid, 'shares');
+        const shareRef = (uid, email) => doc(db, 'artifacts', appId, 'users', uid, 'shares', email);
+        const indexRef = (email, ownerUid) => doc(db, 'artifacts', appId, 'shareIndex', email, 'from', ownerUid);
+        const indexCol = (email) => collection(db, 'artifacts', appId, 'shareIndex', email, 'from');
+        const requireOwn = () => {
+          if (!activeUser || !activeUser.email) throw new Error('Hãy đăng nhập tài khoản email trước.');
+          if (shared) throw new Error('Hãy quay về dữ liệu của bạn trước.');
+        };
+
+        window.myfinShareInfo = () => (shared ? { ...shared } : null);
+        window.myfinAccountInfo = () => (activeUser ? { email: activeUser.email || '', verified: Boolean(activeUser.emailVerified) } : null);
+
+        window.myfinListMyShares = async () => {
+          requireOwn();
+          const snap = await getDocs(sharesCol(activeUser.uid));
+          return snap.docs.map((d) => { const v = d.data(); return { email: v.email || d.id, role: v.role, expiresAt: tsMs(v.expiresAt) }; })
+            .sort((a, b) => b.expiresAt - a.expiresAt);
+        };
+        window.myfinCreateShare = async (email, role, expiresAtMs) => {
+          requireOwn();
+          const e = normEmail(email);
+          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new Error('Email không hợp lệ.');
+          if (e === normEmail(activeUser.email)) throw new Error('Không cần chia sẻ cho chính bạn.');
+          if (!(expiresAtMs > Date.now())) throw new Error('Ngày hết hạn phải ở tương lai.');
+          const r = role === 'edit' ? 'edit' : 'view';
+          const exp = Timestamp.fromDate(new Date(expiresAtMs));
+          const b = writeBatch(db);
+          b.set(shareRef(activeUser.uid, e), { email: e, role: r, expiresAt: exp, createdAt: Timestamp.now() });
+          b.set(indexRef(e, activeUser.uid), { ownerUid: activeUser.uid, ownerEmail: activeUser.email, role: r, expiresAt: exp });
+          await b.commit();
+        };
+        window.myfinRevokeShare = async (email) => {
+          requireOwn();
+          const e = normEmail(email);
+          const b = writeBatch(db);
+          b.delete(shareRef(activeUser.uid, e));
+          b.delete(indexRef(e, activeUser.uid));
+          await b.commit();
+        };
+        window.myfinListSharedWithMe = async () => {
+          if (!activeUser || !activeUser.email) return [];
+          if (!activeUser.emailVerified) return [];
+          const snap = await getDocs(indexCol(normEmail(activeUser.email)));
+          return snap.docs.map((d) => { const v = d.data(); return { ownerUid: v.ownerUid || d.id, ownerEmail: v.ownerEmail || '', role: v.role, expiresAt: tsMs(v.expiresAt) }; })
+            .sort((a, b) => b.expiresAt - a.expiresAt);
+        };
+        window.myfinSendVerifyEmail = async () => {
+          if (!auth.currentUser) throw new Error('Bạn chưa đăng nhập.');
+          await sendEmailVerification(auth.currentUser);
+        };
+        window.myfinRefreshVerified = async () => {
+          if (!auth.currentUser) return false;
+          await auth.currentUser.reload();
+          await auth.currentUser.getIdToken(true);   // lấy lại token để Rules thấy email_verified mới
+          activeUser = auth.currentUser;
+          return Boolean(auth.currentUser.emailVerified);
+        };
+
+        const switchVault = () => {
+          remote = {}; base = {}; lastPushed = {}; pendingState = null; splitMode = true;
+          boundUid = vaultUser() ? vaultUser().uid : null;
+          bindVaultListener(vaultUser());
+        };
+        window.myfinOpenShared = async (info) => {
+          if (!activeUser) throw new Error('Bạn chưa đăng nhập.');
+          if (!(info && info.ownerUid) || !(info.expiresAt > Date.now())) throw new Error('Lời mời đã hết hạn.');
+          if (!shared) {
+            if (typeof window.flushMyFinLocalPush === 'function') window.flushMyFinLocalPush();
+            if (pendingState) await flushPending();
+            if (pendingState) throw new Error('Còn thay đổi của bạn chưa lưu lên Cloud — kiểm tra mạng rồi thử lại.');
+          }
+          shared = { ownerUid: info.ownerUid, ownerEmail: info.ownerEmail || '', role: info.role === 'edit' ? 'edit' : 'view', expiresAt: info.expiresAt };
+          clearTimeout(sharedExpiryTimer);
+          sharedExpiryTimer = setTimeout(() => leaveShared('Quyền xem dữ liệu được chia sẻ vừa hết hạn.'), Math.min(info.expiresAt - Date.now(), 2147483000));
+          if (typeof window.onMyFinSharedChange === 'function') window.onMyFinSharedChange({ ...shared });
+          switchVault();
+        };
+        const leaveShared = (reason) => {
+          if (!shared) return;
+          shared = null;
+          clearTimeout(sharedExpiryTimer);
+          if (typeof window.onMyFinSharedChange === 'function') window.onMyFinSharedChange(null, reason || '');
+          switchVault();
+        };
+        window.myfinLeaveShared = () => leaveShared('');
+        // Chế độ chỉ xem: bỏ thay đổi vừa làm trên máy, hiện lại đúng bản Cloud
+        window.myfinReloadShared = () => { if (shared && remoteLoaded) adoptRemote('update'); };
 
         window.myfinCloudHasUnsaved = () => Boolean(pendingState);
 
@@ -10295,6 +10607,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
 
         // Đăng xuất: đẩy nốt thay đổi lên Cloud, rồi xóa dữ liệu trên máy (máy dùng chung không lộ dữ liệu)
         window.signOutMyFinEmail = async () => {
+          if (shared) leaveShared('');
           if (pendingState) await flushPending();
           if (pendingState) {
             toast('Còn thay đổi chưa lưu lên Cloud — kiểm tra mạng rồi đăng xuất lại', true);
@@ -10342,6 +10655,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
 
           onAuthStateChanged(auth, (user) => {
             activeUser = user;
+            if (shared) { shared = null; clearTimeout(sharedExpiryTimer); if (typeof window.onMyFinSharedChange === 'function') window.onMyFinSharedChange(null, ''); }
             updateAuthHeaderUI(user);
             if (user) bindVaultListener(user);
           });
