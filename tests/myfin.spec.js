@@ -905,36 +905,62 @@ const FAKE_FB = {
     export async function signInWithEmailAndPassword(){ return { user: window.__fakeUser }; }
     export async function createUserWithEmailAndPassword(){ return { user: window.__fakeUser }; }
     export async function sendPasswordResetEmail(){} export async function updatePassword(){}
-    export async function reauthenticateWithCredential(){} export const EmailAuthProvider = { credential(){ return {}; } };`,
+    export async function reauthenticateWithCredential(){} export const EmailAuthProvider = { credential(){ return {}; } };
+    export async function sendEmailVerification(){ window.__verifySent = true; }`,
   'firebase-firestore.js': `
+    // Kho giả: vaults[uid][id] = document trong myfin_vault (docs = vault của u1), paths[đường dẫn] = document khác
     const srv = window.__cloud = window.__cloud || { docs: {}, writes: 0 };
+    srv.vaults = srv.vaults || {}; srv.vaults.u1 = srv.docs; srv.paths = srv.paths || {};
     srv.listeners = [];
-    const docSnap = (id) => { const d = srv.docs[id]; return { id, exists: () => !!d, data: () => d && { ...d }, metadata: { hasPendingWrites: false } }; };
-    const colSnap = () => ({ metadata: { hasPendingWrites: false }, docs: Object.keys(srv.docs).map(docSnap) });
-    const fire = (l) => l.cb(l.col ? colSnap() : docSnap(l.id));
+    const me = () => window.__fakeUser || {};
+    const VAULT_RE = new RegExp('users/([^/]+)/myfin_vault(?:/([^/]+))?$');
+    const parseVault = (path) => { const m = path.match(VAULT_RE); return m ? { uid: m[1], id: m[2] } : null; };
+    const getRaw = (path) => { const v = parseVault(path); if (v && v.id) return (srv.vaults[v.uid] || {})[v.id]; return srv.paths[path]; };
+    const setRaw = (path, d) => { const v = parseVault(path); if (v && v.id) { (srv.vaults[v.uid] = srv.vaults[v.uid] || {})[v.id] = d; return; } if (d === undefined) delete srv.paths[path]; else srv.paths[path] = d; };
+    const delRaw = (path) => { const v = parseVault(path); if (v && v.id) { delete (srv.vaults[v.uid] || {})[v.id]; return; } delete srv.paths[path]; };
+    // Giả lập Rules: vault của người khác chỉ được đọc/ghi khi có shares/{email} còn hạn (ghi cần role edit) và email đã xác minh
+    const canVault = (uid, write) => {
+      if (uid === me().uid) return true;
+      const em = String(me().email || '').toLowerCase();
+      const sh = srv.paths['artifacts/myfin-cloud-app/users/' + uid + '/shares/' + em];
+      return Boolean(me().emailVerified && sh && sh.expiresAt.toMillis() > Date.now() && (!write || sh.role === 'edit'));
+    };
+    const deny = (path, write) => { const v = parseVault(path); if (v) return !canVault(v.uid, write) || (srv.mainOnly && v.id && v.id !== 'main_state'); return false; };
+    const permErr = () => Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
+    const docSnap = (path) => { const d = getRaw(path); return { id: path.split('/').pop(), exists: () => !!d, data: () => d && { ...d }, metadata: { hasPendingWrites: false } }; };
+    const colSnap = (path) => {
+      const v = parseVault(path);
+      const ids = v ? Object.keys(srv.vaults[v.uid] || {}) : Object.keys(srv.paths).filter((k) => k.startsWith(path + '/') && !k.slice(path.length + 1).includes('/')).map((k) => k.slice(path.length + 1));
+      return { metadata: { hasPendingWrites: false }, docs: ids.map((id) => docSnap(path + '/' + id)) };
+    };
+    const fire = (l) => { if (deny(l.path, false)) { l.err && l.err(permErr()); return; } l.cb(l.col ? colSnap(l.path) : docSnap(l.path)); };
     const notify = () => srv.listeners.slice().forEach(fire);
     window.__cloudNotify = notify;
-    const deny = (id) => srv.mainOnly && id !== 'main_state';
-    const permErr = () => Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
+    export class Timestamp { constructor(ms){ this.ms = ms; } toMillis(){ return this.ms; } toDate(){ return new Date(this.ms); } static fromDate(d){ return new Timestamp(d.getTime()); } static now(){ return new Timestamp(Date.now()); } }
     export function getFirestore(){ return {}; }
-    export function doc(db, ...p){ return { id: p[p.length - 1] }; }
-    export function collection(){ return { col: true }; }
-    export async function getDoc(r){ return docSnap(r.id); }
-    export async function setDoc(r, d){ srv.docs[r.id] = { ...d }; srv.writes++; setTimeout(notify, 0); }
+    export function doc(db, ...p){ return { path: p.join('/'), id: p[p.length - 1] }; }
+    export function collection(db, ...p){ return { col: true, path: p.join('/') }; }
+    export async function getDoc(r){ if (deny(r.path, false)) throw permErr(); return docSnap(r.path); }
+    export async function getDocs(r){ if (deny(r.path, false)) throw permErr(); return colSnap(r.path); }
+    export async function setDoc(r, d){ if (deny(r.path, true)) throw permErr(); setRaw(r.path, { ...d }); srv.writes++; setTimeout(notify, 0); }
+    export function writeBatch(){
+      const ops = [];
+      return { set(r, d){ ops.push(['set', r, d]); }, delete(r){ ops.push(['del', r]); },
+        async commit(){ if (ops.some((o) => deny(o[1].path, true))) throw permErr(); ops.forEach((o) => (o[0] === 'set' ? setRaw(o[1].path, { ...o[2] }) : delRaw(o[1].path))); srv.writes++; setTimeout(notify, 0); } };
+    }
     export function onSnapshot(r, cb, errCb){
-      if (r.col && srv.mainOnly) { setTimeout(() => errCb && errCb(permErr()), 0); return () => {}; }
-      const l = { col: !!r.col, id: r.id, cb };
+      if (r.col && srv.mainOnly && parseVault(r.path)) { setTimeout(() => errCb && errCb(permErr()), 0); return () => {}; }
+      const l = { col: !!r.col, path: r.path, cb, err: errCb };
       srv.listeners.push(l); setTimeout(() => fire(l), 0);
       return () => { srv.listeners = srv.listeners.filter((x) => x !== l); };
     }
     export async function runTransaction(db, fn){
       if (srv.offline) throw new Error('offline');
-      const w = {};
-      const res = await fn({ get: async (r) => docSnap(r.id), set: (r, d) => { w[r.id] = d; } });
-      const ids = Object.keys(w);
-      if (ids.some(deny)) throw permErr();
-      ids.forEach((id) => { srv.docs[id] = { ...w[id] }; srv.writes++; });
-      if (ids.length) setTimeout(notify, 0);
+      const w = [];
+      const res = await fn({ get: async (r) => { if (deny(r.path, false)) throw permErr(); return docSnap(r.path); }, set: (r, d) => { w.push([r, d]); } });
+      if (w.some(([r]) => deny(r.path, true))) throw permErr();
+      w.forEach(([r, d]) => { setRaw(r.path, { ...d }); srv.writes++; });
+      if (w.length) setTimeout(notify, 0);
       return res;
     }`
 };
@@ -1241,5 +1267,122 @@ test.describe('Khoản định kỳ & ngân sách nhóm', () => {
     await openApp(page);
     const r = await page.evaluate(() => { const m = migrateStoreIfNeeded({ assets: [], transactions: [], salesHistory: [] }); return [m.recurring, m.categoryBudgets]; });
     expect(r).toEqual([[], {}]);
+  });
+});
+
+test.describe('Chia sẻ dữ liệu có thời hạn', () => {
+  // u1 (người dùng đang mở app) là người được mời; u2 là chủ dữ liệu
+  const setupShare = (page, { role = 'view', days = 7, verified = true } = {}) => page.addInitScript(({ role, days, verified }) => {
+    if (sessionStorage.getItem('__shareInit')) return;
+    sessionStorage.setItem('__shareInit', '1');
+    window.__shareSetup = { role, days, verified };
+  }, { role, days, verified });
+  const ownerData = { costMethod: 'avg_v1', bonusTaxMethod: 'on_sell_v1', sampleFilterCleaned: true, assets: [], salesHistory: [], transactions: [], portfolioLockEnabled: true, portfolioPinHash: 'v1_x', monthlyBudget: 9000000 };
+  const ownerTx = [{ id: 'tx_1796000000005_o', date: '2026-11-03', type: 'expense', category: 'khac', amount: 777000, note: 'của chủ' }];
+
+  async function prepare(page, opts = {}) {
+    await setupShare(page, opts);
+    await openAppWithCloud(page, { cloudData: mkData('của tôi') });
+    await waitCloudNote(page, 'của tôi');
+    await page.evaluate(({ ownerData, ownerTx }) => {
+      const s = window.__shareSetup;
+      window.__fakeUser.emailVerified = s.verified;
+      const now = Date.now();
+      const Ts = { toMillis() { return this.ms; } };
+      const exp = Object.assign(Object.create(Ts), { ms: now + s.days * 86400000 });
+      window.__cloud.vaults.u2 = {
+        main_state: { serialized: JSON.stringify({ ...ownerData, transactions: [], txSplit: 1 }), updatedAt: '2026-11-01T00:00:00.000Z' },
+        tx_2026: { serialized: JSON.stringify(ownerTx), updatedAt: '2026-11-01T00:00:00.000Z' }
+      };
+      window.__cloud.paths['artifacts/myfin-cloud-app/users/u2/shares/a@b.c'] = { email: 'a@b.c', role: s.role, expiresAt: exp };
+      window.__cloud.paths['artifacts/myfin-cloud-app/shareIndex/a@b.c/from/u2'] = { ownerUid: 'u2', ownerEmail: 'chu@x.vn', role: s.role, expiresAt: exp };
+    }, { ownerData, ownerTx });
+  }
+
+  test('chủ dữ liệu tạo / thu hồi chia sẻ: ghi cả bản cấp quyền và bản tra cứu', async ({ page }) => {
+    await openAppWithCloud(page, { cloudData: mkData('của tôi') });
+    await waitCloudNote(page, 'của tôi');
+    const r = await page.evaluate(async () => {
+      await window.myfinCreateShare('  Ban@Gmail.com ', 'edit', Date.now() + 86400000);
+      const a = window.__cloud.paths['artifacts/myfin-cloud-app/users/u1/shares/ban@gmail.com'];
+      const idx = window.__cloud.paths['artifacts/myfin-cloud-app/shareIndex/ban@gmail.com/from/u1'];
+      const list = await window.myfinListMyShares();
+      let selfErr = ''; try { await window.myfinCreateShare('a@b.c', 'view', Date.now() + 1000); } catch (e) { selfErr = e.message; }
+      let pastErr = ''; try { await window.myfinCreateShare('x@y.z', 'view', Date.now() - 1000); } catch (e) { pastErr = e.message; }
+      await window.myfinRevokeShare('ban@gmail.com');
+      return { role: a.role, idxOwner: idx.ownerUid, idxEmail: idx.ownerEmail, list: list.map((x) => x.email), selfErr, pastErr,
+        after: [window.__cloud.paths['artifacts/myfin-cloud-app/users/u1/shares/ban@gmail.com'], window.__cloud.paths['artifacts/myfin-cloud-app/shareIndex/ban@gmail.com/from/u1']] };
+    });
+    expect(r.role).toBe('edit');
+    expect(r.idxOwner).toBe('u1');
+    expect(r.idxEmail).toBe('a@b.c');
+    expect(r.list).toEqual(['ban@gmail.com']);
+    expect(r.selfErr).toMatch(/chính bạn/);
+    expect(r.pastErr).toMatch(/tương lai/);
+    expect(r.after).toEqual([undefined, undefined]);
+  });
+
+  test('người được mời (chỉ xem): mở được, không ghi đè dữ liệu của mình, sửa không được lưu, quay về đúng dữ liệu của mình', async ({ page }) => {
+    await prepare(page, { role: 'view' });
+    const r = await page.evaluate(async () => {
+      const list = await window.myfinListSharedWithMe();
+      await window.myfinOpenShared(list[0]);
+      await new Promise((res) => { const t = setInterval(() => { if (store.transactions[0] && store.transactions[0].note === 'của chủ') { clearInterval(t); res(); } }, 50); });
+      const banner = !document.getElementById('sharedBanner').classList.contains('hidden');
+      const locked = isPortfolioCurrentlyLocked();
+      const localNote = JSON.parse(localStorage.getItem('myfin_local_vault_v2')).transactions[0].note;
+      const writesBefore = window.__cloud.writes;
+      store.transactions[0].note = 'người xem sửa'; persistStore();
+      await new Promise((res) => setTimeout(res, 1200));
+      const ownerNote = JSON.parse(window.__cloud.vaults.u2.tx_2026.serialized)[0].note;
+      const noteAfterReload = store.transactions[0].note;
+      const recurring = runRecurringAndSave();
+      window.myfinLeaveShared();
+      await new Promise((res) => { const t = setInterval(() => { if (store.transactions[0] && store.transactions[0].note === 'của tôi') { clearInterval(t); res(); } }, 50); });
+      return { owner: list[0].ownerEmail, banner, locked, localNote, wrote: window.__cloud.writes - writesBefore, ownerNote, noteAfterReload, recurring,
+        bannerAfter: !document.getElementById('sharedBanner').classList.contains('hidden'), myNote: store.transactions[0].note };
+    });
+    expect(r.owner).toBe('chu@x.vn');
+    expect(r.banner).toBe(true);
+    expect(r.locked).toBe(false);          // không hỏi mã PIN của chủ dữ liệu
+    expect(r.localNote).toBe('của tôi');   // dữ liệu của mình trên máy không bị đè
+    expect(r.wrote).toBe(0);
+    expect(r.ownerNote).toBe('của chủ');
+    expect(r.noteAfterReload).toBe('của chủ');
+    expect(r.recurring).toBe(0);
+    expect(r.bannerAfter).toBe(false);
+    expect(r.myNote).toBe('của tôi');
+  });
+
+  test('người được mời (được sửa): sửa thì lưu lên dữ liệu của chủ', async ({ page }) => {
+    await prepare(page, { role: 'edit' });
+    const r = await page.evaluate(async () => {
+      const list = await window.myfinListSharedWithMe();
+      await window.myfinOpenShared(list[0]);
+      await new Promise((res) => { const t = setInterval(() => { if (store.transactions[0] && store.transactions[0].note === 'của chủ') { clearInterval(t); res(); } }, 50); });
+      store.transactions[0].note = 'được sửa'; persistStore(); flushCloudPush();
+      await new Promise((res) => setTimeout(res, 800));
+      return { ownerNote: JSON.parse(window.__cloud.vaults.u2.tx_2026.serialized)[0].note, mine: await (async () => { const d = window.__cloud.docs.tx_2026; return JSON.parse(d.serialized)[0].note; })() };
+    });
+    expect(r.ownerNote).toBe('được sửa');
+    expect(r.mine).toBe('của tôi');
+  });
+
+  test('chưa xác minh email thì không thấy lời mời; thu hồi khi đang xem thì tự quay về dữ liệu của mình', async ({ page }) => {
+    await prepare(page, { role: 'view', verified: false });
+    const r = await page.evaluate(async () => {
+      const before = await window.myfinListSharedWithMe();
+      window.__fakeUser.emailVerified = true;
+      const list = await window.myfinListSharedWithMe();
+      await window.myfinOpenShared(list[0]);
+      await new Promise((res) => { const t = setInterval(() => { if (store.transactions[0] && store.transactions[0].note === 'của chủ') { clearInterval(t); res(); } }, 50); });
+      delete window.__cloud.paths['artifacts/myfin-cloud-app/users/u2/shares/a@b.c'];   // chủ thu hồi
+      window.__cloudNotify();
+      await new Promise((res) => { const t = setInterval(() => { if (!window.myfinShareInfo() && store.transactions[0] && store.transactions[0].note === 'của tôi') { clearInterval(t); res(); } }, 50); });
+      return { before: before.length, shared: window.myfinShareInfo(), note: store.transactions[0].note };
+    });
+    expect(r.before).toBe(0);
+    expect(r.shared).toBe(null);
+    expect(r.note).toBe('của tôi');
   });
 });
