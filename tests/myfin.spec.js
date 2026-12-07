@@ -1127,3 +1127,118 @@ test.describe('Giao diện dễ hiểu', () => {
     expect(r.gear).toBe(true);
   });
 });
+
+test.describe('Crypto thưởng / Earn, tiền mặt âm, dải cuộn', () => {
+  test('Nhập nhanh crypto: dòng "Earn"/"Thưởng" thành lần mua giá vốn 0, không phải cổ tức', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(async () => {
+      openBulkImportModal();
+      document.getElementById('biChannel').value = 'crypto'; biOnChannelChange();
+      document.getElementById('biText').value = 'BTC 0.01 1500000000 01/12/2026\nBTC 0.0002 05/12/2026 Earn\nETH 0.003 05/12/2026 Thưởng';
+      biRender();
+      const kinds = biParse().map((x) => [x.ticker, x.kind, x.err]);
+      await biSubmit();
+      const btc = store.assets.find((a) => a.ticker === 'BTC');
+      const eth = store.assets.find((a) => a.ticker === 'ETH');
+      return { kinds, btcLots: btc.lots.map((l) => [l.quantity, l.unitPrice]), btcDiv: (btc.dividends || []).length, ethLots: eth.lots.map((l) => [l.quantity, l.unitPrice]), cost: evaluateAsset(btc).totalCost };
+    });
+    expect(r.kinds).toEqual([['BTC', 'buy', ''], ['BTC', 'reward', ''], ['ETH', 'reward', '']]);
+    expect(r.btcLots).toEqual([[0.01, 1500000000], [0.0002, 0]]);
+    expect(r.btcDiv).toBe(0);
+    expect(r.ethLots).toEqual([[0.003, 0]]);
+    expect(r.cost).toBe(15000000);
+  });
+
+  test('Tiền mặt âm thì hiện giải thích + nút Đặt lại số dư', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      store.cashBalance = -500000; switchTab('portfolio'); renderPortfolioTab();
+      const shownNeg = !document.getElementById('pfCashNegHint').classList.contains('hidden');
+      store.cashBalance = 100; renderPortfolioTab();
+      return { shownNeg, shownPos: !document.getElementById('pfCashNegHint').classList.contains('hidden') };
+    });
+    expect(r).toEqual({ shownNeg: true, shownPos: false });
+  });
+
+  test('dải cuộn ngang chỉ mờ khi còn mục bị khuất', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(async () => {
+      const el = document.getElementById('qaDenomGrid');
+      updateScrollFades();
+      const many = el.classList.contains('has-more');
+      el.scrollLeft = el.scrollWidth; el.dispatchEvent(new Event('scroll'));
+      await new Promise((res) => setTimeout(res, 100));
+      updateScrollFades();
+      return { many, atEnd: el.classList.contains('has-more') };
+    });
+    expect(r).toEqual({ many: true, atEnd: false });
+  });
+});
+
+test.describe('Khoản định kỳ & ngân sách nhóm', () => {
+  test('tự thêm đúng ngày, không thêm trùng, xóa rồi không thêm lại, bù tháng còn thiếu', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-10T09:00:00+07:00'));
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      store.autoSyncCash = true; store.cashBalance = 0; store.cashAnchorAt = '';
+      store.recurring = [
+        { id: 'rA', type: 'expense', category: 'nha', amount: 5000000, note: 'Tiền nhà', day: 5, startYm: '2026-10', lastYm: '' },
+        { id: 'rB', type: 'income', category: 'luong_chinh', amount: 20000000, note: 'Lương', day: 25, startYm: '2026-12', lastYm: '' },
+        { id: 'rC', type: 'expense', category: 'nha', amount: 300000, note: 'Internet', day: 31, startYm: '2026-11', lastYm: '', paused: true }
+      ];
+      const n1 = applyRecurring();
+      const ids = store.transactions.map((t) => t.id + '@' + t.date).sort();
+      const cash = store.cashBalance;
+      const n2 = applyRecurring();
+      store.transactions = store.transactions.filter((t) => t.id !== 'tx_rec_rA_2026-12');
+      const n3 = applyRecurring();
+      return { n1, ids, cash, n2, n3, lastA: store.recurring[0].lastYm, lastB: store.recurring[1].lastYm };
+    });
+    expect(r.n1).toBe(3);   // tháng 10, 11, 12 của tiền nhà; lương ngày 25 chưa tới
+    expect(r.ids).toEqual(['tx_rec_rA_2026-10@2026-10-05', 'tx_rec_rA_2026-11@2026-11-05', 'tx_rec_rA_2026-12@2026-12-05']);
+    expect(r.cash).toBe(-15000000);
+    expect(r.n2).toBe(0);
+    expect(r.n3).toBe(0);
+    expect(r.lastA).toBe('2026-12');
+    expect(r.lastB).toBe('');
+  });
+
+  test('ngày 31 ở tháng ngắn rơi vào ngày cuối tháng; khoản trước mốc tiền mặt không đụng tiền mặt', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-03-31T09:00:00+07:00'));
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      store.autoSyncCash = true; store.cashBalance = 0; store.cashAnchorAt = '15/03/2026';
+      store.recurring = [{ id: 'rX', type: 'expense', category: 'nha', amount: 100, note: 'X', day: 31, startYm: '2026-02', lastYm: '' }];
+      applyRecurring();
+      return { dates: store.transactions.map((t) => [t.date, t.beforeCashAnchor]).sort(), cash: store.cashBalance };
+    });
+    expect(r.dates).toEqual([['2026-02-28', true], ['2026-03-31', false]]);
+    expect(r.cash).toBe(-100);
+  });
+
+  test('ngân sách nhóm: hiện mức đã dùng trong Thu chi và nhắc khi lưu khoản chi', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      const today = getRealTodayISO();
+      store.categoryBudgets = { an_uong: 1000000 };
+      store.transactions = [{ id: 'tx_1796000000000_b', date: today, type: 'expense', category: 'an_uong', amount: 850000, note: 'ăn' }];
+      switchTab('cashflow');
+      const txt = document.getElementById('cfExpenseBreakdown').innerText;
+      store.transactions.push({ id: 'tx_1796000000001_b', date: today, type: 'expense', category: 'an_uong', amount: 100000, note: 'ăn' });
+      const w95 = getCategoryBudgetWarning('an_uong', today);
+      store.transactions.push({ id: 'tx_1796000000002_b', date: today, type: 'expense', category: 'an_uong', amount: 200000, note: 'ăn' });
+      const wOver = getCategoryBudgetWarning('an_uong', today);
+      return { txt, w95, wOver, none: getCategoryBudgetWarning('nha', today) };
+    });
+    expect(r.txt).toMatch(/Đã dùng 85%/);
+    expect(r.w95).toMatch(/đã dùng 95%/);
+    expect(r.wOver).toMatch(/đã vượt ngân sách tháng 150,000/);
+    expect(r.none).toBe('');
+  });
+
+  test('dữ liệu thật thiếu recurring/categoryBudgets thì để trống (không lấy từ dữ liệu mẫu)', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => { const m = migrateStoreIfNeeded({ assets: [], transactions: [], salesHistory: [] }); return [m.recurring, m.categoryBudgets]; });
+    expect(r).toEqual([[], {}]);
+  });
+});
