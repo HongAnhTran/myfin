@@ -1094,3 +1094,36 @@ test.describe('Mở app khi không có mạng', () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe('Giao diện dễ hiểu', () => {
+  test('giữ chưa đủ 1 năm thì hiện lãi thực tế, không quy ra %/năm; đủ 1 năm thì hiện lãi kép/năm', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate((h) => {
+      eval(h);
+      store.assets = [
+        __stock('NGAN', [{ id: 'l1', date: __d(60), quantity: 100, unitPrice: 10000 }], [], 11000),
+        __stock('DAI', [{ id: 'l2', date: __d(800), quantity: 100, unitPrice: 10000 }], [], 15000)
+      ];
+      renderPortfolioTab();
+      const cards = [...document.querySelectorAll('#pfAssetList h3, h3')].map((h) => h.closest('.surface-card'));
+      const txt = (n) => (cards.find((c) => c && c.querySelector('h3').textContent.trim() === n) || {}).innerText || '';
+      return { ngan: txt('NGAN'), dai: txt('DAI'), label: formatCagrLabel(0.5, [{ cost: 1, days: 60 }]) };
+    }, DATE_HELPER);
+    expect(r.ngan).toMatch(/Chưa đủ 1 năm\s*mới giữ ~2 tháng/);
+    expect(r.ngan).toMatch(/\+10\.00%/);
+    expect(r.ngan).not.toMatch(/%\/năm/);
+    expect(r.dai).toMatch(/%\/năm/);
+    expect(r.label).toBe('chưa đủ 1 năm');
+  });
+
+  test('Thu chi ẩn nhóm 0 đ; nút Cài đặt là bánh răng', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      store.transactions = [{ id: 'tx_1796000000000_q', date: getRealTodayISO(), type: 'expense', category: 'nha', amount: 5000, note: 'x' }];
+      switchTab('cashflow');
+      return { rows: document.querySelectorAll('#cfExpenseBreakdown button').length, gear: document.getElementById('settingsIconSlot').innerHTML.includes('M12.22 2h') };
+    });
+    expect(r.rows).toBe(1);
+    expect(r.gear).toBe(true);
+  });
+});
