@@ -896,6 +896,7 @@ test.describe('Trang trí theo mùa (lịch âm tự tính)', () => {
 // Thay 3 module Firebase bằng bản giả: các document "trên server" giữ trong window.__cloud.docs (theo id).
 const FAKE_FB = {
   'firebase-app.js': 'export function initializeApp(){ return {}; }',
+  'firebase-app-check.js': 'export function initializeAppCheck(){ return {}; } export class ReCaptchaEnterpriseProvider { constructor(){} }',
   'firebase-auth.js': `
     export function getAuth(){ return { currentUser: null }; }
     export function onAuthStateChanged(auth, cb){ window.__authCb = cb; setTimeout(() => cb(window.__fakeUser || null), 0); }
@@ -957,7 +958,7 @@ async function openAppWithCloud(page, { cloudDocs = {}, cloudData = null, localD
   await page.route('**/*', (route) => {
     const url = route.request().url();
     if (url.startsWith('http://localhost:8765/')) return route.continue();
-    const m = url.match(/firebasejs\/[^/]+\/(firebase-[a-z]+\.js)$/);
+    const m = url.match(/firebasejs\/[^/]+\/(firebase-[a-z-]+\.js)$/);
     if (m && FAKE_FB[m[1]]) return route.fulfill({ status: 200, contentType: 'text/javascript', body: FAKE_FB[m[1]] });
     return route.abort();
   });
