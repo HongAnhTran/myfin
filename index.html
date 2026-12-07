@@ -9623,6 +9623,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       doc,
       setDoc,
       getDoc,
+      collection,
       onSnapshot,
       runTransaction
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
@@ -9647,32 +9648,44 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         const app = initializeApp(rawConfig);
         const auth = getAuth(app);
         const db = getFirestore(app);
+        // ==================== ĐỒNG BỘ CLOUD ====================
+        // Dữ liệu chia thành nhiều "phần" (document) trong myfin_vault:
+        //   main_state  = mọi thứ trừ Thu chi;  tx_YYYY = Thu chi của năm YYYY.
+        // Mỗi document giới hạn 1 MiB -> tách theo năm để dùng lâu dài; mỗi lần lưu chỉ ghi phần thay đổi.
+        // An toàn nhiều thiết bị: chỉ ghi một phần khi bản trên Cloud của phần đó vẫn đúng là bản máy này
+        // đang dựa vào (base[id] = updatedAt). Lệch -> không ghi đè, sao lưu bản trên máy rồi dùng bản Cloud.
+        // Nếu Firestore Rules chỉ cho phép main_state -> tự quay về chế độ 1 document (legacy).
         let activeUser = null;
         let unsubscribeVault = null;
-        let lastPushedPayload = '';
-        // --- Đồng bộ an toàn giữa nhiều thiết bị ---
-        // remoteAt: mốc updatedAt của bản Cloud mà máy này đang dựa vào.
-        // Chỉ ghi đè Cloud khi bản trên Cloud vẫn đúng là bản đó (kiểm tra trong transaction);
-        // nếu thiết bị khác đã lưu bản mới hơn -> không ghi đè, sao lưu bản trên máy rồi dùng bản mới.
-        let remoteAt = null;
-        let remoteLoaded = false;   // đã nhận bản Cloud đầu tiên chưa (chưa nhận thì chưa được ghi)
-        let pendingState = null;    // chuỗi JSON đang chờ đẩy lên
+        let splitMode = true;
+        let boundUid = null;
+        let remote = {};          // id -> { serialized, updatedAt }  (bản mới nhất đã thấy trên Cloud)
+        let base = {};            // id -> updatedAt mà máy này đang dựa vào
+        let lastPushed = {};      // id -> serialized đã đồng bộ (đẩy lên hoặc nhận về)
+        let remoteLoaded = false;
+        let pendingState = null;  // chuỗi JSON cả kho đang chờ đẩy lên
         let pushPromise = null;
         let retryTimer = null;
         let lastErrToastAt = 0;
         let sizeWarned = false;
+        const MAIN_ID = 'main_state';
         const CLOUD_DOC_LIMIT = 1048576;                 // giới hạn 1 document Firestore (1 MiB)
         const CLOUD_DOC_WARN = Math.round(CLOUD_DOC_LIMIT * 0.7);
-        // Mốc đồng bộ lưu trên máy: dữ liệu trên máy thuộc tài khoản nào, dựa trên bản Cloud nào
-        const SYNC_BASE_KEY = 'myfin_sync_base_v1';
-        const DIRTY_KEY = 'myfin_sync_dirty_v1';     // có thay đổi trên máy chưa lên Cloud (ghi bởi persistStore)
+        const SYNC_BASE_KEY = 'myfin_sync_base_v1';      // { uid, at: { id: updatedAt } }
+        const DIRTY_KEY = 'myfin_sync_dirty_v1';         // có thay đổi trên máy chưa lên Cloud (ghi bởi persistStore)
+        const isPartId = (id) => id === MAIN_ID || /^tx_\d{4}$/.test(id);
+        const partRef = (user, id) => doc(db, 'artifacts', appId, 'users', user.uid, 'myfin_vault', id);
+        const vaultCol = (user) => collection(db, 'artifacts', appId, 'users', user.uid, 'myfin_vault');
+        const toast = (msg, isErr) => { try { showToast(msg, isErr); } catch (_) {} };
+        const byteLen = (str) => { try { return new TextEncoder().encode(str).length; } catch (_) { return str.length * 2; } };
+        const isPermErr = (e) => /permission|insufficient/i.test(String((e && (e.code || e.message)) || e));
+
         const updateAuthHeaderUI = (user) => {
           const dot = document.getElementById('accountDot');
           const lbl = document.getElementById('accountLabel');
           const signedInBox = document.getElementById('authSignedInBox');
           const formBox = document.getElementById('authFormBox');
           const emailText = document.getElementById('authUserEmail');
-
           if (user && !user.isAnonymous && user.email) {
             if (dot) dot.style.backgroundColor = 'var(--positive)';
             if (lbl) lbl.textContent = user.email.split('@')[0];
@@ -9687,27 +9700,72 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
           }
         };
 
-        const vaultRefOf = (user) => doc(db, 'artifacts', appId, 'users', user.uid, 'myfin_vault', 'main_state');
-        const toast = (msg, isErr) => { try { showToast(msg, isErr); } catch (_) {} };
-        const readBase = () => { try { return JSON.parse(localStorage.getItem(SYNC_BASE_KEY) || 'null'); } catch (_) { return null; } };
-        const markOwner = () => {
+        // Cả kho -> các phần
+        const splitParts = (stateObj) => {
+          if (!splitMode) return { [MAIN_ID]: JSON.stringify(stateObj) };
+          const byYear = {};
+          (stateObj.transactions || []).forEach((t) => {
+            const y = /^\d{4}/.test(String(t && t.date || '')) ? String(t.date).slice(0, 4) : '0000';
+            (byYear[y] = byYear[y] || []).push(t);
+          });
+          const parts = { [MAIN_ID]: JSON.stringify({ ...stateObj, transactions: [], txSplit: 1 }) };
+          Object.keys(byYear).forEach((y) => { parts['tx_' + y] = JSON.stringify(byYear[y]); });
+          return parts;
+        };
+
+        // Các phần -> cả kho. Thu chi = các năm (mới trước) + thu chi còn nằm trong main (dữ liệu kiểu cũ), bỏ trùng id.
+        const assembleParts = (parts) => {
+          let main = {};
+          try { main = parts[MAIN_ID] ? JSON.parse(parts[MAIN_ID]) : {}; } catch (_) { main = {}; }
+          const seen = new Set();
+          const txs = [];
+          Object.keys(parts).filter((id) => id !== MAIN_ID).sort().reverse().forEach((id) => {
+            let arr = [];
+            try { arr = JSON.parse(parts[id]) || []; } catch (_) {}
+            arr.forEach((t) => { if (t && !seen.has(t.id)) { seen.add(t.id); txs.push(t); } });
+          });
+          (main.transactions || []).forEach((t) => { if (t && !seen.has(t.id)) { seen.add(t.id); txs.push(t); } });
+          const out = { ...main, transactions: txs };
+          delete out.txSplit;
+          return out;
+        };
+        const remoteSerializedMap = () => { const m = {}; Object.keys(remote).forEach((id) => { m[id] = remote[id].serialized; }); return m; };
+        const hasRemoteData = () => Object.keys(remote).length > 0;
+
+        const readBase = () => {
+          try {
+            const b = JSON.parse(localStorage.getItem(SYNC_BASE_KEY) || 'null');
+            if (b && typeof b.at === 'string') b.at = { [MAIN_ID]: b.at };   // dạng cũ: chỉ 1 document
+            return b;
+          } catch (_) { return null; }
+        };
+        const saveBase = () => {
           try {
             if (!activeUser) return;
-            localStorage.setItem(SYNC_BASE_KEY, JSON.stringify({ uid: activeUser.uid, at: remoteAt }));
+            localStorage.setItem(SYNC_BASE_KEY, JSON.stringify({ uid: activeUser.uid, at: base }));
             if (!pendingState) localStorage.removeItem(DIRTY_KEY);
           } catch (_) {}
         };
-        const byteLen = (str) => { try { return new TextEncoder().encode(str).length; } catch (_) { return str.length * 2; } };
 
-        const adoptRemote = (data, reason) => {
-          remoteAt = data.updatedAt || null;
-          lastPushedPayload = data.serialized;
+        // Dùng bản Cloud (toàn bộ các phần đã thấy)
+        const adoptRemote = (reason) => {
+          base = {}; lastPushed = {};
+          Object.keys(remote).forEach((id) => { base[id] = remote[id].updatedAt || null; lastPushed[id] = remote[id].serialized; });
           pendingState = null;
-          let parsed = null;
-          try { parsed = JSON.parse(data.serialized); } catch (_) { return; }
-          if (reason === 'conflict' && typeof window.onMyFinCloudConflict === 'function') window.onMyFinCloudConflict(parsed);
-          else if (typeof window.onMyFinCloudUpdate === 'function') window.onMyFinCloudUpdate(parsed, reason === 'foreign');
-          markOwner();
+          const data = assembleParts(remoteSerializedMap());
+          if (reason === 'conflict' && typeof window.onMyFinCloudConflict === 'function') window.onMyFinCloudConflict(data);
+          else if (typeof window.onMyFinCloudUpdate === 'function') window.onMyFinCloudUpdate(data, reason === 'foreign');
+          saveBase();
+          // Dữ liệu kiểu cũ (thu chi nằm trong main_state) -> tách theo năm ngay
+          if (splitMode && remote[MAIN_ID]) {
+            let legacyTx = false;
+            try { legacyTx = (JSON.parse(remote[MAIN_ID].serialized).transactions || []).length > 0; } catch (_) {}
+            if (legacyTx && typeof store !== 'undefined') {
+              try { saveAutoBackup(compactStoreForSave(store), 'Trước khi tách Thu chi theo năm trên Cloud'); } catch (_) {}
+              pendingState = JSON.stringify(compactStoreForSave(store));
+              flushPending();
+            }
+          }
         };
 
         const flushPending = () => {
@@ -9715,35 +9773,62 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
           if (!pendingState || !activeUser || !remoteLoaded) return Promise.resolve();
           if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve();
           const ser = pendingState;
-          const ref = vaultRefOf(activeUser);
-          const newAt = new Date().toISOString();
+          const user = activeUser;
           pushPromise = (async () => {
+            await Promise.resolve();   // để pushPromise được gán trước khi chạy (các nhánh return sớm không làm kẹt)
             try {
+              const obj = JSON.parse(ser);
+              // Lưới an toàn: bản trống / dữ liệu mẫu không được đè dữ liệu thật trên Cloud
+              // (trừ khi người dùng vừa chủ động "Xóa hết" hoặc "Nạp dữ liệu mẫu").
+              const allowWipe = typeof window.myfinAllowCloudWipe === 'function' && window.myfinAllowCloudWipe();
+              if (!allowWipe && hasRemoteData() && !storeHasUserEntries(obj) && storeHasUserEntries(assembleParts(remoteSerializedMap()))) {
+                adoptRemote('conflict');
+                return;
+              }
+              const parts = splitParts(obj);
+              if (splitMode) Object.keys(remote).forEach((id) => { if (id !== MAIN_ID && !(id in parts)) parts[id] = '[]'; });
+              const changed = Object.keys(parts).filter((id) => parts[id] !== (id in lastPushed ? lastPushed[id] : (remote[id] && remote[id].serialized)));
+              if (!changed.length) { if (pendingState === ser) pendingState = null; saveBase(); return; }
+              const tooBig = changed.find((id) => byteLen(parts[id]) + 200 >= CLOUD_DOC_LIMIT);
+              if (tooBig) {
+                toast('Một phần dữ liệu đã vượt giới hạn 1 MB của Cloud nên KHÔNG lưu lên được. Hãy tải bản sao lưu trong Cài đặt.', true);
+                return;
+              }
+              const biggest = Math.max(...changed.map((id) => byteLen(parts[id]) + 200));
+              if (biggest >= CLOUD_DOC_WARN && !sizeWarned) {
+                sizeWarned = true;
+                toast(`Một phần dữ liệu Cloud đã dùng ${Math.round(biggest / CLOUD_DOC_LIMIT * 100)}% giới hạn — nên tải bản sao lưu`, true);
+              }
+              const newAt = new Date().toISOString();
               const res = await runTransaction(db, async (tx) => {
-                const snap = await tx.get(ref);
-                const cur = snap.exists() ? snap.data() : null;
-                if (cur && cur.serialized === ser) return { same: cur.updatedAt || null };
-                if (cur && (cur.updatedAt || null) !== remoteAt) return { conflict: cur };
-                // Lưới an toàn: không bao giờ để bản trống / dữ liệu mẫu đè lên dữ liệu thật trên Cloud,
-                // trừ khi người dùng vừa chủ động "Xóa hết" hoặc "Nạp dữ liệu mẫu".
-                if (cur && !(typeof window.myfinAllowCloudWipe === 'function' && window.myfinAllowCloudWipe())) {
-                  let curReal = false, mineReal = true;
-                  try { curReal = storeHasUserEntries(JSON.parse(cur.serialized)); mineReal = storeHasUserEntries(JSON.parse(ser)); } catch (_) {}
-                  if (curReal && !mineReal) return { conflict: cur };
+                const curs = {};
+                for (const id of changed) {
+                  const snap = await tx.get(partRef(user, id));
+                  curs[id] = snap.exists() ? snap.data() : null;
                 }
-                tx.set(ref, { serialized: ser, updatedAt: newAt });
+                const conflicts = changed.filter((id) => curs[id] && curs[id].serialized !== parts[id] && (curs[id].updatedAt || null) !== (base[id] || null));
+                if (conflicts.length) return { conflict: curs };
+                changed.forEach((id) => { tx.set(partRef(user, id), { serialized: parts[id], updatedAt: newAt }); });
                 return { ok: true };
               });
               if (res.conflict) {
-                adoptRemote(res.conflict, 'conflict');
-              } else {
-                remoteAt = res.same !== undefined ? res.same : newAt;
-                if (typeof window.myfinCloudWipeDone === 'function') window.myfinCloudWipeDone();
-                lastPushedPayload = ser;
-                if (pendingState === ser) pendingState = null;
-                markOwner();
+                Object.keys(res.conflict).forEach((id) => { if (res.conflict[id]) remote[id] = res.conflict[id]; });
+                adoptRemote('conflict');
+                return;
               }
+              changed.forEach((id) => { base[id] = newAt; lastPushed[id] = parts[id]; remote[id] = { serialized: parts[id], updatedAt: newAt }; });
+              if (pendingState === ser) pendingState = null;
+              if (typeof window.myfinCloudWipeDone === 'function') window.myfinCloudWipeDone();
+              saveBase();
             } catch (e) {
+              if (splitMode && isPermErr(e)) {
+                // Rules chỉ cho phép main_state -> quay về lưu 1 document, thử lại ngay
+                console.warn('Cloud: quay về chế độ 1 document', e);
+                splitMode = false;
+                pushPromise = null;
+                bindVaultListener(user);
+                return;
+              }
               console.error('Cloud save error:', e);
               if (Date.now() - lastErrToastAt > 60000) {
                 lastErrToastAt = Date.now();
@@ -9760,78 +9845,90 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         };
         window.addEventListener('online', () => { flushPending(); });
 
+        // Nhận bản Cloud (lần đầu hoặc khi thiết bị khác lưu)
+        const onRemoteParts = (user, newRemote) => {
+          const firstLoad = !remoteLoaded;
+          remoteLoaded = true;
+          remote = newRemote;
+          const ids = Object.keys(remote);
+          if (!ids.length) { flushPending(); return; }
+          // Phần nào giống hệt bản đã đồng bộ = "tiếng vọng" của chính máy này -> chỉ cập nhật mốc
+          const pendingParts = pendingState ? splitParts(JSON.parse(pendingState)) : null;
+          const others = [];
+          ids.forEach((id) => {
+            const r = remote[id];
+            if (r.serialized === lastPushed[id] || (pendingParts && r.serialized === pendingParts[id])) { base[id] = r.updatedAt || null; return; }
+            if (!firstLoad && (r.updatedAt || null) === (base[id] || null)) return;
+            others.push(id);
+          });
+          if (!others.length) {
+            if (pendingParts && ids.every((id) => remote[id].serialized === pendingParts[id])) { pendingState = null; ids.forEach((id) => { lastPushed[id] = remote[id].serialized; }); }
+            saveBase();
+            if (pendingState) flushPending();
+            return;
+          }
+          let foreign = false;
+          if (firstLoad) {
+            const b = readBase();
+            let dirty = false;
+            try { dirty = localStorage.getItem(DIRTY_KEY) === '1' || Boolean(pendingState); } catch (_) {}
+            foreign = !b || b.uid !== user.uid;
+            if (dirty && !foreign && typeof store !== 'undefined') {
+              const localSer = pendingState || JSON.stringify(compactStoreForSave(store));
+              const localData = JSON.parse(localSer);
+              const remoteData = assembleParts(remoteSerializedMap());
+              if (JSON.stringify(localData) !== JSON.stringify(compactStoreForSave(migrateStoreIfNeeded(remoteData)))) {
+                const at = b.at || {};
+                const unchanged = ids.every((id) => (remote[id].updatedAt || null) === (at[id] || null));
+                if (unchanged) {   // Cloud chưa đổi từ lần đồng bộ trước -> đẩy bản trên máy lên
+                  ids.forEach((id) => { base[id] = remote[id].updatedAt || null; lastPushed[id] = remote[id].serialized; });
+                  pendingState = localSer;
+                  flushPending();
+                } else {
+                  adoptRemote('conflict');   // cả hai bên cùng đổi -> giữ Cloud, sao lưu bản trên máy
+                }
+                return;
+              }
+            }
+          }
+          const localPending = Boolean(pendingState) || (typeof window.myfinHasPendingPush === 'function' && window.myfinHasPendingPush());
+          if (localPending) { adoptRemote('conflict'); return; }
+          adoptRemote(foreign ? 'foreign' : 'update');
+        };
+
         const bindVaultListener = (user) => {
           if (unsubscribeVault) { unsubscribeVault(); unsubscribeVault = null; }
-          remoteAt = null;
           remoteLoaded = false;
           if (!user) return;
-          unsubscribeVault = onSnapshot(
-            vaultRefOf(user),
-            (snap) => {
+          if (boundUid !== user.uid) { boundUid = user.uid; remote = {}; base = {}; lastPushed = {}; splitMode = true; }
+          const handleErr = (err) => {
+            if (splitMode && isPermErr(err)) {
+              console.warn('Cloud: không đọc được cả thư mục, quay về chế độ 1 document', err);
+              splitMode = false;
+              bindVaultListener(user);
+              return;
+            }
+            console.error('Cloud sync listener error:', err);
+          };
+          if (splitMode) {
+            unsubscribeVault = onSnapshot(vaultCol(user), (snap) => {
               if (snap.metadata && snap.metadata.hasPendingWrites) return;   // chính máy này vừa ghi
-              const firstLoad = !remoteLoaded;
-              remoteLoaded = true;
-              const data = snap.exists() ? snap.data() : null;
-              if (!data || !data.serialized) {
-                remoteAt = null;
-                flushPending();
-                return;
-              }
-              const at = data.updatedAt || null;
-              // "Tiếng vọng" của chính lần lưu vừa rồi -> chỉ cập nhật mốc, không render lại
-              if (data.serialized === lastPushedPayload || data.serialized === pendingState) {
-                remoteAt = at;
-                if (data.serialized === pendingState) { pendingState = null; lastPushedPayload = data.serialized; }
-                markOwner();
-                return;
-              }
-              if (!firstLoad && at === remoteAt) return;
-              let foreign = false;
-              if (firstLoad) {
-                const base = readBase();
-                let dirty = false;
-                try { dirty = localStorage.getItem(DIRTY_KEY) === '1' || Boolean(pendingState); } catch (_) {}
-                foreign = !base || base.uid !== user.uid;
-                // Lần trước đóng app khi còn thay đổi chưa lên Cloud (vd. mất mạng)
-                if (dirty && !foreign && typeof store !== 'undefined') {
-                  const localSer = pendingState || JSON.stringify(compactStoreForSave(store));
-                  if (localSer !== data.serialized) {
-                    if ((base.at || null) === at) {          // Cloud chưa đổi từ lần đồng bộ trước -> đẩy bản trên máy lên
-                      remoteAt = at;
-                      pendingState = localSer;
-                      flushPending();
-                    } else {
-                      adoptRemote(data, 'conflict');        // cả hai bên cùng đổi -> giữ Cloud, sao lưu bản trên máy
-                    }
-                    return;
-                  }
-                }
-              }
-              const localPending = Boolean(pendingState) || (typeof window.myfinHasPendingPush === 'function' && window.myfinHasPendingPush());
-              if (localPending) {
-                adoptRemote(data, 'conflict');
-                return;
-              }
-              adoptRemote(data, foreign ? 'foreign' : 'update');
-            },
-            (err) => console.error('Cloud sync listener error:', err)
-          );
+              const m = {};
+              snap.docs.forEach((d) => { const v = d.data(); if (isPartId(d.id) && v && typeof v.serialized === 'string') m[d.id] = { serialized: v.serialized, updatedAt: v.updatedAt || null }; });
+              onRemoteParts(user, m);
+            }, handleErr);
+          } else {
+            unsubscribeVault = onSnapshot(partRef(user, MAIN_ID), (snap) => {
+              if (snap.metadata && snap.metadata.hasPendingWrites) return;
+              const v = snap.exists() ? snap.data() : null;
+              onRemoteParts(user, v && typeof v.serialized === 'string' ? { [MAIN_ID]: { serialized: v.serialized, updatedAt: v.updatedAt || null } } : {});
+            }, handleErr);
+          }
         };
 
         window.pushMyFinCloudVault = async (stateObj) => {
           if (!activeUser) return;
-          const serialized = JSON.stringify(stateObj);
-          if (serialized === lastPushedPayload) { pendingState = null; return; }
-          const bytes = byteLen(serialized) + 200;
-          if (bytes >= CLOUD_DOC_LIMIT) {
-            toast('Dữ liệu đã vượt giới hạn 1 MB của Cloud nên KHÔNG lưu lên được. Hãy tải bản sao lưu trong Cài đặt.', true);
-            return;
-          }
-          if (bytes >= CLOUD_DOC_WARN && !sizeWarned) {
-            sizeWarned = true;
-            toast(`Dữ liệu Cloud đã dùng ${Math.round(bytes / CLOUD_DOC_LIMIT * 100)}% giới hạn — nên tải bản sao lưu`, true);
-          }
-          pendingState = serialized;
+          pendingState = JSON.stringify(stateObj);
           await flushPending();
         };
 
@@ -9845,11 +9942,8 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
             const cred = await signInWithEmailAndPassword(auth, email, password);
             activeUser = cred.user;
           }
-          lastPushedPayload = '';
-          const existing = await getDoc(vaultRefOf(activeUser));
-          if (!existing.exists() && typeof store !== 'undefined') {
-            await window.pushMyFinCloudVault(compactStoreForSave(store));
-          }
+          // Tài khoản mới chưa có gì trên Cloud: dữ liệu đang có trên máy được đẩy lên khi nhận bản Cloud đầu tiên (trống)
+          if (typeof store !== 'undefined' && storeHasUserEntries(store)) pendingState = JSON.stringify(compactStoreForSave(store));
         };
 
         // Đăng xuất: đẩy nốt thay đổi lên Cloud, rồi xóa dữ liệu trên máy (máy dùng chung không lộ dữ liệu)
@@ -9862,10 +9956,10 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
           if (unsubscribeVault) { unsubscribeVault(); unsubscribeVault = null; }
           await signOut(auth);
           activeUser = null;
-          lastPushedPayload = '';
+          remote = {}; base = {}; lastPushed = {};
           pendingState = null;
-          remoteAt = null;
           remoteLoaded = false;
+          boundUid = null;
           try { localStorage.removeItem(SYNC_BASE_KEY); localStorage.removeItem(DIRTY_KEY); } catch (_) {}
           updateAuthHeaderUI(null);
           if (typeof window.onMyFinSignedOut === 'function') window.onMyFinSignedOut();
