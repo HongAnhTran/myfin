@@ -893,7 +893,7 @@ test.describe('Trang trí theo mùa (lịch âm tự tính)', () => {
 });
 
 // ==================== ĐỒNG BỘ CLOUD (Firebase giả lập trong trình duyệt) ====================
-// Thay 3 module Firebase bằng bản giả: 1 document "trên server" giữ trong window.__cloud.
+// Thay 3 module Firebase bằng bản giả: các document "trên server" giữ trong window.__cloud.docs (theo id).
 const FAKE_FB = {
   'firebase-app.js': 'export function initializeApp(){ return {}; }',
   'firebase-auth.js': `
@@ -906,37 +906,54 @@ const FAKE_FB = {
     export async function sendPasswordResetEmail(){} export async function updatePassword(){}
     export async function reauthenticateWithCredential(){} export const EmailAuthProvider = { credential(){ return {}; } };`,
   'firebase-firestore.js': `
-    const srv = window.__cloud = window.__cloud || { doc: null, listeners: [], writes: 0 };
-    const snap = () => { const d = srv.doc; return { exists: () => !!d, data: () => d && { ...d }, metadata: { hasPendingWrites: false } }; };
-    const notify = () => srv.listeners.slice().forEach((cb) => cb(snap()));
+    const srv = window.__cloud = window.__cloud || { docs: {}, writes: 0 };
+    srv.listeners = [];
+    const docSnap = (id) => { const d = srv.docs[id]; return { id, exists: () => !!d, data: () => d && { ...d }, metadata: { hasPendingWrites: false } }; };
+    const colSnap = () => ({ metadata: { hasPendingWrites: false }, docs: Object.keys(srv.docs).map(docSnap) });
+    const fire = (l) => l.cb(l.col ? colSnap() : docSnap(l.id));
+    const notify = () => srv.listeners.slice().forEach(fire);
     window.__cloudNotify = notify;
+    const deny = (id) => srv.mainOnly && id !== 'main_state';
+    const permErr = () => Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
     export function getFirestore(){ return {}; }
-    export function doc(db, ...p){ return { path: p.join('/') }; }
-    export async function getDoc(){ return snap(); }
-    export async function setDoc(r, d){ srv.doc = { ...d }; srv.writes++; setTimeout(notify, 0); }
-    export function onSnapshot(r, cb){ srv.listeners.push(cb); setTimeout(() => cb(snap()), 0); return () => { srv.listeners = srv.listeners.filter((x) => x !== cb); }; }
+    export function doc(db, ...p){ return { id: p[p.length - 1] }; }
+    export function collection(){ return { col: true }; }
+    export async function getDoc(r){ return docSnap(r.id); }
+    export async function setDoc(r, d){ srv.docs[r.id] = { ...d }; srv.writes++; setTimeout(notify, 0); }
+    export function onSnapshot(r, cb, errCb){
+      if (r.col && srv.mainOnly) { setTimeout(() => errCb && errCb(permErr()), 0); return () => {}; }
+      const l = { col: !!r.col, id: r.id, cb };
+      srv.listeners.push(l); setTimeout(() => fire(l), 0);
+      return () => { srv.listeners = srv.listeners.filter((x) => x !== l); };
+    }
     export async function runTransaction(db, fn){
       if (srv.offline) throw new Error('offline');
-      let w = null;
-      const res = await fn({ get: async () => snap(), set: (r, d) => { w = d; } });
-      if (w) { srv.doc = { ...w }; srv.writes++; setTimeout(notify, 0); }
+      const w = {};
+      const res = await fn({ get: async (r) => docSnap(r.id), set: (r, d) => { w[r.id] = d; } });
+      const ids = Object.keys(w);
+      if (ids.some(deny)) throw permErr();
+      ids.forEach((id) => { srv.docs[id] = { ...w[id] }; srv.writes++; });
+      if (ids.length) setTimeout(notify, 0);
       return res;
     }`
 };
 
-async function openAppWithCloud(page, { cloudData = null, localData = null, base = null, dirty = false } = {}) {
+async function openAppWithCloud(page, { cloudDocs = {}, cloudData = null, localData = null, base = null, dirty = false, mainOnly = false } = {}) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.addInitScript(({ cloudData, localData, base, dirty }) => {
+  await page.addInitScript(({ cloudDocs, cloudData, localData, base, dirty, mainOnly }) => {
     if (sessionStorage.getItem('__inited')) return;
     sessionStorage.setItem('__inited', '1');
     window.__fakeUser = { uid: 'u1', email: 'a@b.c', isAnonymous: false };
-    window.__cloud = { doc: cloudData ? { serialized: JSON.stringify(cloudData), updatedAt: '2026-01-01T00:00:00.000Z' } : null, listeners: [], writes: 0 };
+    const docs = { ...cloudDocs };
+    // cloudData = dữ liệu kiểu CŨ: cả kho (kèm Thu chi) nằm trong 1 document main_state
+    if (cloudData) docs.main_state = { serialized: JSON.stringify(cloudData), updatedAt: '2026-01-01T00:00:00.000Z' };
+    window.__cloud = { docs, writes: 0, mainOnly };
     localStorage.clear();
     if (localData) localStorage.setItem('myfin_local_vault_v2', JSON.stringify(localData));
     if (base) localStorage.setItem('myfin_sync_base_v1', JSON.stringify(base));
     if (dirty) localStorage.setItem('myfin_sync_dirty_v1', '1');
-  }, { cloudData, localData, base, dirty });
+  }, { cloudDocs, cloudData, localData, base, dirty, mainOnly });
   await page.route('**/*', (route) => {
     const url = route.request().url();
     if (url.startsWith('http://localhost:8765/')) return route.continue();
@@ -950,23 +967,44 @@ async function openAppWithCloud(page, { cloudData = null, localData = null, base
   return errors;
 }
 
-const mkData = (note) => ({ costMethod: 'avg_v1', bonusTaxMethod: 'on_sell_v1', sampleFilterCleaned: true, assets: [], salesHistory: [], transactions: [{ id: 'tx_1796000000000_ab', date: '2026-11-01', type: 'expense', category: 'khac', amount: 1000, note }] });
-const cloudNote = (page) => page.evaluate(() => JSON.parse(window.__cloud.doc.serialized).transactions[0].note);
+const FLAGS = { costMethod: 'avg_v1', bonusTaxMethod: 'on_sell_v1', sampleFilterCleaned: true };
+const TX_ID = 'tx_1796000000000_ab';
+const mkTx = (note, date = '2026-11-01', id = TX_ID) => ({ id, date, type: 'expense', category: 'khac', amount: 1000, note });
+const mkData = (note) => ({ ...FLAGS, assets: [], salesHistory: [], transactions: [mkTx(note)] });
+// Đọc Thu chi trên "Cloud" theo cách app ghép lại: các document tx_YYYY + phần còn trong main_state
+const cloudTxs = (page) => page.evaluate(() => {
+  const d = window.__cloud.docs; const out = [];
+  Object.keys(d).filter((k) => /^tx_/.test(k)).forEach((k) => JSON.parse(d[k].serialized).forEach((t) => out.push(t)));
+  if (d.main_state) (JSON.parse(d.main_state.serialized).transactions || []).forEach((t) => { if (!out.some((x) => x.id === t.id)) out.push(t); });
+  return out;
+});
+const cloudNote = async (page) => ((await cloudTxs(page)).find((t) => t.id === 'tx_1796000000000_ab') || {}).note;
+const waitCloudNote = (page, note) => page.waitForFunction((note) => {
+  const d = window.__cloud.docs;
+  return Object.keys(d).some((k) => /^tx_/.test(k) && JSON.parse(d[k].serialized).some((t) => t.id === 'tx_1796000000000_ab' && t.note === note));
+}, note);
 
 test.describe('Đồng bộ Cloud nhiều thiết bị', () => {
-  test('mở app: tải bản Cloud; sửa trên máy thì lưu lên Cloud', async ({ page }) => {
-    const errors = await openAppWithCloud(page, { cloudData: mkData('cloud') });
-    await page.waitForFunction(() => store.transactions[0] && store.transactions[0].note === 'cloud');
-    await page.evaluate(() => { store.transactions[0].note = 'sửa trên máy'; persistStore(); });
-    await page.waitForFunction(() => JSON.parse(window.__cloud.doc.serialized).transactions[0].note === 'sửa trên máy');
+  test('dữ liệu kiểu cũ (1 document) được tải về rồi tách Thu chi theo năm; sửa trên máy thì lưu lên', async ({ page }) => {
+    const errors = await openAppWithCloud(page, { cloudData: { ...mkData('cloud'), transactions: [mkTx('cloud'), mkTx('năm ngoái', '2025-03-02', 'tx_1796000000001_cd')] } });
+    await page.waitForFunction(() => store.transactions.length === 2);
+    await page.waitForFunction(() => window.__cloud.docs.tx_2026 && window.__cloud.docs.tx_2025);
+    const main = await page.evaluate(() => JSON.parse(window.__cloud.docs.main_state.serialized));
+    expect(main.transactions).toEqual([]);
+    expect(await page.evaluate(() => JSON.parse(window.__cloud.docs.tx_2025.serialized).map((t) => t.note))).toEqual(['năm ngoái']);
+    await page.evaluate(() => { store.transactions.find((t) => t.note === 'cloud').note = 'sửa trên máy'; persistStore(); });
+    await waitCloudNote(page, 'sửa trên máy');
+    // chỉ document năm 2026 bị ghi lại, năm 2025 giữ nguyên
+    const w = await page.evaluate(() => [window.__cloud.docs.tx_2025.updatedAt, window.__cloud.docs.tx_2026.updatedAt]);
+    expect(w[0] < w[1]).toBe(true);
     expect(errors).toEqual([]);
   });
 
   test('thiết bị khác vừa lưu bản mới hơn: KHÔNG ghi đè Cloud, sao lưu bản trên máy', async ({ page }) => {
     await openAppWithCloud(page, { cloudData: mkData('cloud') });
-    await page.waitForFunction(() => store.transactions[0] && store.transactions[0].note === 'cloud');
+    await waitCloudNote(page, 'cloud');
     // Thiết bị khác ghi lên Cloud nhưng máy này chưa nhận được (vd. vừa mở lại từ chế độ ngủ)
-    await page.evaluate(() => { window.__cloud.doc = { serialized: JSON.stringify({ costMethod: 'avg_v1', bonusTaxMethod: 'on_sell_v1', sampleFilterCleaned: true, assets: [], salesHistory: [], transactions: [{ id: 'tx_1796000000000_ab', date: '2026-11-01', type: 'expense', category: 'khac', amount: 1000, note: 'máy khác' }] }), updatedAt: '2026-02-01T00:00:00.000Z' }; });
+    await page.evaluate(() => { window.__cloud.docs.tx_2026 = { serialized: JSON.stringify([{ id: 'tx_1796000000000_ab', date: '2026-11-01', type: 'expense', category: 'khac', amount: 1000, note: 'máy khác' }]), updatedAt: '2030-01-01T00:00:00.000Z' }; });
     await page.evaluate(() => { store.transactions[0].note = 'máy cũ'; persistStore(); flushCloudPush(); });
     await page.waitForFunction(() => store.transactions[0].note === 'máy khác');
     expect(await cloudNote(page)).toBe('máy khác');
@@ -974,9 +1012,25 @@ test.describe('Đồng bộ Cloud nhiều thiết bị', () => {
     expect(backups[0]).toEqual(['Thay đổi trên máy này (bị thiết bị khác lưu đè)', 'máy cũ']);
   });
 
+  test('hai thiết bị sửa hai phần khác nhau (tài sản / thu chi) thì giữ được cả hai', async ({ page }) => {
+    await openAppWithCloud(page, { cloudData: mkData('cloud') });
+    await waitCloudNote(page, 'cloud');
+    // Thiết bị khác thêm 1 khoản thu chi -> máy này nhận được
+    await page.evaluate(() => {
+      const d = window.__cloud.docs.tx_2026; const arr = JSON.parse(d.serialized);
+      arr.push({ id: 'tx_1796000000009_zz', date: '2026-11-02', type: 'expense', category: 'khac', amount: 2000, note: 'máy khác thêm' });
+      window.__cloud.docs.tx_2026 = { serialized: JSON.stringify(arr), updatedAt: '2030-01-01T00:00:00.000Z' };
+      window.__cloudNotify();
+    });
+    await page.waitForFunction(() => store.transactions.length === 2);
+    await page.evaluate(() => { store.monthlyBudget = 1234567; persistStore(); flushCloudPush(); });
+    await page.waitForFunction(() => JSON.parse(window.__cloud.docs.main_state.serialized).monthlyBudget === 1234567);
+    expect((await cloudTxs(page)).length).toBe(2);
+  });
+
   test('đóng app lúc mất mạng: lần mở sau đẩy thay đổi lên nếu Cloud chưa đổi', async ({ page }) => {
     await openAppWithCloud(page, { cloudData: mkData('cloud'), localData: mkData('sửa lúc mất mạng'), base: { uid: 'u1', at: '2026-01-01T00:00:00.000Z' }, dirty: true });
-    await page.waitForFunction(() => window.__cloud.doc && JSON.parse(window.__cloud.doc.serialized).transactions[0].note === 'sửa lúc mất mạng');
+    await waitCloudNote(page, 'sửa lúc mất mạng');
     expect(await page.evaluate(() => store.transactions[0].note)).toBe('sửa lúc mất mạng');
   });
 
@@ -984,31 +1038,40 @@ test.describe('Đồng bộ Cloud nhiều thiết bị', () => {
     await openAppWithCloud(page, { cloudData: mkData('cloud mới'), localData: mkData('sửa lúc mất mạng'), base: { uid: 'u1', at: '2025-12-01T00:00:00.000Z' }, dirty: true });
     await page.waitForFunction(() => store.transactions[0] && store.transactions[0].note === 'cloud mới');
     expect(await cloudNote(page)).toBe('cloud mới');
-    const r = await page.evaluate(() => JSON.parse(readAutoBackups()[0].json).transactions[0].note);
+    const r = await page.evaluate(() => JSON.parse(readAutoBackups().find((b) => /thiết bị khác/.test(b.reason)).json).transactions[0].note);
     expect(r).toBe('sửa lúc mất mạng');
   });
 
   test('không bao giờ để dữ liệu mẫu đè lên dữ liệu thật trên Cloud; "Xóa hết" chủ động thì được', async ({ page }) => {
     await openAppWithCloud(page, { cloudData: mkData('thật') });
-    await page.waitForFunction(() => store.transactions[0] && store.transactions[0].note === 'thật');
+    await waitCloudNote(page, 'thật');
     await page.evaluate(() => { store = migrateStoreIfNeeded(createSampleStore()); persistStore(); flushCloudPush(); });
     await page.waitForFunction(() => store.transactions[0] && store.transactions[0].note === 'thật');
     expect(await cloudNote(page)).toBe('thật');
     await page.evaluate(() => { promptClearAllData(); document.getElementById('confirmOkBtn').onclick(); flushCloudPush(); });
-    await page.waitForFunction(() => JSON.parse(window.__cloud.doc.serialized).transactions.length === 0);
+    await page.waitForFunction(() => window.__cloud.docs.tx_2026 && JSON.parse(window.__cloud.docs.tx_2026.serialized).length === 0);
+  });
+
+  test('Firestore Rules chỉ cho phép 1 document: tự quay về lưu kiểu cũ, không mất dữ liệu', async ({ page }) => {
+    const errors = await openAppWithCloud(page, { cloudData: mkData('cloud'), mainOnly: true });
+    await page.waitForFunction(() => store.transactions[0] && store.transactions[0].note === 'cloud');
+    await page.evaluate(() => { store.transactions[0].note = 'sửa'; persistStore(); flushCloudPush(); });
+    await page.waitForFunction(() => JSON.parse(window.__cloud.docs.main_state.serialized).transactions[0].note === 'sửa');
+    expect(await page.evaluate(() => Object.keys(window.__cloud.docs))).toEqual(['main_state']);
+    expect(errors).toEqual([]);
   });
 
   test('đăng xuất: xóa dữ liệu trên máy; còn thay đổi chưa lưu thì không cho đăng xuất', async ({ page }) => {
     await openAppWithCloud(page, { cloudData: mkData('cloud') });
-    await page.waitForFunction(() => store.transactions[0] && store.transactions[0].note === 'cloud');
+    await waitCloudNote(page, 'cloud');
     await page.evaluate(() => { window.__cloud.offline = true; store.transactions[0].note = 'chưa lưu'; persistStore(); });
     await page.evaluate(() => handleEmailSignOut());
     expect(await page.evaluate(() => Boolean(window.__signedOut))).toBe(false);
     await page.evaluate(async () => { window.__cloud.offline = false; await handleEmailSignOut(); });
     expect(await page.evaluate(() => Boolean(window.__signedOut))).toBe(true);
     expect(await cloudNote(page)).toBe('chưa lưu');
-    const left = await page.evaluate(() => ['myfin_local_vault_v2', 'myfin_auto_backups_v1', 'myfin_sync_base_v1'].map((k) => localStorage.getItem(k) && k));
-    expect(left.filter((x) => x && x !== 'myfin_local_vault_v2')).toEqual([]);
+    const left = await page.evaluate(() => ['myfin_auto_backups_v1', 'myfin_sync_base_v1', 'myfin_sync_dirty_v1'].filter((k) => localStorage.getItem(k)));
+    expect(left).toEqual([]);
     expect(await page.evaluate(() => storeHasUserEntries(store))).toBe(false);
   });
 });
