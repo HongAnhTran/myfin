@@ -9944,6 +9944,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
        ========================================================================= -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app-check.js";
     import {
       getAuth,
       signInAnonymously,
@@ -9985,6 +9986,13 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
     if (rawConfig) {
       try {
         const app = initializeApp(rawConfig);
+        // App Check (Fraud Defense / reCAPTCHA Enterprise): xác nhận request đến từ chính app MyFin.
+        // Khóa site là công khai. Chỉ bật trên tên miền đã đăng ký; Firebase đang ở chế độ THEO DÕI (chưa chặn).
+        if (isSelfHostedProject && location.hostname === 'honganhtran.github.io') {
+          try {
+            initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider('6LfLJ0EuAAAAAM6bg9HZmDb3qHCl2DqVqTGqsC_2'), isTokenAutoRefreshEnabled: true });
+          } catch (e) { console.warn('App Check init error:', e); }
+        }
         const auth = getAuth(app);
         const db = getFirestore(app);
         // ==================== ĐỒNG BỘ CLOUD ====================
