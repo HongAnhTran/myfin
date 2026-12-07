@@ -1,0 +1,37 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function myVerifiedEmail() {
+      return signedIn() && request.auth.token.email != null
+        && request.auth.token.email_verified == true;
+    }
+    // Quyền được chủ dữ liệu cấp: users/{owner}/shares/{email} còn hạn và đúng vai trò
+    function grantOk(appId, ownerUid, roles) {
+      let p = /databases/$(database)/documents/artifacts/$(appId)/users/$(ownerUid)/shares/$(request.auth.token.email.lower());
+      return myVerifiedEmail() && exists(p)
+        && get(p).data.role in roles
+        && get(p).data.expiresAt > request.time;
+    }
+
+    // Chủ dữ liệu: toàn quyền với dữ liệu của mình (gồm myfin_vault và shares)
+    match /artifacts/{appId}/users/{userId}/{document=**} {
+      allow read, write: if signedIn() && request.auth.uid == userId;
+    }
+
+    // Người được chia sẻ: đọc (view/edit) hoặc ghi (edit) dữ liệu MyFin của chủ, trong thời hạn
+    match /artifacts/{appId}/users/{userId}/myfin_vault/{docId} {
+      allow read: if grantOk(appId, userId, ['view', 'edit']);
+      allow write: if grantOk(appId, userId, ['edit']);
+    }
+
+    // Bản tra cứu lời mời: chủ ghi/xóa bản của mình; người được mời đọc (và có thể xóa) lời mời gửi tới email của họ
+    match /artifacts/{appId}/shareIndex/{email}/from/{ownerUid} {
+      allow read, delete: if myVerifiedEmail() && request.auth.token.email.lower() == email;
+      allow create, update, delete: if signedIn() && request.auth.uid == ownerUid;
+    }
+  }
+}
