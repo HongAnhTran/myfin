@@ -64,6 +64,12 @@ PWA quản lý tài chính cá nhân: Thu chi, danh mục đầu tư (cổ phi�
   - `storeHasUserEntries` nhận ra dữ liệu mẫu qua bộ id của `createSampleStore()`, cộng khoản "Chốt lời" mà app tự tạo cho lần bán mẫu. **Khi thêm mục mẫu mới thì không cần sửa gì**, nhưng id mẫu phải cố định (không dùng `makeId`).
   - Dữ liệu vượt 70% giới hạn thì cảnh báo; vượt 1 MiB thì không ghi và báo lỗi.
 - **Đăng xuất** (`handleEmailSignOut` → `signOutMyFinEmail`): đẩy nốt thay đổi lên Cloud; nếu chưa lưu được thì **không cho đăng xuất**. Sau đó `onMyFinSignedOut` xóa dữ liệu trên máy (vault, bản tự sao lưu, cache giá, mốc đồng bộ) để máy dùng chung không lộ dữ liệu, rồi hiện dữ liệu mẫu.
+- **App Check** (Fraud Defense, tức reCAPTCHA Enterprise):
+  - Khóa site công khai `6LfLJ0EuAAAAAM6bg9HZmDb3qHCl2DqVqTGqsC_2`, chỉ cho tên miền `honganhtran.github.io` (tạo ở Google Cloud › Security › Fraud Defense, dự án `myfin-7e050`).
+  - App chỉ khởi tạo App Check trên đúng tên miền đó. Firestore và Authentication đang **Unenforced** (chỉ theo dõi).
+  - **Trước khi bật Enforce:** xem Firebase › App Check › APIs. Chỉ bật khi gần 100% request là "Verified". Nếu bật khi app chưa gửi token, app sẽ mất đồng bộ.
+  - Đổi tên miền, ví dụ sang tên miền riêng: thêm tên miền mới vào khóa trước.
+  - Test giả lập module `firebase-app-check.js` trong `FAKE_FB`.
 - Mã PIN khóa tab Đầu tư chỉ là **khóa màn hình** (hash đơn giản, dữ liệu không mã hóa); bảo mật thật nằm ở Firestore Rules: chỉ chủ `uid` đọc/ghi được `artifacts/{appId}/users/{uid}/**`.
 - Đối tượng `store`:
   - `assets[]` — `channel`: `co_phieu`, `quy_dau_tu`, `vang`, `tiet_kiem`, `crypto`, `bat_dong_san`. Có `ticker`, `marketPrice`, `unit`.
