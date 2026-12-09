@@ -1581,6 +1581,36 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
     </div>
 
     <!-- 6. Settings & Data Vault Modal -->
+    <!-- Khoản sinh lời (BUFF, Tima…): thêm / nạp / rút / cập nhật số dư -->
+    <div id="slModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-3">
+      <div class="surface-card w-full max-w-[420px] rounded-2xl p-4 space-y-3 shadow-2xl max-h-[88vh] overflow-y-auto">
+        <div class="flex items-center justify-between hairline-b pb-2.5">
+          <h3 id="slTitle" class="text-sm font-bold">Khoản sinh lời</h3>
+          <button type="button" onclick="closeModal('slModal')" class="text-xs text-dim font-semibold">Đóng</button>
+        </div>
+        <p id="slHint" class="text-[11px] text-muted-label leading-snug"></p>
+        <input type="hidden" id="slAssetId" />
+        <input type="hidden" id="slMode" />
+        <div id="slNameRow">
+          <label class="text-[11px] text-muted-label block mb-1">Tên (vd. BUFF 12 tháng, Tima)</label>
+          <input type="text" id="slName" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold" />
+        </div>
+        <div>
+          <label id="slAmountLabel" class="text-[11px] text-muted-label block mb-1">Số tiền</label>
+          <input type="text" id="slAmount" inputmode="decimal" oninput="formatInputWithDots(this, event)" class="input-minimal w-full h-9 px-3 rounded-xl text-sm font-bold tabular-nums" />
+        </div>
+        <div id="slBalanceRow">
+          <label class="text-[11px] text-muted-label block mb-1">Số dư hiện tại trên app (không bắt buộc — để trống nếu vừa nạp)</label>
+          <input type="text" id="slBalance" inputmode="decimal" oninput="formatInputWithDots(this, event)" class="input-minimal w-full h-9 px-3 rounded-xl text-sm font-bold tabular-nums" />
+        </div>
+        <div>
+          <label class="text-[11px] text-muted-label block mb-1">Ngày</label>
+          <input type="date" id="slDate" class="input-minimal w-full h-9 px-3 rounded-xl text-xs" />
+        </div>
+        <button type="button" onclick="submitSinhLoi()" id="slSubmit" class="btn-primary w-full h-10 rounded-xl text-xs font-bold">Lưu</button>
+      </div>
+    </div>
+
     <!-- Chia sẻ dữ liệu có thời hạn -->
     <div id="shareModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-3">
       <div class="surface-card w-full max-w-[420px] rounded-2xl p-4 space-y-4 shadow-2xl max-h-[88vh] overflow-y-auto">
@@ -2146,8 +2176,14 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       { id: 'tiet_kiem', name: 'Tiết kiệm', defaultUnit: 'sổ', color: '#2563EB' },
       { id: 'quy_dau_tu', name: 'Quỹ đầu tư', defaultUnit: 'CCQ', color: '#7C3AED' },
       { id: 'crypto', name: 'Crypto', defaultUnit: 'USDT', color: '#EA580C' },
-      { id: 'bat_dong_san', name: 'Bất động sản', defaultUnit: 'm²', color: '#52525B' }
+      { id: 'bat_dong_san', name: 'Bất động sản', defaultUnit: 'm²', color: '#52525B' },
+      // Sinh lời qua app (BUFF, Tima…): chỉ cần ghi tiền nạp / rút và thỉnh thoảng cập nhật SỐ DƯ.
+      // Cách lưu gọn: mỗi lần nạp là 1 lần mua với giá 1 (số lượng = số tiền gốc);
+      // số dư = số lượng × marketPrice  ->  cập nhật số dư chỉ đổi marketPrice, không sinh thêm bản ghi.
+      { id: 'sinh_loi', name: 'Sinh lời', defaultUnit: 'đ', color: '#0D9488' }
     ];
+    const isBalanceChannel = (ch) => ch === 'sinh_loi';
+    const noMarketPrice = (ch) => ch === 'tiet_kiem' || ch === 'sinh_loi';
 
     const EXPENSE_DENOMS = [1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000];
     const INCOME_DENOMS = [50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000, 20000000];
@@ -3814,6 +3850,124 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         }
       }
       inp.value = formatMoneyRawString(nextStr, false, 2);
+    }
+
+    // ==================== SINH LỜI (BUFF, Tima…): theo số dư ====================
+    // Lưu gọn: nạp = 1 lần mua giá 1 (quantity = tiền gốc); số dư = tổng quantity × marketPrice.
+    // Cập nhật số dư chỉ đổi marketPrice + balanceAt (ngày cập nhật), không thêm bản ghi -> dữ liệu không phình.
+    const slQty = (a) => (a.lots || []).reduce((s, l) => s + (Number(l.quantity) || 0), 0);
+    const slBalance = (a) => roundMoney(slQty(a) * (Number(a.marketPrice) || 1), 0);
+    function slDeposit(asset, amount, date) {
+      const before = slBalance(asset);
+      const deduct = Boolean(store.autoSyncCash);
+      if (deduct) applyCashDelta(-amount);
+      asset.lots = [...(asset.lots || []), { id: makeId('lot'), date, quantity: amount, unitPrice: 1, cashDeducted: deduct ? amount : 0 }];
+      const q = slQty(asset);
+      asset.marketPrice = q > 0 ? (before + amount) / q : 1;
+    }
+    function slSetBalance(asset, balance, date) {
+      const q = slQty(asset);
+      if (!(q > 0)) return 'Chưa có tiền nạp nào để tính số dư';
+      asset.marketPrice = balance / q;
+      asset.balanceAt = date;
+      forgetLivePrices([asset.id]);
+      return '';
+    }
+    function slWithdraw(asset, amount, date) {
+      const price = Number(asset.marketPrice) || 1;
+      const held = slQty(asset);
+      let qty = roundMoney(amount / price, QTY_DECIMALS);
+      if (qty > held + 1e-6) return `Rút ${formatVND(amount)} nhưng số dư chỉ có ${formatVND(slBalance(asset))}`;
+      if (Math.abs(qty - held) < 1e-6) qty = held;
+      const res = applySellCore(asset, date, qty, 'avg');
+      if (res.err) return res.err;
+      const pnl = roundMoney(amount - res.costBasis, 0);
+      const cashAdd = store.autoSyncCash ? amount : 0;
+      if (cashAdd) applyCashDelta(cashAdd);
+      const txId = pnl !== 0 ? makeId('tx') : '';
+      if (txId) store.transactions.unshift({ id: txId, date, hour: '', type: 'income', category: 'dau_tu', amount: pnl, note: `${pnl >= 0 ? 'Lãi' : 'Lỗ'} rút ${asset.name}`, beforeCashAnchor: true, cashSyncedEffect: 0 });
+      store.salesHistory.unshift({ id: makeId('sale'), assetId: asset.id, assetName: asset.name, channel: asset.channel, date, quantity: qty, costBasis: res.costBasis, sellFee: 0, cashAdded: cashAdd, undo: res.undo || null, sellTotal: amount, realizedPnL: pnl, txId });
+      return '';
+    }
+
+    function openSinhLoiModal(mode, assetId = '') {
+      const a = assetId ? store.assets.find((x) => x.id === assetId) : null;
+      const cfg = {
+        new: ['Thêm khoản sinh lời', 'Số tiền nạp ban đầu', 'Dành cho tiền gửi trên app như BUFF, Tima… Chỉ cần ghi tiền nạp/rút; lâu lâu mở app đó xem số dư và cập nhật một lần, MyFin tự tính lãi.'],
+        deposit: ['Nạp thêm', 'Số tiền nạp thêm', a ? `Số dư hiện tại: ${formatVND(slBalance(a))}` : ''],
+        withdraw: ['Rút tiền', 'Số tiền rút về', a ? `Số dư hiện tại: ${formatVND(slBalance(a))}` : ''],
+        balance: ['Cập nhật số dư', 'Số dư hiện tại trên app', a ? `Mở ${a.name} xem số dư (gồm cả lãi) rồi nhập vào đây. Đã nạp: ${formatVND(Math.round(slQty(a)))}.` : '']
+      }[mode];
+      document.getElementById('slMode').value = mode;
+      document.getElementById('slAssetId').value = assetId;
+      document.getElementById('slTitle').textContent = cfg[0] + (a ? ` · ${a.name}` : '');
+      document.getElementById('slAmountLabel').textContent = cfg[1];
+      document.getElementById('slHint').textContent = cfg[2];
+      document.getElementById('slNameRow').classList.toggle('hidden', mode !== 'new');
+      document.getElementById('slBalanceRow').classList.toggle('hidden', mode !== 'new');
+      ['slName', 'slAmount', 'slBalance'].forEach((id) => { document.getElementById(id).value = ''; });
+      document.getElementById('slDate').value = getRealTodayISO();
+      openModal('slModal');
+    }
+    function submitSinhLoi() {
+      const mode = document.getElementById('slMode').value;
+      const amount = parseDigits(document.getElementById('slAmount').value);
+      const date = document.getElementById('slDate').value || getRealTodayISO();
+      if (!(amount > 0)) { showToast('Hãy nhập số tiền lớn hơn 0', true); return; }
+      let asset = store.assets.find((x) => x.id === document.getElementById('slAssetId').value);
+      let err = '';
+      if (mode === 'new') {
+        const name = document.getElementById('slName').value.trim();
+        if (!name) { showToast('Hãy nhập tên khoản (vd. BUFF)', true); return; }
+        asset = { id: makeId('asset'), name, ticker: '', channel: 'sinh_loi', unit: 'đ', marketPrice: 1, lots: [] };
+        store.assets.push(asset);
+        slDeposit(asset, amount, date);
+        const bal = parseDigits(document.getElementById('slBalance').value);
+        if (bal > 0) slSetBalance(asset, bal, getRealTodayISO());
+      } else if (!asset) {
+        return;
+      } else if (mode === 'deposit') {
+        slDeposit(asset, amount, date);
+      } else if (mode === 'withdraw') {
+        saveAutoBackup(store, `Trước khi rút ${asset.name}`);
+        err = slWithdraw(asset, amount, date);
+      } else if (mode === 'balance') {
+        err = slSetBalance(asset, amount, date);
+      }
+      if (err) { showToast(err, true); return; }
+      persistStore();
+      closeModal('slModal');
+      renderPortfolioTab();
+      showToast({ new: 'Đã thêm khoản sinh lời', deposit: 'Đã ghi nạp thêm', withdraw: 'Đã ghi rút tiền', balance: 'Đã cập nhật số dư' }[mode]);
+    }
+    function renderSinhLoiCard(a) {
+      const bal = a.totalVal;
+      const pnl = a.pnl;
+      const shortHold = isUnderOneYear(a.cashflows);
+      const hasCagr = !shortHold && a.cagr !== null && Number.isFinite(a.cagr);
+      const stale = a.balanceAt ? Math.floor((new Date(getRealTodayISO()) - new Date(a.balanceAt)) / 86400000) : null;
+      return `
+        <div class="surface-card rounded-2xl overflow-hidden">
+          <div class="p-3.5 space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <h3 class="text-sm font-extrabold leading-snug">${escapeHtml(a.name)}</h3>
+                <div class="text-[10px] text-muted-label">${a.balanceAt ? `Số dư cập nhật ${formatDateDMY(a.balanceAt)}${stale > 31 ? ' · đã lâu, nên cập nhật' : ''}` : 'Chưa cập nhật số dư (đang tính bằng tiền gốc)'}</div>
+              </div>
+              <button type="button" onclick="openEditAssetModal('${a.id}')" class="btn-ghost h-7 px-2.5 rounded-lg text-[11px] font-bold shrink-0">&#9998; Sửa</button>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-[11px] tabular-nums">
+              <div><span class="text-muted-label block">Đã nạp (gốc)</span><span class="font-semibold">${formatVND(a.totalCost)}</span></div>
+              <div><span class="text-muted-label block">Số dư</span><span class="font-extrabold">${formatVND(bal)}</span></div>
+              <div class="text-right"><span class="text-muted-label block">Lãi</span><span class="font-extrabold ${pnl >= 0 ? 'text-positive' : 'text-negative'}">${formatVND(pnl, true)}</span><span class="block text-[10px] ${pnl >= 0 ? 'text-positive' : 'text-negative'}">${a.roi >= 0 ? '+' : ''}${a.roi.toFixed(2)}%${hasCagr ? ` · ${a.cagr.toFixed(2)}%/năm` : ''}</span></div>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button type="button" onclick="openSinhLoiModal('balance', '${a.id}')" class="btn-primary h-8 rounded-xl text-[11px] font-bold">Cập nhật số dư</button>
+              <button type="button" onclick="openSinhLoiModal('deposit', '${a.id}')" class="btn-ghost h-8 rounded-xl text-[11px] font-bold">Nạp thêm</button>
+              <button type="button" onclick="openSinhLoiModal('withdraw', '${a.id}')" class="btn-ghost h-8 rounded-xl text-[11px] font-bold">Rút</button>
+            </div>
+          </div>
+        </div>`;
     }
 
     // ==================== CHIA SẺ DỮ LIỆU (giao diện) ====================
@@ -5698,6 +5852,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         `;
       } else {
         listEl.innerHTML = shownAssets.map((a) => {
+          if (isBalanceChannel(a.channel)) return renderSinhLoiCard(a);
           const ch = getChannelMeta(a.channel);
           const isSavings = a.channel === 'tiet_kiem';
           const hasDividend = a.channel === 'co_phieu' || a.channel === 'quy_dau_tu';
@@ -7711,9 +7866,11 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       COTUC: 'cash', COTUCTIEN: 'cash', COTUCTIENMAT: 'cash', CT: 'cash', CTTM: 'cash', DIV: 'cash',
       CPTHUONG: 'stock', COPHIEUTHUONG: 'stock', COTUCCP: 'stock', COTUCCOPHIEU: 'stock', CTCP: 'stock', THUONG: 'stock', BONUS: 'stock',
       // Crypto: coin nhận thưởng / lãi Earn / Staking (giá vốn 0). Ở nhóm Crypto, "CP thưởng" cũng hiểu là loại này.
+      // Sinh lời (BUFF, Tima…): Nạp / Rút / Số dư
+      NAP: 'buy', NAPTIEN: 'buy', GUI: 'buy', RUT: 'sell', RUTTIEN: 'sell', SODU: 'balance', SODUHIENTAI: 'balance', BALANCE: 'balance',
       EARN: 'reward', STAKING: 'reward', STAKE: 'reward', REWARD: 'reward', AIRDROP: 'reward', LAIEARN: 'reward'
     };
-    const BI_KIND_LABEL = { buy: 'Mua', sell: 'Bán', cash: 'Cổ tức', stock: 'CP thưởng', reward: 'Thưởng/Earn' };
+    const BI_KIND_LABEL = { buy: 'Mua', sell: 'Bán', cash: 'Cổ tức', stock: 'CP thưởng', reward: 'Thưởng/Earn', balance: 'Số dư' };
 
     function biKindOf(tok) {
       const k = String(tok || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'D').toUpperCase().replace(/[^A-Z]/g, '');
@@ -7756,6 +7913,22 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
 
     function biIsDateTok(t) { return /^\d{1,4}[-/.]\d{1,2}[-/.]\d{2,4}$/.test(String(t).trim()); }
 
+    const SL_AI_PROMPT = `Ảnh tôi gửi là màn hình app tiết kiệm / sinh lời (như BUFF, Tima). Hãy chuyển thành các dòng theo đúng mẫu dưới đây. Chỉ trả về các dòng, không giải thích, không dùng bảng.
+
+Mẫu:  Tên khoản; Loại; Số tiền; Ngày
+- Loại là một trong: Nạp, Rút, Số dư
+- "Nạp": mỗi lần gửi / nạp tiền vào (tiền gốc)
+- "Rút": mỗi lần rút tiền về (kể cả tất toán)
+- "Số dư": số tiền hiện có (gồm cả lãi) đang hiện trên màn hình, ngày là hôm nay
+- Tên khoản giữ giống nhau giữa các dòng của cùng một khoản (vd. luôn là "BUFF 12 tháng")
+- Số tiền viết liền, KHÔNG có dấu phân cách hàng nghìn, đơn vị đồng
+- Ngày theo dạng ngày/tháng/năm (dd/mm/yyyy)
+
+Ví dụ:
+BUFF 12 tháng; Nạp; 20000000; 01/06/2026
+Tima; Nạp; 10000000; 15/08/2026
+BUFF 12 tháng; Số dư; 21150000; 09/12/2026`;
+
     function biOnChannelChange() {
       const ch = document.getElementById('biChannel').value;
       const bnBox = document.getElementById('biBnBox');
@@ -7763,6 +7936,16 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       if (ch !== 'crypto' && biBinance) biClearBinance(true);
       document.getElementById('biBuyFee').value = ch === 'co_phieu' ? '0.03' : '0';
       document.getElementById('biSellFee').value = ch === 'co_phieu' ? '0.13' : '0';
+      const aiEl = document.getElementById('biAiPrompt');
+      if (aiEl) {
+        if (!aiEl.dataset.defaultText) aiEl.dataset.defaultText = aiEl.textContent;
+        aiEl.textContent = isBalanceChannel(ch) ? SL_AI_PROMPT : aiEl.dataset.defaultText;
+      }
+      if (isBalanceChannel(ch)) {
+        document.getElementById('biText').placeholder = 'VÍ DỤ (mỗi dòng: Tên; Nạp/Rút/Số dư; Số tiền; Ngày):\nBUFF 12 tháng; Nạp; 20000000; 01/06/2026\nTima; Nạp; 10000000; 15/08/2026\nBUFF 12 tháng; Số dư; 21150000; 09/12/2026';
+        biRender();
+        return;
+      }
       document.getElementById('biText').placeholder = ch === 'crypto'
         ? 'VÍ DỤ:\nBTC  0.001  1700000000  05/12/2026\nETH  0.05  95000000  06/12/2026  Bán\nBNB  0.0021  15/12/2026  Earn   (coin thưởng / lãi Earn, giá vốn 0)'
         : 'VÍ DỤ (dán từ Excel hoặc gõ tay):\nFPT  100  72800  07/09/2026\nFPT  20  53100  04/11/2026  Bán\nVEA  1140000  15/08/2026  Cổ tức\nHPG  50  20/06/2026  CP thưởng';
@@ -8163,9 +8346,11 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         kind = kind || 'buy';
         if (ch === 'crypto' && kind === 'stock') kind = 'reward';
         if (ch !== 'crypto' && kind === 'reward') kind = 'stock';
-        const tickIdx = rest0.findIndex((t) => /[A-Za-z]/.test(t) && !biIsDateTok(t));
+        if (kind === 'balance' && !isBalanceChannel(ch)) return;
+        const tickIdx = rest0.findIndex((t) => /[A-Za-zÀ-ỹ]/.test(t) && !biIsDateTok(t));
         if (tickIdx < 0) return;
-        const ticker = rest0[tickIdx].toUpperCase().replace(/[^A-Z0-9_.-]/g, '');
+        // Sinh lời: giữ nguyên tên (vd. "BUFF 12 tháng"); nhóm khác: mã viết hoa
+        const ticker = isBalanceChannel(ch) ? rest0[tickIdx].trim() : rest0[tickIdx].toUpperCase().replace(/[^A-Z0-9_.-]/g, '');
         const rest = rest0.filter((t, i) => i !== tickIdx && (/\d/.test(t)));
         const dateTok = rest.find(biIsDateTok);
         const nums = rest.filter((t) => t !== dateTok).map((t) => biParseNum(t, dotDec));
@@ -8173,6 +8358,15 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         if (dateTok) {
           const iso = biParseDate(dateTok);
           if (iso) row.date = iso; else row.err = 'Ngày không hợp lệ';
+        }
+        if (isBalanceChannel(ch)) {
+          // Mỗi dòng chỉ có 1 số tiền
+          if (kind === 'buy') { row.qty = nums[0]; row.price = 1; }
+          else if (kind === 'sell' || kind === 'balance') row.amount = nums[0];
+          else row.err = 'Nhóm Sinh lời chỉ dùng: Nạp, Rút, Số dư';
+          if (!row.err && !(nums[0] > 0)) row.err = 'Thiếu / sai số tiền';
+          rows.push(row);
+          return;
         }
         if (kind === 'cash') row.amount = nums[0];
         else if (kind === 'stock' || kind === 'reward') row.qty = nums[0];
@@ -8201,7 +8395,8 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
           held[t] = (held[t] || 0) + (a.lots || []).reduce((s, l) => s + (Number(l.quantity) || 0), 0);
         });
       }
-      const order = { buy: 0, stock: 1, reward: 1, cash: 2, sell: 3 };
+      const order = { buy: 0, stock: 1, reward: 1, cash: 2, sell: 3, balance: 4 };
+      if (isBalanceChannel(ch)) return rows;   // số dư / rút được kiểm tra khi nhập
       rows.filter((r) => !r.err)
         .slice().sort((x, y) => (x.date === y.date ? order[x.kind] - order[y.kind] : x.date.localeCompare(y.date)))
         .forEach((r) => {
@@ -8237,8 +8432,9 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         biRows.map((r) => {
           const exists = !replace && !r.err && r.kind === 'buy' && biFindAsset(ch, r.ticker);
           const tag = r.kind !== 'buy' ? `<span class="bi-tag">${BI_KIND_LABEL[r.kind]}</span>` : (exists ? '<span class="bi-tag">đã có</span>' : '');
-          const qtyTxt = r.kind === 'cash' ? '—' : (Number.isFinite(r.qty) ? r.qty.toLocaleString('vi-VN', { maximumFractionDigits: QTY_DECIMALS }) : '—');
-          const valTxt = r.kind === 'cash' ? (Number.isFinite(r.amount) ? '+' + Math.round(r.amount).toLocaleString('vi-VN') : '—')
+          const qtyTxt = (r.kind === 'cash' || r.kind === 'balance' || (isBalanceChannel(ch) && r.kind === 'sell')) ? '—' : (Number.isFinite(r.qty) ? r.qty.toLocaleString('vi-VN', { maximumFractionDigits: QTY_DECIMALS }) : '—');
+          const valTxt = (r.kind === 'balance' || (isBalanceChannel(ch) && r.kind === 'sell')) ? (Number.isFinite(r.amount) ? Math.round(r.amount).toLocaleString('vi-VN') : '—')
+            : r.kind === 'cash' ? (Number.isFinite(r.amount) ? '+' + Math.round(r.amount).toLocaleString('vi-VN') : '—')
             : (r.kind === 'stock' || r.kind === 'reward' ? '0' : (Number.isFinite(r.price) ? Math.round(r.price).toLocaleString('vi-VN') : '—'));
           return `<div class="bi-row ${r.err ? 'err' : ''}">
             <div class="font-bold">${escapeHtml(r.ticker || '?')}${tag}</div>
@@ -8248,7 +8444,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
             ${r.err ? `<div class="bi-err">Dòng ${r.line}: ${r.err}</div>` : ''}</div>`;
         }).join('');
       const cnt = (k) => ok.filter((r) => r.kind === k).length;
-      const parts = [cnt('buy') && `${cnt('buy')} mua`, cnt('sell') && `${cnt('sell')} bán`, cnt('cash') && `${cnt('cash')} cổ tức`, cnt('stock') && `${cnt('stock')} CP thưởng`, cnt('reward') && `${cnt('reward')} thưởng/Earn`].filter(Boolean);
+      const parts = [cnt('buy') && `${cnt('buy')} mua`, cnt('sell') && `${cnt('sell')} bán`, cnt('cash') && `${cnt('cash')} cổ tức`, cnt('stock') && `${cnt('stock')} CP thưởng`, cnt('reward') && `${cnt('reward')} thưởng/Earn`, cnt('balance') && `${cnt('balance')} số dư`].filter(Boolean);
       hint.textContent = (parts.join(' • ') || '0 dòng') + (bad ? ` • ${bad} lỗi` : '');
       const bnMode = ch === 'crypto' && biBinance && biBinanceAllTrades().length;
       btn.disabled = ok.length === 0 || (bad > 0 && !bnMode);
@@ -8277,6 +8473,28 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       return victims.length;
     }
 
+    // Nhập nhanh nhóm Sinh lời: Nạp / Rút / Số dư theo thứ tự ngày
+    function biSubmitSinhLoi(rows, replace) {
+      saveAutoBackup(store, replace ? 'Trước khi thay toàn bộ nhóm Sinh lời' : 'Trước khi nhập nhanh nhóm Sinh lời');
+      if (replace) biWipeChannel('sinh_loi');
+      const order = { buy: 0, sell: 1, balance: 2 };
+      const sorted = rows.slice().sort((x, y) => (x.date === y.date ? order[x.kind] - order[y.kind] : x.date.localeCompare(y.date)));
+      const find = (name) => store.assets.find((a) => a.channel === 'sinh_loi' && String(a.name).trim().toLowerCase() === name.toLowerCase());
+      const errs = [];
+      let ok = 0;
+      sorted.forEach((r) => {
+        let a = find(r.ticker);
+        if (!a && r.kind !== 'buy') { errs.push(`${r.ticker}: chưa có tiền nạp`); return; }
+        if (!a) { a = { id: makeId('asset'), name: r.ticker, ticker: '', channel: 'sinh_loi', unit: 'đ', marketPrice: 1, lots: [] }; store.assets.push(a); }
+        const e = r.kind === 'buy' ? (slDeposit(a, r.qty, r.date), '') : (r.kind === 'sell' ? slWithdraw(a, r.amount, r.date) : slSetBalance(a, r.amount, r.date));
+        if (e) errs.push(`${r.ticker} ${formatDateDMY(r.date)}: ${e}`); else ok++;
+      });
+      persistStore();
+      closeModal('bulkImportModal');
+      renderAll();
+      showToast(errs.length ? `Đã nhập ${ok} dòng, ${errs.length} dòng lỗi: ${errs[0]}` : `Đã nhập ${ok} dòng nhóm Sinh lời`, errs.length > 0);
+    }
+
     async function biSubmit() {
       const ch = document.getElementById('biChannel').value;
       const replace = biMode() === 'replace';
@@ -8285,6 +8503,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       if (!rows.length || (rows.length !== biRows.length && !bnMode)) return;
       const buyFeePct = parseRate(document.getElementById('biBuyFee').value) || 0;
       const sellFeePct = parseRate(document.getElementById('biSellFee').value) || 0;
+      if (isBalanceChannel(ch)) return biSubmitSinhLoi(rows, replace);
       const run = () => {
         if (replace) {
           saveAutoBackup(store, `Trước khi thay toàn bộ nhóm ${(ASSET_CHANNELS.find((c) => c.id === ch) || {}).name || ch}`);
@@ -8450,6 +8669,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
 
     function onNewAssetChannelChange() {
       const chId = document.getElementById('naChannel').value;
+      if (isBalanceChannel(chId)) { closeModal('newAssetModal'); openSinhLoiModal('new'); return; }
       const ch = getChannelMeta(chId);
       const isSavings = chId === 'tiet_kiem';
       const isGold = chId === 'vang';
@@ -8787,7 +9007,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       syncOpenTickerEditorIds = new Set();
 
       store.assets.forEach((a) => {
-        if (a.channel === 'tiet_kiem') return;
+        if (noMarketPrice(a.channel)) return;
         syncRowStatus[a.id] = 'idle';
         syncDraftPrices[a.id] = Number(a.marketPrice) || 0;
         syncDraftTickers[a.id] = String(a.ticker || inferTickerFromAssetName(a.name, a.channel) || '').trim().toUpperCase();
@@ -8852,7 +9072,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         el.innerHTML = `<span class="w-2 h-2 rounded-full shrink-0" style="background-color: var(--negative);"></span><span class="text-negative truncate">${escapeHtml(customErrorMsg)}</span>`;
         return;
       }
-      const marketAssets = store.assets.filter((a) => a.channel !== 'tiet_kiem');
+      const marketAssets = store.assets.filter((a) => !noMarketPrice(a.channel));
       if (!marketAssets.length) {
         el.innerHTML = `<span class="w-2 h-2 rounded-full shrink-0" style="background-color: var(--text-muted);"></span><span class="text-dim">Danh mục chưa có tài sản biến động giá</span>`;
         return;
@@ -9043,7 +9263,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
 
     async function autoFetchSingleAssetLivePrice(assetId) {
       const asset = store.assets.find((a) => a.id === assetId);
-      if (!asset || asset.channel === 'tiet_kiem' || asset.channel === 'bat_dong_san') return;
+      if (!asset || noMarketPrice(asset.channel) || asset.channel === 'bat_dong_san') return;
       try {
         const map = await fetchLiveQuotesForAssets([asset], (a) => a.ticker || inferTickerFromAssetName(a.name, a.channel));
         if (map[asset.id] > 0) {
@@ -9113,7 +9333,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       if (modal && !modal.classList.contains('hidden')) return;
       const now = new Date();
       if (!shouldAutoRefreshPrices(now)) return;
-      const assets = (store.assets || []).filter((a) => a.channel !== 'tiet_kiem' && a.channel !== 'bat_dong_san' && (a.lots || []).length);
+      const assets = (store.assets || []).filter((a) => !noMarketPrice(a.channel) && a.channel !== 'bat_dong_san' && (a.lots || []).length);
       if (!assets.length) return;
       autoPriceBusy = true;
       try {
@@ -9142,7 +9362,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
     }
 
     async function runAutoPriceSync() {
-      const marketAssets = store.assets.filter((a) => a.channel !== 'tiet_kiem');
+      const marketAssets = store.assets.filter((a) => !noMarketPrice(a.channel));
       if (!marketAssets.length) {
         updateSyncSummaryBanner();
         return;
@@ -9253,7 +9473,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
     function renderQuickPriceTableRows() {
       const container = document.getElementById('quickPriceTableRows');
       const saveBtn = document.getElementById('saveQuickPriceBtn');
-      const marketAssets = store.assets.filter((a) => a.channel !== 'tiet_kiem');
+      const marketAssets = store.assets.filter((a) => !noMarketPrice(a.channel));
       if (!marketAssets.length) {
         container.innerHTML = `<p class="text-xs text-muted-label text-center py-8">Chưa có tài sản biến động giá nào trong danh mục.</p>`;
         if (saveBtn) saveBtn.disabled = true;
@@ -9344,7 +9564,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       forgetLivePrices(null);
       let count = 0;
       store.assets.forEach((a) => {
-        if (a.channel === 'tiet_kiem') return;
+        if (noMarketPrice(a.channel)) return;
         if (syncDraftTickers[a.id] !== undefined) {
           a.ticker = String(syncDraftTickers[a.id] || '').trim().toUpperCase();
         }
