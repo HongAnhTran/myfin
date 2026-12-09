@@ -1386,3 +1386,67 @@ test.describe('Chia sẻ dữ liệu có thời hạn', () => {
     expect(r.note).toBe('của tôi');
   });
 });
+
+test.describe('Sinh lời (BUFF, Tima…) theo số dư', () => {
+  test('nạp, cập nhật số dư, nạp thêm, rút: lãi đúng và cập nhật số dư không làm phình dữ liệu', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      store.autoSyncCash = false;
+      const a = { id: 'asset_1796000000000_sl', name: 'BUFF 12 tháng', ticker: '', channel: 'sinh_loi', unit: 'đ', marketPrice: 1, lots: [] };
+      store.assets.push(a);
+      slDeposit(a, 20000000, '2026-06-01');
+      const size1 = JSON.stringify(compactStoreForSave(store)).length;
+      slSetBalance(a, 21000000, '2026-10-01');
+      slSetBalance(a, 21200000, '2026-11-01');
+      const size2 = JSON.stringify(compactStoreForSave(store)).length;
+      const lotsAfterBalance = a.lots.length;
+      const e1 = evaluateAsset(a);
+      slDeposit(a, 10000000, '2026-11-15');      // số dư 31.2tr, gốc 30tr
+      const e2 = evaluateAsset(a);
+      const err = slWithdraw(a, 99000000, '2026-12-01');
+      slWithdraw(a, 15600000, '2026-12-01');     // rút một nửa
+      const e3 = evaluateAsset(a);
+      const sale = store.salesHistory[0];
+      return { lots: lotsAfterBalance, grew: size2 - size1, bal1: e1.totalVal, pnl1: e1.pnl, bal2: Math.round(e2.totalVal), cost2: e2.totalCost, err, bal3: Math.round(e3.totalVal), cost3: Math.round(e3.totalCost), salePnl: sale.realizedPnL, balanceAt: a.balanceAt };
+    });
+    expect(r.lots).toBe(1);
+    expect(r.grew).toBeLessThan(40);   // chỉ đổi giá + ngày cập nhật
+    expect(r.bal1).toBe(21200000);
+    expect(r.pnl1).toBe(1200000);
+    expect(r.bal2).toBe(31200000);
+    expect(r.cost2).toBe(30000000);
+    expect(r.err).toMatch(/số dư chỉ có/);
+    expect(r.bal3).toBe(15600000);
+    expect(r.cost3).toBe(15000000);
+    expect(r.salePnl).toBe(600000);
+    expect(r.balanceAt).toBe('2026-11-01');
+  });
+
+  test('Nhập nhanh nhóm Sinh lời: Nạp / Số dư / Rút theo tên khoản', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(async () => {
+      store.autoSyncCash = false;
+      openBulkImportModal();
+      document.getElementById('biChannel').value = 'sinh_loi'; biOnChannelChange();
+      const prompt = document.getElementById('biAiPrompt').textContent;
+      document.getElementById('biText').value = 'BUFF 12 tháng; Nạp; 20000000; 01/06/2026\nTima; Nạp; 10000000; 15/08/2026\nbuff 12 tháng; Số dư; 21150000; 09/12/2026\nTima; Rút; 2000000; 01/12/2026\nTima; Số dư; 99; 01/12/2025';
+      biRender();
+      const parsed = biParse().map((x) => [x.ticker, x.kind, x.err]);
+      await biSubmit();
+      const sl = store.assets.filter((a) => a.channel === 'sinh_loi').map((a) => { const e = evaluateAsset(a); return [a.name, Math.round(e.totalVal), Math.round(e.totalCost)]; });
+      document.getElementById('biChannel').value = 'co_phieu'; biOnChannelChange();
+      return { prompt: prompt.slice(0, 120), parsed, sl, back: document.getElementById('biAiPrompt').textContent.slice(0, 20) };
+    });
+    expect(r.prompt).toMatch(/BUFF, Tima/);
+    expect(r.parsed[0]).toEqual(['BUFF 12 tháng', 'buy', '']);
+    expect(r.parsed[2]).toEqual(['buff 12 tháng', 'balance', '']);
+    expect(r.sl).toEqual([['BUFF 12 tháng', 21150000, 20000000], ['Tima', 8000000, 8000000]]);
+    expect(r.back).toMatch(/^Hãy chuyển/);
+  });
+
+  test('nhóm Sinh lời không bị lấy giá tự động', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => [noMarketPrice('sinh_loi'), noMarketPrice('co_phieu'), ASSET_CHANNELS.some((c) => c.id === 'sinh_loi')]);
+    expect(r).toEqual([true, false, true]);
+  });
+});
