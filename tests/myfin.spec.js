@@ -1387,41 +1387,7 @@ test.describe('Chia sẻ dữ liệu có thời hạn', () => {
   });
 });
 
-test.describe('Tiết kiệm (nhập nhanh / AI), Bất động sản, kiểu theo số dư cũ', () => {
-  test('nạp, cập nhật số dư, nạp thêm, rút: lãi đúng và cập nhật số dư không làm phình dữ liệu', async ({ page }) => {
-    await openApp(page);
-    const r = await page.evaluate(() => {
-      store.autoSyncCash = false;
-      const a = { id: 'asset_1796000000000_sl', name: 'BUFF 12 tháng', ticker: '', channel: 'tiet_kiem', balanceMode: true, unit: 'đ', marketPrice: 1, lots: [] };
-      store.assets.push(a);
-      slDeposit(a, 20000000, '2026-06-01');
-      const size1 = JSON.stringify(compactStoreForSave(store)).length;
-      slSetBalance(a, 21000000, '2026-10-01');
-      slSetBalance(a, 21200000, '2026-11-01');
-      const size2 = JSON.stringify(compactStoreForSave(store)).length;
-      const lotsAfterBalance = a.lots.length;
-      const e1 = evaluateAsset(a);
-      slDeposit(a, 10000000, '2026-11-15');      // số dư 31.2tr, gốc 30tr
-      const e2 = evaluateAsset(a);
-      const err = slWithdraw(a, 99000000, '2026-12-01');
-      slWithdraw(a, 15600000, '2026-12-01');     // rút một nửa
-      const e3 = evaluateAsset(a);
-      const sale = store.salesHistory[0];
-      return { lots: lotsAfterBalance, grew: size2 - size1, bal1: e1.totalVal, pnl1: e1.pnl, bal2: Math.round(e2.totalVal), cost2: e2.totalCost, err, bal3: Math.round(e3.totalVal), cost3: Math.round(e3.totalCost), salePnl: sale.realizedPnL, balanceAt: a.balanceAt };
-    });
-    expect(r.lots).toBe(1);
-    expect(r.grew).toBeLessThan(40);   // chỉ đổi giá + ngày cập nhật
-    expect(r.bal1).toBe(21200000);
-    expect(r.pnl1).toBe(1200000);
-    expect(r.bal2).toBe(31200000);
-    expect(r.cost2).toBe(30000000);
-    expect(r.err).toMatch(/số dư chỉ có/);
-    expect(r.bal3).toBe(15600000);
-    expect(r.cost3).toBe(15000000);
-    expect(r.salePnl).toBe(600000);
-    expect(r.balanceAt).toBe('2026-11-01');
-  });
-
+test.describe('Tiết kiệm (nhập nhanh / AI), Bất động sản', () => {
   test('Nhập nhanh Tiết kiệm: mỗi dòng 1 sổ (lãi suất, kỳ hạn, cách trả lãi, thuế 5%), cùng nơi gửi gộp chung', async ({ page }) => {
     await openApp(page);
     const r = await page.evaluate(async () => {
@@ -1487,15 +1453,13 @@ test.describe('Tiết kiệm (nhập nhanh / AI), Bất động sản, kiểu th
     expect(r.back).toEqual([false, false, true]);
   });
 
-  test('nằm trong nhóm Tiết kiệm, không lấy giá tự động, không tính như sổ ngân hàng; dữ liệu nhóm "Sinh lời" cũ được chuyển về', async ({ page }) => {
+  test('dấu vết nhóm "Sinh lời" thử nghiệm (v32) được dọn: khoản sót đưa về Tiết kiệm, nhóm không còn trong danh sách', async ({ page }) => {
     await openApp(page);
     const r = await page.evaluate(() => {
-      const m = migrateStoreIfNeeded({ assets: [{ id: 'asset_1796000000003_x', name: 'Tima', channel: 'sinh_loi', unit: 'đ', marketPrice: 1.1, lots: [{ id: 'lot_1796000000003_x', date: '2026-01-01', quantity: 1000000, unitPrice: 1 }] }], transactions: [], salesHistory: [] });
-      const a = m.assets[0];
-      const e = evaluateAsset(a);
-      return [ASSET_CHANNELS.some((c) => c.id === 'sinh_loi'), a.channel, a.balanceMode, noMarketPrice('tiet_kiem'), Math.round(e.totalVal), getUnsyncedSavingsEvents(a).length];
+      const m = migrateStoreIfNeeded({ channelOrder: ['vang', 'sinh_loi', 'tiet_kiem'], assets: [{ id: 'asset_1796000000003_x', name: 'Tima', channel: 'sinh_loi', balanceMode: true, balanceAt: '2026-12-01', unit: 'đ', marketPrice: 1, lots: [] }], transactions: [], salesHistory: [] });
+      return [ASSET_CHANNELS.some((c) => c.id === 'sinh_loi'), m.channelOrder.includes('sinh_loi'), m.assets[0].channel, 'balanceMode' in m.assets[0], 'balanceAt' in m.assets[0], noMarketPrice('tiet_kiem')];
     });
-    expect(r).toEqual([false, 'tiet_kiem', true, true, 1100000, 0]);
+    expect(r).toEqual([false, false, 'tiet_kiem', false, false, true]);
   });
 });
 
