@@ -1387,12 +1387,12 @@ test.describe('Chia sẻ dữ liệu có thời hạn', () => {
   });
 });
 
-test.describe('Sinh lời (BUFF, Tima…) theo số dư', () => {
+test.describe('Tiết kiệm (nhập nhanh / AI), Bất động sản, kiểu theo số dư cũ', () => {
   test('nạp, cập nhật số dư, nạp thêm, rút: lãi đúng và cập nhật số dư không làm phình dữ liệu', async ({ page }) => {
     await openApp(page);
     const r = await page.evaluate(() => {
       store.autoSyncCash = false;
-      const a = { id: 'asset_1796000000000_sl', name: 'BUFF 12 tháng', ticker: '', channel: 'sinh_loi', unit: 'đ', marketPrice: 1, lots: [] };
+      const a = { id: 'asset_1796000000000_sl', name: 'BUFF 12 tháng', ticker: '', channel: 'tiet_kiem', balanceMode: true, unit: 'đ', marketPrice: 1, lots: [] };
       store.assets.push(a);
       slDeposit(a, 20000000, '2026-06-01');
       const size1 = JSON.stringify(compactStoreForSave(store)).length;
@@ -1422,31 +1422,100 @@ test.describe('Sinh lời (BUFF, Tima…) theo số dư', () => {
     expect(r.balanceAt).toBe('2026-11-01');
   });
 
-  test('Nhập nhanh nhóm Sinh lời: Nạp / Số dư / Rút theo tên khoản', async ({ page }) => {
+  test('Nhập nhanh Tiết kiệm: mỗi dòng 1 sổ (lãi suất, kỳ hạn, cách trả lãi, thuế 5%), cùng nơi gửi gộp chung', async ({ page }) => {
     await openApp(page);
     const r = await page.evaluate(async () => {
       store.autoSyncCash = false;
       openBulkImportModal();
-      document.getElementById('biChannel').value = 'sinh_loi'; biOnChannelChange();
+      const optName = [...document.getElementById('biChannel').options].find((o) => o.value === 'tiet_kiem').textContent;
+      document.getElementById('biChannel').value = 'tiet_kiem'; biOnChannelChange();
       const prompt = document.getElementById('biAiPrompt').textContent;
-      document.getElementById('biText').value = 'BUFF 12 tháng; Nạp; 20000000; 01/06/2026\nTima; Nạp; 10000000; 15/08/2026\nbuff 12 tháng; Số dư; 21150000; 09/12/2026\nTima; Rút; 2000000; 01/12/2026\nTima; Số dư; 99; 01/12/2025';
+      document.getElementById('biText').value = [
+        'VCB; 100000000; 5.6; 12; 15/03/2026; Cuối kỳ',
+        'TIMA; 50.000.000; 9.5%; 12 tháng; 01/06/2026; Ngày 1; Thuế 5%',
+        'tima; 30000000; 9.2; 6; 01/09/2026; Hàng tháng; Thuế 5%',
+        'BUFF; 20000000; 8.2; KKH; 10/09/2026',
+        'Lỗi; 5.6; 12; 01/01/2026'
+      ].join('\n');
       biRender();
-      const parsed = biParse().map((x) => [x.ticker, x.kind, x.err]);
+      const parsed = biParse().map((x) => [x.name, x.amount, x.rate, x.term, x.date, x.payoutType, x.payoutDay, x.tax5Pct, x.err]);
+      const btnDisabled = document.getElementById('biSubmit').disabled;
+      document.getElementById('biText').value = document.getElementById('biText').value.split('\n').slice(0, 4).join('\n');
+      biRender();
       await biSubmit();
-      const sl = store.assets.filter((a) => a.channel === 'sinh_loi').map((a) => { const e = evaluateAsset(a); return [a.name, Math.round(e.totalVal), Math.round(e.totalCost)]; });
-      document.getElementById('biChannel').value = 'co_phieu'; biOnChannelChange();
-      return { prompt: prompt.slice(0, 120), parsed, sl, back: document.getElementById('biAiPrompt').textContent.slice(0, 20) };
+      const sv = store.assets.filter((a) => a.channel === 'tiet_kiem').map((a) => [a.name, a.lots.length, a.lots.map((l) => [l.unitPrice, l.interestRate, l.termMonths, l.payoutType, l.tax5Pct]), Math.round(evaluateAsset(a).totalCost)]);
+      return { optName, prompt: prompt.slice(0, 60), parsed, btnDisabled, sv, cash: store.cashBalance };
     });
-    expect(r.prompt).toMatch(/BUFF, Tima/);
-    expect(r.parsed[0]).toEqual(['BUFF 12 tháng', 'buy', '']);
-    expect(r.parsed[2]).toEqual(['buff 12 tháng', 'balance', '']);
-    expect(r.sl).toEqual([['BUFF 12 tháng', 21150000, 20000000], ['Tima', 8000000, 8000000]]);
-    expect(r.back).toMatch(/^Hãy chuyển/);
+    expect(r.optName).toMatch(/Tiết kiệm/);
+    expect(r.prompt).toMatch(/tiết kiệm/);
+    expect(r.parsed[0]).toEqual(['VCB', 100000000, 5.6, 12, '2026-03-15', 'maturity', 1, false, '']);
+    expect(r.parsed[1]).toEqual(['TIMA', 50000000, 9.5, 12, '2026-06-01', 'monthly_fixed', 1, true, '']);
+    expect(r.parsed[2].slice(5, 8)).toEqual(['monthly_anniv', 1, true]);
+    expect(r.parsed[3].slice(1, 4)).toEqual([20000000, 8.2, 0]);
+    expect(r.parsed[4][8]).toMatch(/Số tiền gửi quá nhỏ/);
+    expect(r.btnDisabled).toBe(true);
+    expect(r.sv).toEqual([
+      ['VCB', 1, [[100000000, 5.6, 12, 'maturity', false]], 100000000],
+      ['TIMA', 2, [[50000000, 9.5, 12, 'monthly_fixed', true], [30000000, 9.2, 6, 'monthly_anniv', true]], 80000000],
+      ['BUFF', 1, [[20000000, 8.2, 0, 'maturity', false]], 20000000]
+    ]);
   });
 
-  test('nhóm Sinh lời không bị lấy giá tự động', async ({ page }) => {
+  test('Bất động sản: chỉ cần tên, ngày, giá mua tổng và giá trị hiện tại', async ({ page }) => {
     await openApp(page);
-    const r = await page.evaluate(() => [noMarketPrice('sinh_loi'), noMarketPrice('co_phieu'), ASSET_CHANNELS.some((c) => c.id === 'sinh_loi')]);
-    expect(r).toEqual([true, false, true]);
+    const r = await page.evaluate(() => {
+      openNewAssetModal();
+      document.getElementById('naChannel').value = 'bat_dong_san'; onNewAssetChannelChange();
+      const hidden = ['naFirstQtyBox', 'naFirstFeeBox', 'naUnitBox'].map((id) => document.getElementById(id).classList.contains('hidden'));
+      const valueShown = !document.getElementById('naReValueBox').classList.contains('hidden');
+      document.getElementById('naName').value = 'Căn hộ Q7';
+      document.getElementById('naFirstPrice').value = '2,500,000,000';
+      document.getElementById('naReValue').value = '3,100,000,000';
+      document.getElementById('newAssetForm').requestSubmit();
+      const a = store.assets.find((x) => x.name === 'Căn hộ Q7');
+      const e = evaluateAsset(a);
+      document.getElementById('naChannel').value = 'co_phieu'; onNewAssetChannelChange();
+      const back = ['naFirstQtyBox', 'naUnitBox', 'naReValueBox'].map((id) => document.getElementById(id).classList.contains('hidden'));
+      return { hidden, valueShown, qty: a.lots[0].quantity, unit: a.unit, cost: e.totalCost, val: e.totalVal, back };
+    });
+    expect(r.hidden).toEqual([true, true, true]);
+    expect(r.valueShown).toBe(true);
+    expect(r.qty).toBe(1);
+    expect(r.unit).toBe('BĐS');
+    expect(r.cost).toBe(2500000000);
+    expect(r.val).toBe(3100000000);
+    expect(r.back).toEqual([false, false, true]);
+  });
+
+  test('nằm trong nhóm Tiết kiệm, không lấy giá tự động, không tính như sổ ngân hàng; dữ liệu nhóm "Sinh lời" cũ được chuyển về', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      const m = migrateStoreIfNeeded({ assets: [{ id: 'asset_1796000000003_x', name: 'Tima', channel: 'sinh_loi', unit: 'đ', marketPrice: 1.1, lots: [{ id: 'lot_1796000000003_x', date: '2026-01-01', quantity: 1000000, unitPrice: 1 }] }], transactions: [], salesHistory: [] });
+      const a = m.assets[0];
+      const e = evaluateAsset(a);
+      return [ASSET_CHANNELS.some((c) => c.id === 'sinh_loi'), a.channel, a.balanceMode, noMarketPrice('tiet_kiem'), Math.round(e.totalVal), getUnsyncedSavingsEvents(a).length];
+    });
+    expect(r).toEqual([false, 'tiet_kiem', true, true, 1100000, 0]);
+  });
+});
+
+test.describe('Tiền mặt tự động', () => {
+  test('tắt "Tự động" thì mua / thêm tài sản / bán mặc định KHÔNG đụng Tiền mặt; bật thì mặc định có', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate((h) => {
+      eval(h);
+      store.assets = [__stock('AAA', [{ id: 'l1', date: __d(30), quantity: 100, unitPrice: 10000 }])];
+      const read = () => {
+        openLotModal('AAA'); const lot = document.getElementById('lotDeductCashCheck').checked; closeModal('lotModal');
+        openNewAssetModal(); const na = document.getElementById('naDeductCashCheck').checked; closeModal('newAssetModal');
+        openSellAssetModal('AAA'); const sell = document.getElementById('sellAddProceedsToCashCheck').checked; closeModal('sellAssetModal');
+        return [lot, na, sell];
+      };
+      store.autoSyncCash = false; const off = read();
+      store.autoSyncCash = true; const on = read();
+      return { off, on };
+    }, DATE_HELPER);
+    expect(r.off).toEqual([false, false, false]);
+    expect(r.on).toEqual([true, true, true]);
   });
 });
