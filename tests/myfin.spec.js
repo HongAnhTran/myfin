@@ -588,12 +588,13 @@ test.describe('Nhóm lọc Thu chi', () => {
       store.savedFilters = [{ id: 'sf_x', name: 'Cà phê', kw: 'ca phe' }];
       store.transactions = [{ id: 't', date: DEFAULT_TODAY, type: 'expense', category: 'an_uong', amount: 30000, note: 'Cà phê sáng' }];
       switchTab('cashflow');
-      renderCashflowTab();
-      const btn = document.querySelector('#cfPurposeChips button[title="Sửa / xóa nhóm lọc"]');
+      setCfBreakdownTab('purpose');
+      const btn = document.querySelector('#cfPurposeBreakdown button[title="Sửa / xóa nhóm lọc"]');
       if (btn) btn.click();
-      return { hasBtn: !!btn, formOpen: !document.getElementById('cfSavedFilterForm').classList.contains('hidden'), delVisible: !document.getElementById('cfSfDeleteBtn').classList.contains('hidden') };
+      // bấm ✎ chỉ mở form sửa, không bật lọc theo nhóm đó
+      return { hasBtn: !!btn, formOpen: !document.getElementById('cfSavedFilterForm').classList.contains('hidden'), delVisible: !document.getElementById('cfSfDeleteBtn').classList.contains('hidden'), purpose: cfPurpose };
     });
-    expect(r).toEqual({ hasBtn: true, formOpen: true, delVisible: true });
+    expect(r).toEqual({ hasBtn: true, formOpen: true, delVisible: true, purpose: '' });
   });
 });
 
@@ -1927,7 +1928,7 @@ test.describe('Lọc Thu chi gọn hơn (v37)', () => {
     expect(r.back).toBe('Mới nhất');
   });
 
-  test('nút "Chỉ kỳ này / Mọi lúc" cạnh ô tìm kiếm; dải mục đích có "+ Nhóm lọc" ở cuối', async ({ page }) => {
+  test('nút "Chỉ kỳ này / Mọi lúc" nằm cạnh ô tìm kiếm', async ({ page }) => {
     await openApp(page);
     const r = await page.evaluate((setup) => {
       eval(setup);
@@ -1935,10 +1936,80 @@ test.describe('Lọc Thu chi gọn hơn (v37)', () => {
       const sameRow = btn.parentElement.contains(document.getElementById('cfSearchInput'));
       const l1 = btn.textContent.trim();
       toggleCfAllTime();
-      const l2 = btn.textContent.trim();
-      const chips = document.getElementById('cfPurposeChips');
-      return { sameRow, l1, l2, lastChip: chips.lastElementChild.textContent.trim() };
+      return { sameRow, l1, l2: btn.textContent.trim(), noChipStrip: !document.getElementById('cfPurposeChips') };
     }, TXS);
-    expect(r).toEqual({ sameRow: true, l1: 'Chỉ kỳ này', l2: 'Mọi lúc', lastChip: '+ Nhóm lọc' });
+    expect(r).toEqual({ sameRow: true, l1: 'Chỉ kỳ này', l2: 'Mọi lúc', noChipStrip: true });
+  });
+});
+
+test.describe('Chi tiêu theo nhóm / mục đích (v38)', () => {
+  const SETUP = `
+    store.savedFilters = [{ id: 'sf_an', name: 'Ăn ngoài', kw: 'lau, nha hang' }];
+    store.transactions = [
+      { id: 'a1', date: '2026-03-02', type: 'expense', category: 'an_uong', amount: 50000, note: 'Cà phê' },
+      { id: 'a2', date: '2026-03-03', type: 'expense', category: 'an_uong', amount: 40000, note: 'Cà phê' },
+      { id: 'a3', date: '2026-03-04', type: 'expense', category: 'an_uong', amount: 900000, note: 'Lẩu nướng' },
+      { id: 'a4', date: '2026-03-05', type: 'expense', category: 'khac', amount: 10000, note: 'Gửi xe' },
+      { id: 'a5', date: '2026-03-06', type: 'expense', category: 'nha', amount: 3000000, note: 'Tiền nhà' },
+      { id: 'a6', date: '2026-03-07', type: 'expense', category: 'khac', amount: 20000, note: 'Ăn sáng' },
+      { id: 'a7', date: '2026-03-08', type: 'expense', category: 'khac', amount: 30000, note: 'Ăn trưa' },
+      { id: 'i1', date: '2026-03-09', type: 'income', category: 'luong_chinh', amount: 20000000, note: 'Lương' }
+    ];
+    switchTab('cashflow'); cfYear = 2026; cfSelectedMonths = new Set([3]); resetCfFilters();`;
+
+  test('tab Mục đích: cùng kiểu danh sách có thanh %, nhóm ★ đứng đầu, 5 dòng + Xem thêm, nút Tạo nhóm lọc luôn hiện', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate((setup) => {
+      eval(setup);
+      const vis = (id) => !document.getElementById(id).classList.contains('hidden');
+      const before = { cat: vis('cfExpenseBreakdown'), purpose: vis('cfPurposeBreakdown') };
+      setCfBreakdownTab('purpose');
+      const rows = () => [...document.querySelectorAll('#cfPurposeBreakdown [data-cf-purpose]')].map((e) => e.querySelector('.truncate').textContent.trim());
+      const first = rows();
+      const firstText = document.querySelector('#cfPurposeBreakdown [data-cf-purpose]').innerText;
+      const moreBtn = [...document.querySelectorAll('#cfPurposeBreakdown button')].find((b) => /Xem thêm/.test(b.textContent));
+      toggleCfPurposeShowAll();
+      return { before, after: { cat: vis('cfExpenseBreakdown'), purpose: vis('cfPurposeBreakdown') }, first, firstText, more: moreBtn ? moreBtn.textContent.trim() : '', all: rows().length, create: !!document.getElementById('cfCreateFilterBtn') };
+    }, SETUP);
+    expect(r.before).toEqual({ cat: true, purpose: false });
+    expect(r.after).toEqual({ cat: false, purpose: true });
+    expect(r.first.length).toBe(5);
+    expect(r.first[0]).toBe('Ăn ngoài');
+    expect(r.firstText).toContain('900,000');
+    expect(r.firstText).toMatch(/22\.\d%/);   // 900,000 / 4,050,000
+    expect(r.more).toMatch(/^Xem thêm \d+ mục$/);
+    expect(r.all).toBeGreaterThan(5);
+    expect(r.create).toBe(true);
+  });
+
+  test('chạm một dòng mục đích: lọc danh sách, đang ở "Thu" thì sang "Chi", chạm lại thì bỏ lọc; "Lưu thành nhóm lọc" mở form ở tab Mục đích', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate((setup) => {
+      eval(setup);
+      const list = () => [...document.querySelectorAll('#cfDailyList [data-cf-tx]')].map((e) => e.dataset.cfTx).sort();
+      setCfTypeFilter('income');
+      setCfBreakdownTab('purpose');
+      const idx = cfRenderedPurposes.findIndex((p) => p.label === 'Cà phê');
+      document.querySelector(`#cfPurposeBreakdown [data-cf-purpose="${idx}"]`).click();
+      const picked = { type: cfTypeFilter, ids: list(), chip: document.querySelector('#cfActiveFilters [data-cf-active="purpose"]').innerText.replace(/\s*×\s*$/, '').trim() };
+      document.querySelector(`#cfPurposeBreakdown [data-cf-purpose="${idx}"]`).click();
+      const cleared = cfPurpose;
+      resetCfFilters(); setCfBreakdownTab('cat');
+      document.getElementById('cfSearchInput').value = 'an sang'; renderCashflowTab();
+      openCfSavedFilterForm('', true);
+      return { picked, cleared, tab: cfBreakdownTab, formOpen: !document.getElementById('cfSavedFilterForm').classList.contains('hidden'), kw: document.getElementById('cfSfKeywords').value };
+    }, SETUP);
+    expect(r.picked).toEqual({ type: 'expense', ids: ['a1', 'a2'], chip: 'Cà phê' });
+    expect(r.cleared).toBe('');
+    expect(r).toMatchObject({ tab: 'purpose', formOpen: true, kw: 'an sang' });
+  });
+
+  test('chạm một dòng (nhóm hoặc mục đích) thì cuộn xuống hộp "Đang lọc"', async ({ page }) => {
+    await openApp(page);
+    await page.evaluate((setup) => { eval(setup); window.scrollTo(0, 0); toggleCfCategoryFilter('an_uong'); }, SETUP);
+    await page.waitForTimeout(900);
+    const top = await page.evaluate(() => document.getElementById('cfFilterSummary').getBoundingClientRect().top);
+    expect(top).toBeGreaterThan(0);
+    expect(top).toBeLessThan(260);
   });
 });
