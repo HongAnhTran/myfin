@@ -2,9 +2,22 @@
 
 **Đọc hết file này trước khi sửa bất cứ thứ gì.** Chủ app: Hong Anh (Tenzing VN). Ngôn ngữ giao diện: **tiếng Việt** (chỉ giữ tiếng Anh với từ quen thuộc như CAGR, ticker; không dùng "lot" — gọi là "lần mua"). Người dùng ưu tiên: **thân thiện, dễ dùng, ít bước nhập liệu**.
 
+## 0. Cách làm việc với chủ app (đọc trước tiên)
+
+- **Trình bày cụ thể và chờ chủ app đồng ý trước khi đưa lên GitHub.** Được sửa và chạy test trên bản làm việc trước. Gửi kèm ảnh chụp trước / sau nếu đổi giao diện.
+- **Viết tiếng Việt, dễ hiểu cho người không làm kỹ thuật.** Người dùng app phần lớn chỉ có app, Excel, tài khoản của họ và một công cụ AI miễn phí; hướng dẫn nằm ngay trong app, không phụ thuộc AI agent.
+- **Không đưa dữ liệu tài chính cá nhân** vào repo, tài liệu hay test (test chỉ dùng số liệu giả). Ảnh / file người dùng gửi để thiết kế cũng không đưa vào repo.
+- **Không nhập mật khẩu, mã xác minh thay chủ app.** GitHub / Google / Firebase đòi xác minh thì nhờ chủ app tự làm.
+- **Hỏi trước khi:** xóa vĩnh viễn; sửa Firestore Rules, App Check hay cài đặt bảo mật; sửa Apps Script đang chạy thật (nằm trong tài khoản Google của chủ app).
+- **Database phải nhẹ** (gói Firebase Spark miễn phí): cài đặt hiển thị của từng máy để ở localStorage, không đưa vào `store`.
+- Những quyết định đã chốt, **đừng tự đổi**: định dạng số kiểu USD (mục 5b); tiết kiệm nhập theo tiêu chí sổ, không "theo số dư" (mục 5); bán theo giá vốn bình quân như TCBS (mục 5). Những đề xuất chủ app đã từ chối nằm ở cuối mục 10.
+- Đề xuất có nhiều lựa chọn thì liệt kê đánh số để chủ app chọn ("đồng ý mục 1, 2, 4…"); chỉ làm đúng các mục được chọn.
+
 ## 1. App là gì
 
-PWA quản lý tài chính cá nhân: Thu chi, danh mục đầu tư (cổ phiếu, quỹ mở, vàng, tiết kiệm, crypto, bất động sản), cổ tức, lãi kép bình quân/năm (CAGR), lịch sử tài sản (snapshot). Chạy hoàn toàn ở trình duyệt, **không có server riêng, không có bước build**.
+PWA quản lý tài chính cá nhân: Thu chi (định kỳ, ngân sách, xuất Excel), danh mục đầu tư (cổ phiếu, quỹ mở, vàng, tiết kiệm, crypto, bất động sản), cổ tức, lãi kép bình quân/năm (CAGR), lịch sử tài sản (snapshot), đối chiếu danh mục với app chứng khoán, chia sẻ dữ liệu có thời hạn. Chạy hoàn toàn ở trình duyệt, **không có server riêng, không có bước build**.
+
+Ba tab: **Nhập nhanh** (bàn phím số ghi thu chi), **Thu chi**, **Đầu tư** (có thể khóa bằng mã PIN / sinh trắc học). Thanh trên cùng: Đăng nhập, Sáng / Tối, ẩn số tiền, Cài đặt.
 
 - Địa chỉ: https://honganhtran.github.io/myfin/ (GitHub Pages, repo `HongAnhTran/myfin`, nhánh `main`).
 - Đăng nhập + đồng bộ: Firebase Auth + Firestore (dự án `myfin-7e050`; cấu hình client nằm trong `SELF_HOST_CLOUD_CONFIG` ở index.html — đây là cấu hình công khai của Firebase, bảo mật dựa vào Firestore Rules, không phải giấu key).
@@ -14,7 +27,10 @@ PWA quản lý tài chính cá nhân: Thu chi, danh mục đầu tư (cổ phi�
 
 1. **Tăng `CACHE_NAME` trong `sw.js`** lên 1 so với số đang có trong file (ví dụ `myfin-shell-v34` → `myfin-shell-v35`). Đọc số hiện tại trong `sw.js`, đừng tin số ghi trong tài liệu. Quên bước này thì máy người dùng có thể giữ bản cũ.
 2. **Chạy bộ kiểm thử** (mục 12) và đảm bảo tất cả đều đạt. GitHub cũng tự chạy sau mỗi lần tải lên (tab **Actions**, dấu ✓ xanh / ✗ đỏ cạnh commit).
-3. Tải **index.html + sw.js (+ AGENTS.md, file test, `firebase/firestore.rules` nếu đổi)** lên GitHub. **Trình bày và chờ chủ app đồng ý trước khi tải lên.** Sau ~30 giây GitHub Pages build xong; kiểm tra bằng cách mở `/sw.js?x=<số bất kỳ>` xem `CACHE_NAME` đã đổi chưa.
+3. Tải **index.html + sw.js (+ AGENTS.md, file test, `firebase/firestore.rules` nếu đổi)** lên GitHub. **Trình bày và chờ chủ app đồng ý trước khi tải lên.** Luôn tải **AGENTS.md** cùng lúc nếu có sửa (từng có lần bản sửa tài liệu chỉ nằm ở máy, repo vẫn giữ bản cũ).
+   - **Cách 1 (đã dùng từ v35, nên dùng):** phiên Claude gắn repo bằng `add_repo` (quyền push), `git clone --depth 1`, chép file đã sửa vào, chạy test ngay trong bản clone, commit, `git -c push.negotiate=true push origin HEAD:main`. Trước khi push, `git fetch` để chắc `main` không có commit mới của người khác.
+   - **Cách 2 (dự phòng):** giao diện web `https://github.com/HongAnhTran/myfin/upload/main` (thư mục con: `…/upload/main/tests`, `…/upload/main/firebase`) qua trình duyệt đã đăng nhập sẵn của chủ app.
+   - Kiểm tra sau khi đưa lên: tab **Actions** (hoặc `gh run list --repo HongAnhTran/myfin`) có 2 dòng xanh "Kiểm thử MyFin" và "pages build and deployment" (Pages báo lỗi 502 là lỗi máy chủ GitHub: bấm "Re-run failed jobs"); rồi mở `https://honganhtran.github.io/myfin/sw.js?x=<số bất kỳ>` xem `CACHE_NAME` đã là bản mới.
 4. Người dùng cuối **không phải tải lại gì**: sw.js dùng "network-first" nên mở app có mạng là nhận bản mới (đóng hẳn và mở lại app một lần nếu chưa thấy).
 5. Cập nhật file này nếu thay đổi cách app hoạt động.
 
@@ -24,7 +40,7 @@ PWA quản lý tài chính cá nhân: Thu chi, danh mục đầu tư (cổ phi�
 
 | File | Vai trò |
 |---|---|
-| `index.html` | Toàn bộ app (HTML + CSS + JS trong một file, ~620 KB) |
+| `index.html` | Toàn bộ app (HTML + CSS + JS trong một file, ~650 KB) |
 | `sw.js` | Service worker, cache network-first, `skipWaiting` + `clients.claim` |
 | `manifest.json` | PWA: tên, màu, icon (`./icon-192.png`, `./icon-512.png`, scope `./`) |
 | `icon-192.png`, `icon-512.png` | Icon app (logo "MF" có mũi tên tăng trưởng phía sau) |
@@ -47,7 +63,19 @@ PWA quản lý tài chính cá nhân: Thu chi, danh mục đầu tư (cổ phi�
 
 ## 5. Dữ liệu
 
-- Lưu máy: `localStorage` khóa `myfin_local_vault_v2`.
+- Lưu máy: `localStorage` khóa `myfin_local_vault_v2`. Toàn bộ khóa localStorage app dùng:
+
+| Khóa | Nội dung | Lên Cloud? | Xóa khi đăng xuất? |
+|---|---|---|---|
+| `myfin_local_vault_v2` | Bản dữ liệu chính trên máy | Có (qua `store`) | Có |
+| `myfin_auto_backups_v1` | Tối đa 3 bản tự sao lưu | Không | Có |
+| `myfin_live_prices_v1` | Giá tự lấy khi mở app | Không | Có |
+| `myfin_sync_base_v1`, `myfin_sync_dirty_v1` | Mốc đồng bộ (mục "Đồng bộ nhiều thiết bị") | Không | Có |
+| `myfin_pf_bio_cred_v1` | Mã khóa sinh trắc học (WebAuthn) để mở khóa tab Đầu tư trên máy này; chỉ là id khóa, không phải dữ liệu tài chính | Không | Không |
+| `myfin_hide_amounts_v1` | Đang ẩn số tiền (mục 5b) | Không | Không |
+| `myfin_reconcile_snooze_v1` | Ngày hết "Để sau" của lời nhắc đối chiếu | Không | Không |
+
+  Khóa mới chỉ được dùng cho **cài đặt hiển thị của một máy**; dữ liệu tài chính luôn đi qua `store` (mục 4). Thêm khóa thì thêm vào bảng này.
 - Đám mây: Firestore thư mục `artifacts/{appId}/users/{uid}/myfin_vault/` (`appId` mặc định `myfin-cloud-app`). Mỗi document có dạng `{ serialized, updatedAt }` và giới hạn 1 MiB:
   - `main_state` chứa mọi thứ **trừ** Thu chi (`transactions: []`, cờ `txSplit: 1`).
   - `tx_YYYY` chứa mảng Thu chi của năm YYYY (năm lấy từ `date`; ngày lỗi thì vào `tx_0000`).
@@ -91,6 +119,8 @@ PWA quản lý tài chính cá nhân: Thu chi, danh mục đầu tư (cổ phi�
   - `transactions[]` — Thu chi. Cổ tức tiền mặt và lãi/lỗ chốt khi bán là khoản thu nhóm `dau_tu`.
   - `salesHistory[]` — lịch sử bán (có `txId` trỏ khoản chốt lãi/lỗ).
   - `wealthHistory` (snapshot tài sản), `cashBalance`, `autoSyncCash`, `customPriceApiUrl`, `lastPriceSync`.
+  - `recurring[]` (khoản định kỳ), `categoryBudgets{}` (ngân sách nhóm), `savedFilters[]` (nhóm lọc Thu chi), `lastReconcileAt` (ngày đối chiếu danh mục gần nhất), `portfolioLockEnabled` / `portfolioPinHash` (khóa tab Đầu tư), `theme`.
+  - Cờ "đã tính lại dữ liệu một lần": `costMethod = 'avg_v1'`, `bonusTaxMethod = 'on_sell_v1'` (hai cờ này nằm trong `DATA_MIGRATION_FLAGS`, nên có tự sao lưu trước khi tính lại), `sampleFilterCleaned` (chỉ dọn nhóm lọc mẫu, không cần sao lưu).
 - **Quy tắc tính toán (đã thống nhất với chủ app, đừng đổi tùy tiện):**
   - Giá vốn **gồm phí mua**. Thuế cổ tức **không** cộng vào giá vốn. Phí/thuế bán chỉ ảnh hưởng lãi/lỗ đã chốt.
   - **Bán = giá vốn bình quân như TCBS** (mọi nhóm tài sản): `applySellCore(asset, sellDate, sellQty, 'avg')` → giá vốn bán = giá vốn TB của các lần mua **có trước ngày bán** × số lượng bán; lãi/lỗ đã chốt = tiền thu về (sau phí + thuế bán) − giá vốn bán. Số lượng vẫn trừ từ lần mua cũ nhất để luôn tròn; chênh lệch giữa giá vốn kiểu cũ nhất-trước và giá vốn TB được giữ ở **`asset.costAdjust`** (cộng vào `totalCost` trong `evaluateAsset`, dàn theo tỷ lệ vào dòng tiền cho lãi kép). Nhờ vậy giá vốn TB của phần còn giữ **không đổi sau khi bán**, đúng như TCBS. Giá mua gốc từng lần mua không bị sửa (lãi/lỗ hiển thị theo từng lần mua vì thế có thể không cộng đúng bằng tổng của mã). Vẫn có tùy chọn bán theo một lần mua cụ thể (`lotMode` = id lần mua) — khi đó dùng giá vốn của lần mua đó.
@@ -145,6 +175,12 @@ PWA quản lý tài chính cá nhân: Thu chi, danh mục đầu tư (cổ phi�
 - Thu chi ẩn nhóm 0 đ. Ô "Gồm tiền mặt" = cộng Tiền mặt vào Tổng tài sản và biểu đồ phân bổ.
 - **Định dạng số thống nhất kiểu USD** (dấu phẩy ngăn hàng nghìn, dấu chấm thập phân: 1,000,000.5), theo quyết định của chủ app. **Không** đổi sang kiểu Việt Nam. Hiển thị dùng `formatVND` / `formatNumberEN` / `toLocaleString('en-US')`; không dùng `toLocaleString()` không có locale, vì kết quả sẽ phụ thuộc cài đặt điện thoại. Ô nhập vẫn đọc được cả `50.000.000` khi dán từ chỗ khác.
 - **Chọn kỳ ở Thu chi gọn một dòng** (v35): `‹ Tháng 12/2026 ›`. Chạm vào giữa (`toggleCfPeriodPicker`) để mở bảng chọn năm / Cả năm / quý / nhiều tháng (`#cfPeriodPicker`, mặc định đóng, chọn quý / Tháng này / Cả năm thì tự đóng). Nhãn do `getCfPeriodShortLabel` tạo: "Tháng N/YYYY", "Quý N/YYYY", "Cả năm YYYY", "N tháng · YYYY". Mũi tên đi từng tháng; đang xem một quý thì đi từng quý; nhiều tháng khác thì đi từng năm.
+- **Lọc Thu chi** (v37). Thứ tự từ trên xuống: hàng nút loại `Tất cả / Thu / Chi` (`cfTypeFilter`) + nút xếp `⇅ Mới nhất / Lớn nhất` (`cfSortMode`, `toggleCfSort`); ô tìm kiếm + nút phạm vi `Chỉ kỳ này / Mọi lúc` (`cfAllTime`, áp cho tìm kiếm và mọi bộ lọc); dải chip mục đích (nhóm lọc ★ + tag tự gom, chip `+ Nhóm lọc` ở cuối, không còn khung riêng); hộp tổng kết có dòng **"Đang lọc:"** mỗi bộ lọc một chip ✕ (`renderCfActiveFilters`, `clearCfFilterPart`).
+  - Khoản thu **không hiện hai lần**: khung "Các khoản thu trong kỳ" chỉ hiện ở "Tất cả", xếp Mới nhất, không lọc nhóm (`showIncomeCard`); khi đó danh sách theo ngày bỏ các dòng thu (dòng ngày vẫn có tổng thu, ngày chỉ có khoản thu thì bỏ qua). Chọn "Thu" thì ẩn khung, khoản thu nằm trong danh sách.
+  - Lọc theo nhóm (chạm dòng trong biểu đồ phân bổ, chỉ có nhóm **chi**): chỉ lấy khoản chi; đang ở "Thu" thì tự chuyển sang "Chi"; chọn "Thu" thì bỏ lọc nhóm.
+  - Xếp "Lớn nhất": danh sách phẳng theo số tiền giảm dần (có ngày ở mỗi dòng), ẩn khung khoản thu. `cfSortMode` chỉ là trạng thái màn hình, không lưu.
+  - Nút cũ "Chi trên 1 triệu" đã **bỏ** ở v37: chủ app chọn chỉ giữ cách xếp "Lớn nhất" (đã thử thêm ô chọn mức "Khoản lớn" rồi bỏ vì rối mắt, ít người cần cộng tổng các khoản lớn). Đừng thêm lại bộ lọc theo mức số tiền nếu chủ app không yêu cầu.
+  - "Lớn nhất" cố ý **không lưu** khi đóng app (giống mọi bộ lọc khác): bộ lọc còn bật khi mở lại dễ làm người dùng tưởng mất dữ liệu (xem mục 5, lọc tháng hiện tại).
 - **Nút ẩn số tiền** (con mắt trên thanh trên cùng, `toggleHideAmounts`, v35): `formatVND` / `formatCompactVND` trả `••••••`, ô Tiền mặt hiện dấu chấm khi không gõ (`html.amounts-hidden`). Phần trăm, số lượng, giá đơn vị vẫn hiện. Cài đặt riêng từng máy: localStorage `myfin_hide_amounts_v1`, **không** nằm trong `store` nên không lên Firestore. Ô nhập số tiền (Nhập nhanh, các form) không bị ẩn để người dùng thấy mình gõ gì. Số hiện ra mà không đi qua `formatVND` thì sẽ không được ẩn: khi thêm chỗ hiển thị số tiền, luôn dùng `formatVND`.
 - Thanh trên cùng: dưới 440px nút Sáng/Tối chỉ còn biểu tượng (`#themeLabel` ẩn), dưới 380px ẩn dòng chữ phụ "Chi tiêu & đầu tư" (`#hdrSubtitle`), để đủ chỗ cho nút ẩn số tiền.
 - **Thẻ tài sản mặc định thu gọn** (v35, `expandedAssetIds` bắt đầu rỗng): chỉ hiện tên, giá trị hiện tại, lãi/lỗ (%), lãi kép/năm (hoặc "Chưa đủ 1 năm"; tiết kiệm hiện lãi %/năm) và nhắc "Có N kỳ lãi chưa ghi vào Thu chi" nếu có. Chạm thẻ để mở đủ chi tiết, nút Mua thêm / Cổ tức / Bán và lịch sử mua, bán, cổ tức; chạm tên hoặc nút ▲ để thu gọn. Thêm tài sản / mua thêm / bán vẫn tự mở thẻ đó.
@@ -256,14 +292,14 @@ Cập nhật lại danh sách này mỗi khi làm xong hoặc phát sinh việc 
    - **Vấn đề:** localStorage chỉ khoảng 5 MB, đang chứa bản dữ liệu chính (`myfin_local_vault_v2`) và 3 bản tự sao lưu (`myfin_auto_backups_v1`). Với dữ liệu khoảng 1,2 MB (3 người dùng nhiều năm), 4 bản đã gần đầy. Khi đó bản chính có thể không lưu được trên máy, và mất mạng thì có thể mất thay đổi chưa đồng bộ. Dữ liệu trên Cloud vẫn an toàn.
    - **Hướng sửa:** chuyển các bản tự sao lưu sang IndexedDB, và luôn ưu tiên lưu bản chính. Thêm test.
 2. **Câu lệnh AI chung (`biAiPrompt`):** thêm loại "Earn" cho crypto (coin nhận thưởng, giá vốn 0), để AI không ghi nhầm thành "Mua" có giá. App đã hiểu chữ `Earn`/`Thưởng` trong dòng nhập.
-3. **GitHub Actions:** cập nhật phiên bản các action trong `.github/workflows/test.yml` để hết cảnh báo Node 20.
+3. **GitHub Actions:** `.github/workflows/test.yml` đang dùng `actions/checkout@v4`, `actions/setup-node@v4` (node-version 20), `actions/upload-artifact@v4`; cập nhật lên bản mới nhất (kiểm tra trên trang từng action) để hết cảnh báo Node 20.
 4. **Tự nhắc cổ tức (đã thống nhất làm sau Đối chiếu):** script lấy giá lấy thêm lịch chia cổ tức của các mã đang giữ; tới ngày thì app hỏi "FPT trả … đ/cp, bạn giữ … cp vào ngày chốt, dự kiến nhận … Ghi vào app?". Phần tính đã có (`getQtyHeldOnDate`, ghi cổ tức như Nhập nhanh). Còn thiếu **nguồn dữ liệu cổ tức** ổn định (xem ghi chú ở đây khi đã chọn nguồn); mọi nguồn đọc từ trang ngoài đều dễ hỏng như giá vàng. Không đọc email / hộp thư người dùng.
 5. **App Check:** khoảng cuối tháng 12/2026, xem Firebase › App Check › APIs. Nếu tỷ lệ "Verified" gần 100% thì đề xuất bật Enforce cho Firestore. Phải hỏi chủ app trước khi bật.
 6. **Cần chủ app kiểm tra thực tế:**
    - Chia sẻ dữ liệu với một tài khoản thật (mới test trên bản giả lập).
    - Tài khoản thứ hai trên Firebase vẫn lưu kiểu cũ (`main_state` một document); khi người đó mở bản mới, app sẽ tự tách thu chi theo năm.
    - File Excel xuất ra: mở thử trên điện thoại (iPhone: lưu vào Tệp rồi mở bằng Excel / Numbers) và trên máy tính.
-7. **Đã cân nhắc nhưng chủ app không chọn (12/2026), đừng tự làm:** bỏ bắt buộc ghi chú ở Nhập nhanh; rút gọn chữ gợi ý ô tìm kiếm Thu chi; nhắc nhập Thu chi hằng ngày.
+7. **Đã cân nhắc nhưng chủ app không chọn (12/2026), đừng tự làm:** bỏ bắt buộc ghi chú ở Nhập nhanh; rút gọn chữ gợi ý ô tìm kiếm Thu chi; nhắc nhập Thu chi hằng ngày; bộ lọc theo mức số tiền ("Chi trên 1 triệu" / "Khoản lớn") — dùng "Lớn nhất" thay.
 
 
 ## 11. Lỗi đã gặp (đừng lặp lại)
@@ -281,13 +317,18 @@ Cập nhật lại danh sách này mỗi khi làm xong hoặc phát sinh việc 
 - `pushPromise = (async () => {...})()`: nếu thân hàm `return` trước `await` đầu tiên thì `finally` chạy **trước** phép gán, `pushPromise` kẹt mãi và không lưu được nữa → luôn `await Promise.resolve()` ở đầu.
 - Tắt "Tự động" Tiền mặt mà Mua thêm / Thêm tài sản / Bán vẫn trừ, cộng tiền: các ô "Trừ tiền mua vào Tiền mặt", "Cộng tiền bán vào Tiền mặt" luôn được tích sẵn. Đã sửa: mặc định theo `store.autoSyncCash`. Khi thêm chỗ nào đụng Tiền mặt, luôn kiểm tra `autoSyncCash`.
 - Không bao giờ nhập mật khẩu/thông tin đăng nhập của chủ app; chỉ làm việc trên phiên đã đăng nhập sẵn khi được yêu cầu, và hỏi lại trước khi xóa hàng loạt hoặc tải lên GitHub.
+- Bản sửa `AGENTS.md` chỉ nằm ở máy chủ app, repo vẫn giữ bản cũ (còn ghi v25) suốt nhiều bản phát hành → mỗi lần phát hành tải `AGENTS.md` cùng các file khác, và đọc bản trong repo (không phải bản được gửi kèm) khi bắt đầu.
+- Class Tailwind mới (ví dụ `w-9`, `ml-1`) không có tác dụng vì CSS đã biên dịch sẵn → kiểm tra class có trong `<style id="tw-build">` trước khi dùng (mục 4).
+- Khoản thu hiện hai lần ở Thu chi (khung "Các khoản thu trong kỳ" và danh sách theo ngày), và chạm nhóm chi khi đang lọc "Thu" ra "0 giao dịch" không rõ vì sao → đã sửa ở v37 (mục 5b).
+- Đối chiếu danh mục bản nháp đầu hiểu cổ tức bằng cổ phiếu (số lượng tăng, giá vốn TB giảm) là một lần mua theo giá thị trường → đã thêm nhận diện CP thưởng giá 0 + nút đổi Mua / CP thưởng.
 
 ## 12. Kiểm thử tự động
 
 - Nằm trong `tests/myfin.spec.js` (Playwright Test, Chromium giả lập iPhone, múi giờ Việt Nam). Mạng ngoài bị chặn trong lúc test; giá Apps Script được giả lập, nên test không phụ thuộc Internet hay dữ liệu thật.
+- Hiện có **97 bài** (v37), chạy khoảng 25–30 giây với `npx playwright test --workers=2`. Số bài phải không giảm sau mỗi lần sửa (trừ khi cố ý bỏ tính năng).
 - Chạy trên máy: `cd tests && npm ci && npx playwright install chromium && npx playwright test` (cần Node 18+ và Python 3; tự mở server ở cổng 8765).
 - GitHub tự chạy mỗi lần push lên `main` (`.github/workflows/test.yml`). Xem kết quả ở tab **Actions** của repo; nếu đỏ, tải "playwright-report" để xem chi tiết.
-- Đang kiểm tra: app mở không lỗi JS; giá vốn gồm phí mua, thuế cổ tức không vào giá vốn; bán theo giá vốn bình quân (giá vốn TB phần còn giữ không đổi, số lượng tròn, không đụng lần mua sau ngày bán, `costAdjust`, bán nhiều lần, chặn bán quá số giữ), tính lại dữ liệu cũ đúng một lần; thuế cổ phiếu thưởng khi bán (bán qua màn Bán, giá dưới mệnh giá, không tính hai lần, chuyển dữ liệu cũ); số cổ phiếu giữ vào một ngày; tự lấy giá khi mở app (quy tắc thời gian, không ghi database, giữ giá khi dữ liệu đám mây về, giá tay được ưu tiên); nhập crypto từ Binance (.zip / .csv, 2 kiểu cột, phí BTC/USDT/BNB, P2P mua coin bằng VND + tỷ giá USDT, gộp theo ngày, bỏ qua giao dịch đã nhập, chỉ có P2P, thiếu tỷ giá); số lượng crypto 8 số lẻ; phí Taker P2P trừ vào số coin; nhóm lọc mẫu không lọt vào dữ liệu thật + nút ✎; hoàn tác lần bán (trả lại đúng như trước khi bán, chỉ lần gần nhất, bán theo lần mua, lần bán cũ không có chi tiết, chỉ giữ `undo` ở lần gần nhất khi lưu); tự sao lưu (trước khi tính lại dữ liệu, không trùng, tối đa 3 bản, trước Thay toàn bộ nhóm / xóa toàn bộ, hiện trong Cài đặt); cổ tức chia đúng giữa phần còn giữ và phần đã bán, lãi/lỗ và lãi kép gồm cổ tức, giá trị không cộng cổ tức; Nhập nhanh (4 loại dòng, giá < 1000 ×1000, lỗi bán quá, phí mua %, không còn ghi chú "Nhập nhanh"); lấy giá (link mặc định, GET không header, ô nhập tay ghi đè); đồng bộ Cloud nhiều thiết bị với Firebase giả lập (`FAKE_FB`, `openAppWithCloud`, nhiều document + Rules chỉ cho `main_state`): tải dữ liệu kiểu cũ rồi tách Thu chi theo năm (chỉ ghi document thay đổi), hai thiết bị sửa hai phần khác nhau, tự quay về 1 document khi Rules chặn, không ghi đè bản mới hơn của thiết bị khác, đóng app lúc mất mạng (Cloud chưa đổi / đã đổi), không để dữ liệu mẫu đè dữ liệu thật, đăng xuất xóa dữ liệu trên máy và chặn khi chưa lưu xong; mở app lúc mất mạng nạp đúng dữ liệu trên máy; "Quy ra lãi kép" ẩn/hiện đúng; 12 ngày trang trí theo mùa + tên năm Can Chi; giao diện (chưa đủ 1 năm không quy ra %/năm, ẩn nhóm 0 đ, icon bánh răng, dải cuộn chỉ mờ khi còn mục); crypto Earn/Thưởng giá vốn 0; tiền mặt âm có hướng dẫn; khoản định kỳ (đúng ngày, không trùng, xóa không thêm lại, ngày 31 tháng ngắn, mốc tiền mặt); ngân sách nhóm; chia sẻ dữ liệu (tạo/thu hồi, chỉ xem không ghi được và không đè dữ liệu trên máy, được sửa thì lưu lên dữ liệu chủ, chưa xác minh email không thấy lời mời, bị thu hồi khi đang xem thì tự quay về); nhập nhanh tiết kiệm theo sổ (định dạng, gộp theo nơi gửi, báo lỗi số tiền), bất động sản nhập gọn, dọn dấu vết nhóm Sinh lời thử nghiệm; v35: dải dữ liệu mẫu (hiện / ẩn, "Bắt đầu với dữ liệu của tôi" không đẩy bản trống lên Cloud, mở lại vẫn trống), Hoàn tác khi xóa (trả lại đúng kể cả Tiền mặt, từ chối khi đã có thay đổi mới hơn), chọn kỳ Thu chi gọn (nhãn, đi theo tháng / quý), ẩn số tiền (không vào dữ liệu đồng bộ, giữ sau khi mở lại), thẻ tài sản thu gọn / mở, xuất Excel (đúng khoản, đúng tổng, CRC hợp lệ, kỳ trống thì báo); v36: đối chiếu danh mục (lần mua / bán thiếu, cổ tức cổ phiếu → CP thưởng giá 0, giá vốn TB khớp, mã mới, bán hết khi chọn "toàn bộ", crypto số lẻ, giá < 1000 ×1000, phí bán, không đụng Tiền mặt, Hoàn tác, đã khớp hết, ngày ghi quá sớm / thiếu giá thì không cho ghi), lời nhắc đối chiếu (30 ngày, Để sau 7 ngày chỉ trên máy, không nhắc với dữ liệu mẫu / chỉ có vàng, tiết kiệm).
+- Đang kiểm tra: app mở không lỗi JS; giá vốn gồm phí mua, thuế cổ tức không vào giá vốn; bán theo giá vốn bình quân (giá vốn TB phần còn giữ không đổi, số lượng tròn, không đụng lần mua sau ngày bán, `costAdjust`, bán nhiều lần, chặn bán quá số giữ), tính lại dữ liệu cũ đúng một lần; thuế cổ phiếu thưởng khi bán (bán qua màn Bán, giá dưới mệnh giá, không tính hai lần, chuyển dữ liệu cũ); số cổ phiếu giữ vào một ngày; tự lấy giá khi mở app (quy tắc thời gian, không ghi database, giữ giá khi dữ liệu đám mây về, giá tay được ưu tiên); nhập crypto từ Binance (.zip / .csv, 2 kiểu cột, phí BTC/USDT/BNB, P2P mua coin bằng VND + tỷ giá USDT, gộp theo ngày, bỏ qua giao dịch đã nhập, chỉ có P2P, thiếu tỷ giá); số lượng crypto 8 số lẻ; phí Taker P2P trừ vào số coin; nhóm lọc mẫu không lọt vào dữ liệu thật + nút ✎; hoàn tác lần bán (trả lại đúng như trước khi bán, chỉ lần gần nhất, bán theo lần mua, lần bán cũ không có chi tiết, chỉ giữ `undo` ở lần gần nhất khi lưu); tự sao lưu (trước khi tính lại dữ liệu, không trùng, tối đa 3 bản, trước Thay toàn bộ nhóm / xóa toàn bộ, hiện trong Cài đặt); cổ tức chia đúng giữa phần còn giữ và phần đã bán, lãi/lỗ và lãi kép gồm cổ tức, giá trị không cộng cổ tức; Nhập nhanh (4 loại dòng, giá < 1000 ×1000, lỗi bán quá, phí mua %, không còn ghi chú "Nhập nhanh"); lấy giá (link mặc định, GET không header, ô nhập tay ghi đè); đồng bộ Cloud nhiều thiết bị với Firebase giả lập (`FAKE_FB`, `openAppWithCloud`, nhiều document + Rules chỉ cho `main_state`): tải dữ liệu kiểu cũ rồi tách Thu chi theo năm (chỉ ghi document thay đổi), hai thiết bị sửa hai phần khác nhau, tự quay về 1 document khi Rules chặn, không ghi đè bản mới hơn của thiết bị khác, đóng app lúc mất mạng (Cloud chưa đổi / đã đổi), không để dữ liệu mẫu đè dữ liệu thật, đăng xuất xóa dữ liệu trên máy và chặn khi chưa lưu xong; mở app lúc mất mạng nạp đúng dữ liệu trên máy; "Quy ra lãi kép" ẩn/hiện đúng; 12 ngày trang trí theo mùa + tên năm Can Chi; giao diện (chưa đủ 1 năm không quy ra %/năm, ẩn nhóm 0 đ, icon bánh răng, dải cuộn chỉ mờ khi còn mục); crypto Earn/Thưởng giá vốn 0; tiền mặt âm có hướng dẫn; khoản định kỳ (đúng ngày, không trùng, xóa không thêm lại, ngày 31 tháng ngắn, mốc tiền mặt); ngân sách nhóm; chia sẻ dữ liệu (tạo/thu hồi, chỉ xem không ghi được và không đè dữ liệu trên máy, được sửa thì lưu lên dữ liệu chủ, chưa xác minh email không thấy lời mời, bị thu hồi khi đang xem thì tự quay về); nhập nhanh tiết kiệm theo sổ (định dạng, gộp theo nơi gửi, báo lỗi số tiền), bất động sản nhập gọn, dọn dấu vết nhóm Sinh lời thử nghiệm; v35: dải dữ liệu mẫu (hiện / ẩn, "Bắt đầu với dữ liệu của tôi" không đẩy bản trống lên Cloud, mở lại vẫn trống), Hoàn tác khi xóa (trả lại đúng kể cả Tiền mặt, từ chối khi đã có thay đổi mới hơn), chọn kỳ Thu chi gọn (nhãn, đi theo tháng / quý), ẩn số tiền (không vào dữ liệu đồng bộ, giữ sau khi mở lại), thẻ tài sản thu gọn / mở, xuất Excel (đúng khoản, đúng tổng, CRC hợp lệ, kỳ trống thì báo); v36: đối chiếu danh mục (lần mua / bán thiếu, cổ tức cổ phiếu → CP thưởng giá 0, giá vốn TB khớp, mã mới, bán hết khi chọn "toàn bộ", crypto số lẻ, giá < 1000 ×1000, phí bán, không đụng Tiền mặt, Hoàn tác, đã khớp hết, ngày ghi quá sớm / thiếu giá thì không cho ghi), lời nhắc đối chiếu (30 ngày, Để sau 7 ngày chỉ trên máy, không nhắc với dữ liệu mẫu / chỉ có vàng, tiết kiệm); v37: lọc Thu chi (khoản thu không lặp ở "Tất cả" / "Thu", chọn nhóm khi đang "Thu" tự sang "Chi", nhóm thu trùng id không lọt, dòng "Đang lọc" ✕ từng bộ lọc, xếp Lớn nhất, nút phạm vi cạnh ô tìm, chip "+ Nhóm lọc").
 - Khi **cố ý** đổi cách tính: sửa đáp án trong test cùng lúc và ghi lý do ở mục 5. Khi sửa lỗi mới: thêm một test tái hiện lỗi đó.
 - Đã kiểm chứng bộ test bắt được lỗi: cố tình bỏ phí mua khỏi giá vốn và bỏ cổ tức khỏi lãi/lỗ thì 2 test báo đỏ đúng chỗ.
 - Thêm test cho hàm mới: hàm trong `<script>` chính là toàn cục, gọi được trong `page.evaluate`. Hàm `LUNAR()` nằm trong closure của `<head>` nên kiểm tra gián tiếp bằng `page.clock.setFixedTime` + class trên `<html>`.
