@@ -561,19 +561,33 @@ function LUNAR(){
 
         <!-- Expense Breakdown by 6 Categories (Amount + %) -->
         <div class="surface-card rounded-2xl p-4 space-y-3">
-          <div class="flex items-center justify-between">
-            <div>
-              <h2 class="text-xs font-bold">Chi tiêu theo nhóm</h2>
-              <p class="text-[11px] text-muted-label">Số tiền &amp; tỷ trọng (chạm để lọc)</p>
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <h2 class="text-xs font-bold">Chi tiêu theo nhóm / mục đích</h2>
+              <p class="text-[11px] text-muted-label">Chạm một dòng để lọc danh sách</p>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
-              <button type="button" id="cfClearCatBtn" onclick="clearCfCategoryFilter()" class="hidden text-[11px] font-semibold underline text-dim">
-                Bỏ lọc
-              </button>
-              <button type="button" onclick="openPlanModal()" class="btn-ghost h-7 px-2.5 rounded-lg text-[11px] font-bold" title="Khoản định kỳ hằng tháng &amp; ngân sách theo nhóm">Định kỳ &amp; ngân sách</button>
-            </div>
+            <button type="button" onclick="openPlanModal()" class="btn-ghost h-7 px-2.5 rounded-lg text-[11px] font-bold shrink-0" title="Khoản định kỳ hằng tháng &amp; ngân sách theo nhóm">Định kỳ &amp; ngân sách</button>
+          </div>
+          <!-- Hai cách xem cùng một kiểu: danh sách có thanh %, chạm một dòng để lọc danh sách bên dưới -->
+          <div class="surface-elevated p-1 rounded-xl grid grid-cols-2 gap-1" role="tablist" aria-label="Chi tiêu theo nhóm hoặc theo mục đích">
+            <button type="button" id="cfBdTabCat" role="tab" onclick="setCfBreakdownTab('cat')" class="btn-primary py-1.5 rounded-lg text-[11px] font-bold">Theo nhóm</button>
+            <button type="button" id="cfBdTabPurpose" role="tab" onclick="setCfBreakdownTab('purpose')" class="py-1.5 rounded-lg text-[11px] font-semibold text-dim">Theo mục đích</button>
           </div>
           <div id="cfExpenseBreakdown" class="space-y-2.5"></div>
+          <div id="cfPurposeBreakdown" class="hidden space-y-2.5"></div>
+          <!-- Tạo / sửa nhóm lọc (mở từ "＋ Tạo nhóm lọc", nút ✎ trên dòng ★, hoặc "Lưu thành nhóm lọc") -->
+          <div id="cfSavedFilterForm" class="hidden surface-elevated rounded-xl p-2.5 space-y-2">
+            <input type="hidden" id="cfSfEditId" />
+            <div class="text-[11px] font-bold" id="cfSfFormTitle">Tạo nhóm lọc</div>
+            <input type="text" id="cfSfName" placeholder="Tên nhóm (VD: Ăn nhà hàng)" class="input-minimal w-full h-8 px-2.5 rounded-xl text-xs font-semibold" />
+            <input type="text" id="cfSfKeywords" placeholder="Từ khóa, cách nhau dấu phẩy (VD: nha hang, lau, nuong, buffet)" class="input-minimal w-full h-8 px-2.5 rounded-xl text-xs" />
+            <p class="text-[10px] text-muted-label leading-snug">Giao dịch có ghi chú chứa <strong>bất kỳ</strong> từ khóa nào sẽ được gom vào nhóm. Không phân biệt dấu / hoa thường.</p>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="cfSfDeleteBtn" onclick="deleteCfSavedFilter()" class="hidden btn-ghost h-8 px-3 rounded-xl text-[11px] font-bold text-negative">Xóa</button>
+              <button type="button" onclick="closeCfSavedFilterForm()" class="btn-ghost h-8 px-3 rounded-xl text-[11px] font-semibold">Hủy</button>
+              <button type="button" onclick="saveCfSavedFilter()" class="btn-primary flex-1 h-8 rounded-xl text-[11px] font-bold">Lưu nhóm</button>
+            </div>
+          </div>
         </div>
 
         <!-- Filter Pills + Search -->
@@ -604,25 +618,6 @@ function LUNAR(){
             </div>
             <!-- Phạm vi: áp cho ô tìm kiếm và mọi bộ lọc -->
             <button type="button" id="cfScopeBtn" onclick="toggleCfAllTime()" class="btn-ghost h-9 px-2.5 rounded-xl text-[11px] font-semibold shrink-0" title="Tìm và lọc trong kỳ đang xem, hoặc trong mọi thời gian">Chỉ kỳ này</button>
-          </div>
-
-          <!-- Lọc theo mục đích: dải chip (nhóm lọc ★ + tag tự gom), "+ Nhóm lọc" ở cuối dải -->
-          <div class="space-y-2">
-            <div id="cfPurposeChips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-fade pb-0.5"></div>
-
-            <!-- Inline create / edit saved filter -->
-            <div id="cfSavedFilterForm" class="hidden surface-elevated rounded-xl p-2.5 space-y-2">
-              <input type="hidden" id="cfSfEditId" />
-              <div class="text-[11px] font-bold" id="cfSfFormTitle">Tạo nhóm lọc</div>
-              <input type="text" id="cfSfName" placeholder="Tên nhóm (VD: Ăn nhà hàng)" class="input-minimal w-full h-8 px-2.5 rounded-xl text-xs font-semibold" />
-              <input type="text" id="cfSfKeywords" placeholder="Từ khóa, cách nhau dấu phẩy (VD: nha hang, lau, nuong, buffet)" class="input-minimal w-full h-8 px-2.5 rounded-xl text-xs" />
-              <p class="text-[10px] text-muted-label leading-snug">Giao dịch có ghi chú chứa <strong>bất kỳ</strong> từ khóa nào sẽ được gom vào nhóm. Không phân biệt dấu / hoa thường.</p>
-              <div class="flex items-center gap-1.5">
-                <button type="button" id="cfSfDeleteBtn" onclick="deleteCfSavedFilter()" class="hidden btn-ghost h-8 px-3 rounded-xl text-[11px] font-bold text-negative">Xóa</button>
-                <button type="button" onclick="closeCfSavedFilterForm()" class="btn-ghost h-8 px-3 rounded-xl text-[11px] font-semibold">Hủy</button>
-                <button type="button" onclick="saveCfSavedFilter()" class="btn-primary flex-1 h-8 rounded-xl text-[11px] font-bold">Lưu nhóm</button>
-              </div>
-            </div>
           </div>
 
           <div id="cfFilterSummary" class="hidden surface-elevated rounded-xl px-3 py-2 space-y-1.5 text-xs">
@@ -4568,6 +4563,28 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       if (cfCategoryFilter !== 'all' && cfTypeFilter === 'income') cfTypeFilter = 'expense';
       cfDayLimit = 40;
       renderCashflowTab();
+      if (cfCategoryFilter !== 'all') scrollToCfResults();
+    }
+
+    // Chạm một dòng (nhóm / mục đích) ở thẻ phía trên: cuộn xuống hộp "Đang lọc" để thấy ngay danh sách đã lọc
+    function scrollToCfResults() {
+      const el = document.getElementById('cfFilterSummary');
+      if (!el || el.classList.contains('hidden')) return;
+      const y = el.getBoundingClientRect().top + window.scrollY - 84;
+      try { window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' }); } catch (_) { window.scrollTo(0, Math.max(0, y)); }
+    }
+
+    // Thẻ "Chi tiêu theo": tab Nhóm / Mục đích (chỉ là trạng thái màn hình, không lưu)
+    let cfBreakdownTab = 'cat';
+    let cfPurposeShowAll = false;
+    const CF_PURPOSE_ROWS = 5;
+    function setCfBreakdownTab(tab) {
+      cfBreakdownTab = tab === 'purpose' ? 'purpose' : 'cat';
+      renderCashflowTab();
+    }
+    function toggleCfPurposeShowAll() {
+      cfPurposeShowAll = !cfPurposeShowAll;
+      renderCashflowTab();
     }
 
     // Cách xếp danh sách Thu chi (chỉ là trạng thái màn hình, không lưu)
@@ -4688,7 +4705,6 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         budgetBox.classList.add('hidden');
       }
 
-      document.getElementById('cfClearCatBtn').classList.toggle('hidden', cfCategoryFilter === 'all');
       const breakdownEl = document.getElementById('cfExpenseBreakdown');
       const catRows = store.expenseCategories.map((c) => ({
         ...c,
@@ -4724,6 +4740,18 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
           </button>
         `;
       }).join('');
+
+      // Tab Nhóm / Mục đích
+      const isPurposeTab = cfBreakdownTab === 'purpose';
+      breakdownEl.classList.toggle('hidden', isPurposeTab);
+      document.getElementById('cfPurposeBreakdown').classList.toggle('hidden', !isPurposeTab);
+      [['cfBdTabCat', !isPurposeTab], ['cfBdTabPurpose', isPurposeTab]].forEach(([id, on]) => {
+        const b = document.getElementById(id);
+        if (!b) return;
+        b.className = `${on ? 'btn-primary font-bold' : 'font-semibold text-dim'} py-1.5 rounded-lg text-[11px]`;
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      renderCfPurposeBreakdown(periodTxs.filter((t) => t.type !== 'income'), totalExp);
 
       document.querySelectorAll('.cf-filter-btn').forEach((btn) => {
         const f = btn.getAttribute('data-cf-filter');
@@ -4764,7 +4792,6 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         return true;
       });
 
-      renderCfPurposeChips(baseFiltered);
       const purposeKws = getCfPurposeKeywords();
       const filtered = purposeKws
         ? baseFiltered.filter((t) => {
@@ -4990,51 +5017,74 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       return '';
     }
 
-    function renderCfPurposeChips(txs) {
-      const slot = document.getElementById('cfPurposeChips');
+    // Tab "Mục đích": nhóm lọc ★ của người dùng trước, rồi các mục app tự gom từ ghi chú (Cà phê, Gửi xe…).
+    // Cùng kiểu với tab Nhóm: tên, số tiền, % trên tổng chi của kỳ, thanh tỷ trọng; chạm một dòng để lọc.
+    function renderCfPurposeBreakdown(expTxs, totalExp) {
+      const slot = document.getElementById('cfPurposeBreakdown');
       if (!slot) return;
       const list = [];
       (store.savedFilters || []).forEach((sf) => {
         const kws = getSavedFilterKeywords(sf);
         let amt = 0, count = 0;
-        txs.forEach((t) => {
+        expTxs.forEach((t) => {
           const n = normText(t.note);
           if (kws.some((k) => n.includes(k))) { amt += Math.abs(Number(t.amount) || 0); count++; }
         });
-        list.push({ value: `sf:${sf.id}`, label: sf.name, amt, count, saved: true });
+        list.push({ value: `sf:${sf.id}`, label: sf.name, amt, count, saved: true, id: sf.id });
       });
-      const tags = computePurposeTags(txs);
-      const MAX_TAGS = 16;
-      tags.slice(0, MAX_TAGS).forEach((tg) => list.push({ value: `tag:${tg.key}`, label: tg.label, amt: tg.amt, count: tg.count, saved: false }));
+      const tags = computePurposeTags(expTxs);
+      tags.slice(0, 16).forEach((tg) => list.push({ value: `tag:${tg.key}`, label: tg.label, amt: tg.amt, count: tg.count, saved: false }));
       if (cfPurpose.startsWith('tag:') && !list.some((p) => p.value === cfPurpose)) {
         const hit = tags.find((tg) => `tag:${tg.key}` === cfPurpose);
         list.push({ value: cfPurpose, label: hit ? hit.label : cfPurpose.slice(4), amt: hit ? hit.amt : 0, count: hit ? hit.count : 0, saved: false });
       }
       cfRenderedPurposes = list;
 
-      const addChip = `<button type="button" onclick="openCfSavedFilterForm()" class="btn-ghost px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0" title="Tạo nhóm lọc theo từ khóa ghi chú (VD: nhà hàng, lẩu, buffet)">+ Nhóm lọc</button>`;
+      const createBtn = `<button type="button" id="cfCreateFilterBtn" onclick="openCfSavedFilterForm()" class="btn-ghost w-full h-9 rounded-xl text-[11px] font-bold">＋ Tạo nhóm lọc</button>`;
       if (!list.length) {
-        slot.innerHTML = `<span class="text-[11px] text-muted-label py-1 shrink-0">Chưa có giao dịch để gom theo mục đích.</span>${addChip}`;
+        slot.innerHTML = `<p class="text-xs text-muted-label py-1 leading-snug">Chưa có khoản chi nào để gom. Ghi chú như “Cà phê”, “Gửi xe” sẽ được gom tự động, hoặc tự tạo nhóm lọc theo từ khóa.</p>${createBtn}`;
         return;
       }
-      slot.innerHTML = list.map((p, i) => {
-        const active = cfPurpose === p.value;
-        const chip = `<button type="button" onclick="pickCfPurpose(${i})" class="px-2.5 py-1 rounded-full text-[11px] shrink-0 flex items-center gap-1 ${active ? 'btn-primary font-bold' : 'btn-ghost font-semibold'}">
-          ${p.saved ? '<span>&#9733;</span>' : ''}<span>${escapeHtml(p.label)}</span>
-          <span class="tabular-nums ${active ? '' : 'text-muted-label'} font-medium">${formatCompactVND(p.amt)}${p.count ? ' · ' + p.count : ''}</span>
-        </button>`;
-        if (!p.saved) return chip;
-        // Nhóm lọc tự tạo: có nút sửa / xóa ngay cạnh
-        return `<span class="shrink-0 flex items-center gap-0.5">${chip}<button type="button" onclick="openCfSavedFilterForm('${p.value.slice(3)}')" class="btn-ghost w-6 h-6 rounded-full text-[11px] flex items-center justify-center" title="Sửa / xóa nhóm lọc">&#9998;</button></span>`;
-      }).join('') + addChip;
+      const shown = list.map((p, i) => ({ p, i })).filter(({ p }, k) => cfPurposeShowAll || k < CF_PURPOSE_ROWS || p.value === cfPurpose);
+      const hiddenN = list.length - shown.length;
+      const rows = shown.map(({ p, i }) => {
+        const selected = cfPurpose === p.value;
+        const pct = totalExp > 0 ? (p.amt / totalExp) * 100 : 0;
+        const edit = p.saved
+          ? `<button type="button" onclick="event.stopPropagation(); openCfSavedFilterForm('${p.id}')" class="btn-ghost h-7 px-2 rounded-lg text-[11px] font-bold shrink-0" title="Sửa / xóa nhóm lọc" aria-label="Sửa nhóm lọc ${escapeHtml(p.label)}">&#9998;</button>`
+          : '';
+        return `
+          <div role="button" tabindex="0" data-cf-purpose="${i}" onclick="pickCfPurpose(${i})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pickCfPurpose(${i});}" class="w-full text-left p-2 rounded-xl cursor-pointer transition ${selected ? 'surface-elevated' : 'hover:opacity-85'}" aria-pressed="${selected}">
+            <div class="flex items-center justify-between gap-2 text-xs mb-1">
+              <span class="font-semibold flex items-center gap-1.5 min-w-0">
+                ${p.saved ? '<span aria-hidden="true">&#9733;</span>' : ''}<span class="truncate">${escapeHtml(p.label)}</span>
+                <span class="text-[10px] text-muted-label font-medium shrink-0">${p.count} lần</span>
+              </span>
+              <span class="flex items-center gap-1.5 shrink-0">
+                <span class="tabular-nums"><span class="font-bold">${formatVND(p.amt)}</span> <span class="text-muted-label">(${pct.toFixed(1)}%)</span></span>
+                ${edit}
+              </span>
+            </div>
+            <div class="w-full h-1.5 rounded-full overflow-hidden" style="background-color: var(--bg-input);">
+              <div class="h-full rounded-full" style="width: ${Math.min(100, pct)}%; background-color: ${p.saved ? '#D97706' : 'var(--text-dim)'};"></div>
+            </div>
+          </div>`;
+      }).join('');
+      const more = list.length > CF_PURPOSE_ROWS
+        ? `<button type="button" onclick="toggleCfPurposeShowAll()" class="w-full text-[11px] font-semibold text-dim underline underline-offset-2 py-1">${cfPurposeShowAll ? 'Thu gọn' : `Xem thêm ${hiddenN} mục`}</button>`
+        : '';
+      slot.innerHTML = rows + more + createBtn;
     }
 
     function pickCfPurpose(idx) {
       const p = cfRenderedPurposes[idx];
       if (!p) return;
       cfPurpose = cfPurpose === p.value ? '' : p.value;
+      // Mục đích gom từ khoản chi: đang ở "Thu" thì chuyển sang "Chi" (giống chọn nhóm)
+      if (cfPurpose && cfTypeFilter === 'income') cfTypeFilter = 'expense';
       cfDayLimit = 40;
       renderCashflowTab();
+      if (cfPurpose) scrollToCfResults();
     }
 
     function onCfSearchInput() {
@@ -5083,8 +5133,11 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       }
       document.getElementById('cfSfName').value = name;
       document.getElementById('cfSfKeywords').value = kw;
+      // Form nằm trong thẻ "Chi tiêu theo", tab Mục đích: chuyển tab và cuộn tới form
+      if (cfBreakdownTab !== 'purpose') { cfBreakdownTab = 'purpose'; renderCashflowTab(); }
       form.classList.remove('hidden');
-      document.getElementById(name ? 'cfSfKeywords' : 'cfSfName').focus();
+      try { form.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) {}
+      document.getElementById(name ? 'cfSfKeywords' : 'cfSfName').focus({ preventScroll: true });
     }
 
     function closeCfSavedFilterForm() {
