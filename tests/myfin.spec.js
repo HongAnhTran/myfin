@@ -1687,3 +1687,156 @@ test.describe('Thân thiện hơn (v35)', () => {
     expect(empty).toContain('chưa có khoản');
   });
 });
+
+test.describe('Đối chiếu danh mục & lời nhắc (v36)', () => {
+  const SETUP = `
+    store.cashBalance = 5000000;
+    store.assets = [
+      { id: 'a1', name: 'Cổ phiếu FPT', ticker: 'FPT', channel: 'co_phieu', unit: 'cổ phiếu', marketPrice: 120000, lots: [{ id: 'l1', date: __d(400), quantity: 1000, unitPrice: 100000, fee: 0 }] },
+      { id: 'a2', name: 'Cổ phiếu HPG', ticker: 'HPG', channel: 'co_phieu', unit: 'cổ phiếu', marketPrice: 27000, lots: [{ id: 'l2', date: __d(400), quantity: 2000, unitPrice: 25000, fee: 0 }] },
+      { id: 'a3', name: 'Cổ phiếu VNM', ticker: 'VNM', channel: 'co_phieu', unit: 'cổ phiếu', marketPrice: 60000, lots: [{ id: 'l3', date: __d(400), quantity: 300, unitPrice: 70000, fee: 0 }] },
+      { id: 'c1', name: 'BTC', ticker: 'BTC', channel: 'crypto', unit: 'BTC', marketPrice: 2000000000, lots: [{ id: 'l4', date: __d(400), quantity: 0.001, unitPrice: 1500000000, fee: 0 }] }
+    ];`;
+
+  test('tính đúng lần mua / bán còn thiếu: giá vốn TB khớp app chứng khoán, mã mới, đã bán hết, giá < 1000 ×1000', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(([h, setup]) => {
+      eval(h); eval(setup);
+      const lines = rcParseLines('co_phieu', 'FPT 1,500 104\nHPG; 1500; 25000\nMWG 100 55.5\nVNM 300');
+      const p1 = rcBuildPlan('co_phieu', lines, getRealTodayISO(), false).map((x) => [x.ticker, x.action, x.delta, x.price]);
+      const p2 = rcBuildPlan('co_phieu', rcParseLines('co_phieu', 'FPT 1000'), getRealTodayISO(), true).map((x) => [x.ticker, x.action, x.delta]);
+      const p3 = rcBuildPlan('crypto', rcParseLines('crypto', 'BTC 0.00156 1600000000'), getRealTodayISO(), false).map((x) => [x.ticker, x.action, x.delta, Math.round(x.price)]);
+      return { p1, p2, p3 };
+    }, [DATE_HELPER, SETUP]);
+    // FPT: 1000 cp giá 100,000 -> thực tế 1500 cp giá vốn 104,000 => lần mua thiếu 500 cp giá 112,000
+    expect(r.p1).toEqual([['FPT', 'buy', 500, 112000], ['HPG', 'sell', 500, 27000], ['MWG', 'buy', 100, 55500], ['VNM', 'ok', 0, NaN]]);
+    expect(r.p2).toEqual([['FPT', 'ok', 0], ['HPG', 'sell', 2000], ['VNM', 'sell', 300]]);
+    expect(r.p3).toEqual([['BTC', 'buy', 0.00056, 1778571429]]);
+  });
+
+  test('ghi thay đổi: giá vốn TB khớp, lãi/lỗ đã chốt trừ phí bán, không đụng Tiền mặt, có Hoàn tác, ghi nhận ngày đối chiếu', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(([h, setup]) => {
+      eval(h); eval(setup);
+      const before = JSON.stringify(store.assets);
+      openReconcileModal('co_phieu');
+      document.getElementById('rcText').value = 'FPT 1500 104000\nHPG 1500\nVNM 300';
+      rcRender();
+      const btn = document.getElementById('rcSubmit').textContent;
+      rcSubmit();
+      const fpt = evaluateAsset(store.assets.find((a) => a.ticker === 'FPT'));
+      const sale = store.salesHistory[0];
+      const out = { btn, fptQty: fpt.totalQty, fptAvg: Math.round(fpt.avgCost), sale: [sale.assetName, sale.quantity, sale.realizedPnL], cash: store.cashBalance, last: store.lastReconcileAt, today: getRealTodayISO() };
+      runToastAction();
+      out.undone = JSON.stringify(store.assets) === before && store.salesHistory.length === 0;
+      return out;
+    }, [DATE_HELPER, SETUP]);
+    expect(r.btn).toBe('Ghi 1 lần mua, 1 lần bán');
+    expect([r.fptQty, r.fptAvg]).toEqual([1500, 104000]);
+    // bán 500 HPG giá 27,000, phí + thuế 0.13%: 13,500,000 - 17,550 - giá vốn 12,500,000
+    expect(r.sale).toEqual(['Cổ phiếu HPG', 500, 982450]);
+    expect(r.cash).toBe(5000000);
+    expect(r.last).toBe(r.today);
+    expect(r.undone).toBe(true);
+  });
+
+  test('đã khớp hết thì chỉ ghi nhận đã đối chiếu; ngày ghi sớm hơn lần mua thì báo lỗi, không cho ghi; thiếu giá thì không cho ghi', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(([h, setup]) => {
+      eval(h); eval(setup);
+      openReconcileModal('co_phieu');
+      document.getElementById('rcText').value = 'FPT 1000\nHPG 2000\nVNM 300';
+      rcRender();
+      const okBtn = document.getElementById('rcSubmit').textContent;
+      document.getElementById('rcText').value = 'HPG 1000';
+      document.getElementById('rcDate').value = __d(500);   // trước lần mua HPG
+      rcRender();
+      const earlyDisabled = document.getElementById('rcSubmit').disabled;
+      const earlyText = document.getElementById('rcPreview').innerText;
+      store.assets.find((a) => a.ticker === 'HPG').marketPrice = 0;
+      store.assets.find((a) => a.ticker === 'HPG').lots[0].unitPrice = 0;
+      document.getElementById('rcDate').value = getRealTodayISO();
+      document.getElementById('rcText').value = 'NEW 100';
+      rcRender();
+      const noPriceDisabled = document.getElementById('rcSubmit').disabled;
+      const input = document.querySelector('[data-rc-price]');
+      input.value = '15000'; rcOnPriceInput(Number(input.dataset.rcPrice), input);
+      const afterPrice = document.getElementById('rcSubmit').disabled;
+      document.getElementById('rcText').value = 'FPT 1000\nHPG 2000\nVNM 300'; rcRender();
+      rcSubmit();
+      return { okBtn, earlyDisabled, earlyText, noPriceDisabled, afterPrice, last: store.lastReconcileAt, n: store.assets.length };
+    }, [DATE_HELPER, SETUP]);
+    expect(r.okBtn).toContain('Đã khớp hết');
+    expect(r.earlyDisabled).toBe(true);
+    expect(r.earlyText).toContain('Ngày ghi sớm hơn');
+    expect(r.noPriceDisabled).toBe(true);
+    expect(r.afterPrice).toBe(false);
+    expect(r.last).toBeTruthy();
+    expect(r.n).toBe(4);
+  });
+
+  test('số lượng tăng mà giá vốn TB giảm theo (cổ tức bằng cổ phiếu) thì đề xuất CP thưởng giá 0; đổi được sang Mua', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(([h, setup]) => {
+      eval(h); eval(setup);
+      openReconcileModal('co_phieu');
+      // 1000 cp giá vốn 100,000 -> nhận thêm 10% bằng cổ phiếu: 1100 cp, giá vốn TB 90,909
+      document.getElementById('rcText').value = 'FPT 1100 90909';
+      rcRender();
+      const first = { kind: rcPlan[0].kind, price: rcPlan[0].price, btn: document.getElementById('rcSubmit').textContent, disabled: document.getElementById('rcSubmit').disabled };
+      rcSetKind('FPT', 'buy');
+      const asBuy = { kind: rcPlan[0].kind, price: rcPlan[0].price };
+      rcSetKind('FPT', 'stock');
+      rcSubmit();
+      const a = store.assets.find((x) => x.ticker === 'FPT');
+      const ev = evaluateAsset(a);
+      return { first, asBuy, qty: ev.totalQty, avg: Math.round(ev.avgCost), divs: (a.dividends || []).map((d) => [d.type, d.qty]) };
+    }, [DATE_HELPER, SETUP]);
+    expect(r.first).toEqual({ kind: 'stock', price: 0, btn: 'Ghi 1 lần CP thưởng', disabled: false });
+    expect(r.asBuy).toEqual({ kind: 'buy', price: 120000 });
+    expect(r.qty).toBe(1100);
+    expect(r.avg).toBe(90909);
+    expect(r.divs).toEqual([['stock', 100]]);
+  });
+
+  test('lời nhắc: hiện khi ≥30 ngày không cập nhật; ẩn sau khi đối chiếu; "Để sau" ẩn 7 ngày (chỉ lưu trên máy); không nhắc với dữ liệu mẫu hay khi chỉ có vàng / tiết kiệm', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(([h, setup]) => {
+      eval(h); eval(setup);
+      try { localStorage.removeItem(RC_SNOOZE_KEY); } catch (_) {}
+      switchTab('portfolio');
+      const shown = () => { renderPortfolioTab(); return !document.getElementById('pfReconcileHint').classList.contains('hidden'); };
+      const out = {};
+      out.old = shown();
+      out.text = document.getElementById('pfReconcileHintText').innerText;
+      store.assets[0].lots.push({ id: 'lx', date: __d(10), quantity: 1, unitPrice: 100000 });
+      out.recentLot = shown();
+      store.assets[0].lots.pop();
+      store.lastReconcileAt = __d(5);
+      out.afterReconcile = shown();
+      store.lastReconcileAt = __d(40);
+      out.again = shown();
+      snoozeReconcileHint();
+      out.snoozed = shown();
+      out.snoozeKey = localStorage.getItem(RC_SNOOZE_KEY);
+      out.inStore = JSON.stringify(compactStoreForSave(store)).includes(RC_SNOOZE_KEY);
+      localStorage.removeItem(RC_SNOOZE_KEY);
+      const keep = store.assets;
+      store.assets = keep.map((a) => ({ ...a, channel: 'vang' }));
+      out.goldOnly = shown();
+      store = createSampleStore();
+      out.sample = shown();
+      return out;
+    }, [DATE_HELPER, SETUP]);
+    expect(r.old).toBe(true);
+    expect(r.text).toContain('Đã 400 ngày');
+    expect(r.recentLot).toBe(false);
+    expect(r.afterReconcile).toBe(false);
+    expect(r.again).toBe(true);
+    expect(r.snoozed).toBe(false);
+    expect(r.snoozeKey).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(r.inStore).toBe(false);
+    expect(r.goldOnly).toBe(false);
+    expect(r.sample).toBe(false);
+  });
+});

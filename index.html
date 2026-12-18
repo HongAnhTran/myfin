@@ -746,7 +746,10 @@ function LUNAR(){
                 <span>Thêm tài sản</span>
               </button>
             </div>
-            <button type="button" onclick="openBulkImportModal()" class="btn-ghost h-9 rounded-xl text-xs font-bold w-full mt-2" title="Dán danh sách hoặc chọn file để nhập nhiều mã cùng lúc">Nhập nhanh nhiều mã (dán / file)</button>
+            <div class="grid grid-cols-2 gap-2 mt-2">
+              <button type="button" onclick="openBulkImportModal()" class="btn-ghost h-9 rounded-xl text-xs font-bold w-full" title="Dán danh sách hoặc chọn file để nhập nhiều mã cùng lúc">Nhập nhanh nhiều mã</button>
+              <button type="button" id="pfReconcileBtn" onclick="openReconcileModal()" class="btn-ghost h-9 rounded-xl text-xs font-bold w-full" title="So với danh mục trên app chứng khoán / quỹ / sàn, app tự tìm lần mua, bán còn thiếu">Đối chiếu danh mục</button>
+            </div>
 
             <div class="grid grid-cols-2 gap-2.5 pt-2.5 hairline-t text-xs">
               <div>
@@ -808,6 +811,15 @@ function LUNAR(){
 
             <div id="pfAllocationBar" class="w-full h-2 rounded-full overflow-hidden flex" style="background-color: var(--bg-input);"></div>
             <div id="pfAllocationLegend" class="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-dim"></div>
+          </div>
+
+          <!-- Nhắc đối chiếu khi lâu chưa cập nhật cổ phiếu / quỹ / crypto (renderReconcileHint) -->
+          <div id="pfReconcileHint" class="hidden rounded-2xl p-3 text-[11px] leading-snug" style="background-color:#E0F2FE;color:#0C4A6E">
+            <div id="pfReconcileHintText"></div>
+            <div class="flex flex-wrap gap-1.5 mt-2">
+              <button type="button" onclick="openReconcileModal()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold" style="background:#0C4A6E;color:#fff">Đối chiếu ngay</button>
+              <button type="button" onclick="snoozeReconcileHint()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold" style="background:#fff;color:#0C4A6E;border:1px solid #7DD3FC">Để sau</button>
+            </div>
           </div>
 
           <div class="flex items-center gap-1.5">
@@ -1449,6 +1461,54 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
           <label class="flex items-start gap-2 text-[11px]"><input type="radio" name="biMode" value="replace" onchange="biRender()" class="mt-0.5" /> <span><strong>Thay toàn bộ nhóm này</strong> bằng file — xóa hết tài sản, lần bán, cổ tức cũ của nhóm rồi nhập lại (tiền mặt giữ nguyên)</span></label>
         </div>
         <button type="button" id="biSubmit" onclick="biSubmit()" class="btn-primary h-10 rounded-xl text-xs font-bold w-full" disabled>Nhập vào danh mục</button>
+      </div>
+    </div>
+
+    <!-- ĐỐI CHIẾU DANH MỤC: dán số lượng đang có trên app chứng khoán / quỹ / sàn, app tìm lần mua / bán còn thiếu -->
+    <div id="reconcileModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-3">
+      <div class="surface-card w-full max-w-[420px] rounded-2xl p-4 space-y-3 shadow-2xl max-h-[92vh] overflow-y-auto">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <h3 class="text-sm font-bold">Đối chiếu danh mục</h3>
+            <p class="text-[11px] text-muted-label leading-snug">Không cần ghi từng lệnh. Mở app chứng khoán / quỹ / sàn, xem <strong>danh mục đang giữ</strong>, rồi ghi mỗi mã một dòng: <strong>Mã, Số lượng, Giá vốn TB</strong> (giá vốn không bắt buộc). App tự tìm lần mua, bán còn thiếu.</p>
+          </div>
+          <button type="button" onclick="closeModal('reconcileModal')" class="text-xs text-dim font-semibold shrink-0">Đóng</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="text-[11px] text-muted-label block mb-1">Nhóm tài sản</label>
+            <select id="rcChannel" onchange="rcOnChannelChange()" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold"></select>
+          </div>
+          <div>
+            <label class="text-[11px] text-muted-label block mb-1">Ngày ghi lần thiếu</label>
+            <input type="date" id="rcDate" onchange="rcRender()" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold" />
+          </div>
+          <div>
+            <label class="text-[11px] text-muted-label block mb-1">Phí + thuế bán (%)</label>
+            <input type="text" id="rcSellFee" inputmode="decimal" oninput="rcRender()" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-semibold tabular-nums" />
+          </div>
+        </div>
+        <textarea id="rcText" oninput="rcRender()" class="input-minimal bi-ta" placeholder="VÍ DỤ (mỗi mã một dòng):&#10;FPT  1500  62.5&#10;HPG  2000  25300&#10;VNM  300&#10;&#10;(Mã; Số lượng đang có; Giá vốn TB nếu có)"></textarea>
+        <div class="surface-elevated rounded-xl p-2.5 space-y-2">
+          <button type="button" onclick="document.getElementById('rcAiGuide').classList.toggle('hidden')" class="w-full flex items-center justify-between text-left">
+            <span class="text-xs font-bold">Nhờ AI miễn phí đọc ảnh danh mục</span>
+            <span class="text-[11px] text-dim font-semibold underline underline-offset-2">Xem cách</span>
+          </button>
+          <div id="rcAiGuide" class="hidden text-[11px] leading-relaxed space-y-1.5">
+            <ol class="space-y-0.5" style="list-style:decimal;padding-left:1.1rem">
+              <li>Chụp màn hình <strong>danh mục / tài sản</strong> trên app chứng khoán, quỹ hoặc sàn.</li>
+              <li>Bấm <strong>Chép câu lệnh</strong>, dán vào ChatGPT, Gemini hoặc Copilot (bản miễn phí) và gửi kèm ảnh.</li>
+              <li>Chép kết quả AI trả về, dán vào ô phía trên.</li>
+            </ol>
+            <p class="text-negative font-semibold">AI có thể đọc nhầm số — so lại với ảnh trước khi ghi.</p>
+            <pre id="rcAiPrompt" class="whitespace-pre-wrap text-[10px] leading-snug rounded-lg p-2 max-h-40 overflow-y-auto" style="background:var(--surface-card,#111);border:1px solid var(--border-hairline,#333)"></pre>
+            <button type="button" onclick="rcCopyAiPrompt()" class="btn-ghost h-8 px-3 rounded-lg text-[11px] font-bold">Chép câu lệnh</button>
+          </div>
+        </div>
+        <label class="flex items-start gap-2 text-[11px]"><input type="checkbox" id="rcFull" onchange="rcRender()" class="mt-0.5" /> <span>Đây là <strong>toàn bộ</strong> nhóm này: mã có trong MyFin mà không có trong danh sách là <strong>đã bán hết</strong>. (Bỏ chọn nếu bạn giữ ở nhiều nơi.)</span></label>
+        <div id="rcPreview" class="hidden space-y-2"></div>
+        <p class="text-[10px] text-muted-label leading-snug">Lần mua / bán ghi thêm không trừ, cộng Tiền mặt. Giá ước tính có thể sửa trước khi ghi; sau khi ghi vẫn sửa được từng lần mua, bán như bình thường.</p>
+        <button type="button" id="rcSubmit" onclick="rcSubmit()" class="btn-primary h-10 rounded-xl text-xs font-bold w-full" disabled>Ghi các thay đổi</button>
       </div>
     </div>
 
@@ -6055,6 +6115,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       }
 
       renderPerformanceSubView();
+      renderReconcileHint();
     }
 
     // ==================== ASSETS: GROUP ORDER & ASSET ORDER ====================
@@ -8595,6 +8656,380 @@ BUFF; 20000000; 8.2; 6; 10/09/2026; Hàng tháng; Thuế 5%`;
       return victims.length;
     }
 
+    // ==================== ĐỐI CHIẾU DANH MỤC ====================
+    // Người dùng hay quên ghi lần mua / bán. Thay vì ghi từng lệnh, họ dán số lượng (và giá vốn TB) đang có trên
+    // app chứng khoán / quỹ / sàn; app so với MyFin và đề xuất lần mua / bán còn thiếu, rồi ghi bằng applyImportRows
+    // (cùng cách tính với Nhập nhanh). store.lastReconcileAt = ngày đối chiếu gần nhất (dùng cho lời nhắc).
+    const RC_CHANNELS = ['co_phieu', 'quy_dau_tu', 'crypto'];
+    const RC_REMIND_DAYS = 30;            // bao lâu không có hoạt động thì nhắc
+    const RC_SNOOZE_DAYS = 7;             // "Để sau" = nhắc lại sau 7 ngày
+    const RC_SNOOZE_KEY = 'myfin_reconcile_snooze_v1';   // chỉ là cài đặt hiển thị của máy này
+    const RC_AI_PROMPT = `Ảnh tôi gửi là màn hình danh mục đầu tư (cổ phiếu / chứng chỉ quỹ / coin) đang nắm giữ. Hãy liệt kê MỖI mã thành MỘT dòng theo đúng mẫu dưới đây. Chỉ trả về các dòng, không giải thích, không dùng bảng.
+
+Mẫu:  Mã; Số lượng; Giá vốn trung bình
+- Số lượng: TỔNG số đang có (gồm cả số chờ về nếu có), viết liền, KHÔNG có dấu phân cách hàng nghìn; số lẻ dùng dấu chấm
+- Giá vốn trung bình: giá của 1 đơn vị, tính bằng tiền Việt (VND), viết liền. Nếu ảnh không có giá vốn thì bỏ trống
+- Bỏ qua tiền mặt, sức mua, các dòng tổng cộng
+
+Ví dụ:
+FPT; 1500; 62500
+HPG; 2000; 25300
+VESAF; 120.55; 28456.7
+BTC; 0.0035; 1650000000`;
+    let rcPlan = [];
+    let rcPriceEdits = {};                 // { 'FPT|buy': giá người dùng sửa }
+    let rcKindEdits = {};                  // { 'FPT': 'buy' | 'stock' } người dùng đổi loại của phần tăng thêm
+
+    function openReconcileModal(chPref) {
+      const sel = document.getElementById('rcChannel');
+      const opts = getOrderedChannels().filter((c) => RC_CHANNELS.includes(c.id));
+      sel.innerHTML = opts.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+      const pick = [chPref, pfChannelFilter].find((x) => x && opts.some((c) => c.id === x)) || 'co_phieu';
+      sel.value = pick;
+      document.getElementById('rcDate').value = getRealTodayISO();
+      document.getElementById('rcText').value = '';
+      document.getElementById('rcFull').checked = false;
+      document.getElementById('rcAiPrompt').textContent = RC_AI_PROMPT;
+      rcPriceEdits = {};
+      rcKindEdits = {};
+      rcOnChannelChange();
+      openModal('reconcileModal');
+    }
+
+    function rcOnChannelChange() {
+      const ch = document.getElementById('rcChannel').value;
+      document.getElementById('rcSellFee').value = ch === 'co_phieu' ? '0.13' : '0';
+      rcPriceEdits = {};
+      rcRender();
+    }
+
+    function rcCopyAiPrompt() {
+      const done = () => showToast('Đã chép câu lệnh — dán vào ChatGPT / Gemini cùng ảnh chụp');
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(RC_AI_PROMPT).then(done).catch(() => showToast('Không chép được, hãy bấm giữ để chọn và chép', true));
+      else showToast('Không chép được, hãy bấm giữ để chọn và chép', true);
+    }
+
+    // Đọc dòng "Mã; Số lượng; Giá vốn TB" -> [{ line, ticker, qty, avg, err }]
+    function rcParseLines(ch, text) {
+      const dotDec = ch !== 'co_phieu';
+      const out = [];
+      String(text || '').split(/\r?\n/).forEach((line, idx) => {
+        const raw = line.trim();
+        if (!raw || !/\d/.test(raw)) return;
+        const toks = (/[\t;|]|,\s/.test(raw) ? raw.split(/\t|;|\||,\s+/) : raw.split(/\s+/)).map((x) => x.trim()).filter(Boolean);
+        const tIdx = toks.findIndex((t) => /[A-Za-z]/.test(t) && !biIsDateTok(t));
+        const ticker = tIdx >= 0 ? toks[tIdx].toUpperCase().replace(/[^A-Z0-9_.-]/g, '') : '';
+        const nums = toks.filter((t, i) => i !== tIdx && /\d/.test(t) && !biIsDateTok(t)).map((t) => biParseNum(t, dotDec));
+        const row = { line: idx + 1, ticker, qty: nums[0], avg: Number.isFinite(nums[1]) ? nums[1] : 0, err: '' };
+        if (!ticker) row.err = 'Thiếu mã';
+        else if (!(row.qty >= 0)) row.err = 'Thiếu / sai số lượng';
+        if (!row.err && ch === 'co_phieu' && row.avg > 0 && row.avg < 1000) row.avg = Math.round(row.avg * 1000);
+        out.push(row);
+      });
+      return out;
+    }
+
+    // So danh sách với MyFin -> kế hoạch: mỗi mã là 'ok' (khớp), 'buy' (thiếu lần mua) hoặc 'sell' (thiếu lần bán)
+    function rcBuildPlan(ch, lines, date, full) {
+      const eps = Math.pow(10, -QTY_DECIMALS);
+      const plan = [];
+      const seen = new Set();
+      const merged = {};
+      lines.forEach((r) => {
+        if (r.err) { plan.push({ ticker: r.ticker || `Dòng ${r.line}`, action: 'err', err: r.err }); return; }
+        if (merged[r.ticker]) { merged[r.ticker].qty += r.qty; if (r.avg > 0) merged[r.ticker].avg = r.avg; }
+        else merged[r.ticker] = { ...r };
+      });
+      Object.values(merged).forEach((r) => {
+        seen.add(r.ticker);
+        const asset = biFindAsset(ch, r.ticker);
+        const ev = asset ? evaluateAsset(asset) : null;
+        const appQty = ev ? roundMoney(ev.totalQty, QTY_DECIMALS) : 0;
+        const realQty = roundMoney(r.qty, QTY_DECIMALS);
+        const mkt = asset ? Number(asset.marketPrice) || 0 : 0;
+        const item = { ticker: r.ticker, name: asset ? asset.name : r.ticker, isNew: !asset, appQty, realQty, avg: r.avg, appAvg: ev ? ev.avgCost : 0, delta: 0, price: NaN, priceNote: '', action: 'ok', err: '' };
+        const diff = roundMoney(realQty - appQty, QTY_DECIMALS);
+        if (Math.abs(diff) <= eps) {
+          item.action = 'ok';
+        } else if (diff > 0) {
+          item.action = 'buy';
+          item.delta = diff;
+          // Giá lần mua thiếu: chọn sao cho giá vốn TB trên MyFin khớp giá vốn TB trên app chứng khoán
+          const implied = r.avg > 0 ? (r.avg * realQty - (ev ? ev.totalCost : 0)) / diff : NaN;
+          item.kind = 'buy';
+          if (r.avg > 0 && (!asset || appQty <= eps)) { item.price = r.avg; item.priceNote = 'theo giá vốn TB'; }
+          else if (r.avg > 0 && asset && appQty > eps && implied <= r.avg * 0.05) {
+            // Số lượng tăng mà giá vốn TB giảm tương ứng: gần như chắc là cổ tức bằng cổ phiếu / CP thưởng (giá 0)
+            item.kind = ch === 'crypto' ? 'reward' : 'stock';
+            item.price = 0;
+            item.priceNote = ch === 'crypto' ? 'giá vốn TB giảm theo — có thể là coin thưởng / Earn' : 'giá vốn TB giảm theo — có thể là cổ tức bằng cổ phiếu / CP thưởng';
+          }
+          else if (implied > 0 && implied >= r.avg * 0.2 && implied <= r.avg * 5) { item.price = roundMoney(implied, 2); item.priceNote = 'tính để giá vốn TB khớp'; }
+          else if (mkt > 0) { item.price = mkt; item.priceNote = 'giá hiện tại — sửa nếu biết giá mua'; }
+          else if (r.avg > 0) { item.price = r.avg; item.priceNote = 'theo giá vốn TB'; }
+        } else {
+          item.action = 'sell';
+          item.delta = -diff;
+          if (mkt > 0) { item.price = mkt; item.priceNote = 'giá hiện tại — sửa nếu biết giá bán'; }
+          else if (ev && ev.avgCost > 0) { item.price = roundMoney(ev.avgCost, 2); item.priceNote = 'bằng giá vốn — sửa nếu biết giá bán'; }
+          if (asset && getQtyHeldOnDate(asset, date) + eps < item.delta) item.err = 'Ngày ghi sớm hơn lần mua trên MyFin — chọn ngày muộn hơn';
+        }
+        plan.push(item);
+      });
+      if (full) {
+        store.assets.filter((a) => a.channel === ch).forEach((a) => {
+          const tk = String(a.ticker || '').toUpperCase();
+          if (!tk || seen.has(tk) || biFindAsset(ch, tk) !== a) return;
+          const ev = evaluateAsset(a);
+          const appQty = roundMoney(ev.totalQty, QTY_DECIMALS);
+          if (appQty <= eps) return;
+          const mkt = Number(a.marketPrice) || 0;
+          const item = { ticker: tk, name: a.name, isNew: false, appQty, realQty: 0, avg: 0, appAvg: ev.avgCost, delta: appQty, action: 'sell', err: '',
+            price: mkt > 0 ? mkt : roundMoney(ev.avgCost, 2), priceNote: mkt > 0 ? 'giá hiện tại — sửa nếu biết giá bán' : 'bằng giá vốn — sửa nếu biết giá bán' };
+          if (getQtyHeldOnDate(a, date) + eps < item.delta) item.err = 'Ngày ghi sớm hơn lần mua trên MyFin — chọn ngày muộn hơn';
+          plan.push(item);
+        });
+      }
+      plan.forEach((it) => {
+        if (it.action === 'buy' && rcKindEdits[it.ticker]) {
+          const k2 = rcKindEdits[it.ticker];
+          if (k2 !== it.kind) {
+            it.kind = k2;
+            if (k2 === 'buy') { const mk = Number((biFindAsset(ch, it.ticker) || {}).marketPrice) || 0; it.price = mk > 0 ? mk : NaN; it.priceNote = 'giá hiện tại — sửa nếu biết giá mua'; }
+            else { it.price = 0; it.priceNote = 'giá vốn 0'; }
+          }
+        }
+        const k = `${it.ticker}|${it.action}`;
+        if ((it.action === 'sell' || it.kind === 'buy') && rcPriceEdits[k] > 0) { it.price = rcPriceEdits[k]; it.priceNote = 'bạn đã sửa'; }
+      });
+      return plan;
+    }
+
+    function rcOnPriceInput(idx, el) {
+      const it = rcPlan[idx];
+      if (!it) return;
+      formatInputWithDots(el, null);
+      const v = parseMoney(el.value);
+      rcPriceEdits[`${it.ticker}|${it.action}`] = v > 0 ? v : 0;
+      it.price = v > 0 ? v : NaN;
+      rcUpdateSubmit();
+    }
+
+    const ch0 = () => (document.getElementById('rcChannel') || {}).value;
+    const rcNeedsPrice = (it) => it.action === 'sell' || (it.action === 'buy' && it.kind === 'buy');
+    function rcSetKind(ticker, kind) {
+      rcKindEdits[ticker] = kind;
+      rcRender();
+    }
+
+    function rcUpdateSubmit() {
+      const btn = document.getElementById('rcSubmit');
+      const act = rcPlan.filter((it) => it.action === 'buy' || it.action === 'sell');
+      const bad = rcPlan.some((it) => it.action === 'err' || it.err) || act.some((it) => rcNeedsPrice(it) && !(it.price > 0));
+      const nb = act.filter((it) => it.action === 'buy' && it.kind === 'buy').length;
+      const nt = act.filter((it) => it.action === 'buy' && it.kind !== 'buy').length;
+      const ns = act.filter((it) => it.action === 'sell').length;
+      if (!rcPlan.length) { btn.disabled = true; btn.textContent = 'Ghi các thay đổi'; return; }
+      btn.disabled = bad;
+      btn.textContent = act.length
+        ? `Ghi ${[nb && `${nb} lần mua`, nt && `${nt} lần ${ch0() === 'crypto' ? 'thưởng' : 'CP thưởng'}`, ns && `${ns} lần bán`].filter(Boolean).join(', ')}`
+        : 'Đã khớp hết — ghi nhận đã đối chiếu';
+    }
+
+    function rcRender() {
+      const ch = document.getElementById('rcChannel').value;
+      const date = document.getElementById('rcDate').value || getRealTodayISO();
+      const lines = rcParseLines(ch, document.getElementById('rcText').value);
+      const full = document.getElementById('rcFull').checked;
+      rcPlan = lines.length || full ? rcBuildPlan(ch, lines, date, full) : [];
+      const box = document.getElementById('rcPreview');
+      if (!rcPlan.length) { box.classList.add('hidden'); box.innerHTML = ''; rcUpdateSubmit(); return; }
+      const asset0 = (t) => biFindAsset(ch, t);
+      const unitOf = (it) => escapeHtml((asset0(it.ticker) || {}).unit || (ch === 'crypto' ? it.ticker : (ASSET_CHANNELS.find((c) => c.id === ch) || {}).defaultUnit || ''));
+      const order = { err: 0, buy: 1, sell: 2, ok: 3 };
+      const sorted = rcPlan.map((it, i) => ({ it, i })).sort((a, b) => order[a.it.action] - order[b.it.action] || a.it.ticker.localeCompare(b.it.ticker));
+      const okCount = rcPlan.filter((it) => it.action === 'ok').length;
+      box.innerHTML = sorted.filter(({ it }) => it.action !== 'ok').map(({ it, i }) => {
+        if (it.action === 'err') return `<div class="rounded-xl p-2.5 text-[11px] surface-elevated"><strong>${escapeHtml(it.ticker)}</strong>: <span class="text-negative">${escapeHtml(it.err)}</span></div>`;
+        const isBuy = it.action === 'buy';
+        const isGift = isBuy && it.kind !== 'buy';
+        const giftLabel = ch === 'crypto' ? 'Thưởng / Earn' : 'CP thưởng';
+        const title = isBuy ? (it.isNew ? 'Mã mới — thêm lần mua' : (isGift ? `Thiếu ${giftLabel}` : 'Thiếu lần mua')) : (it.realQty === 0 ? 'Đã bán hết' : 'Thiếu lần bán');
+        const kindToggle = isBuy && !it.isNew ? `
+            <div class="flex gap-1.5">
+              <button type="button" onclick="rcSetKind('${escapeHtml(it.ticker)}','buy')" class="${!isGift ? 'btn-primary' : 'btn-ghost'} h-7 px-2.5 rounded-lg text-[11px] font-bold">Mua</button>
+              <button type="button" onclick="rcSetKind('${escapeHtml(it.ticker)}','${ch === 'crypto' ? 'reward' : 'stock'}')" class="${isGift ? 'btn-primary' : 'btn-ghost'} h-7 px-2.5 rounded-lg text-[11px] font-bold">${giftLabel} (giá 0)</button>
+            </div>` : '';
+        const avgWarn = it.action === 'sell' && it.avg > 0 && it.appAvg > 0 && Math.abs(it.appAvg - it.avg) / it.avg > 0.01
+          ? `<div class="text-[10px] text-muted-label">Giá vốn TB trên MyFin ${formatVND(it.appAvg)} khác thực tế ${formatVND(it.avg)} (thường do lần mua cũ thiếu / sai giá).</div>` : '';
+        return `
+          <div class="rounded-xl p-2.5 surface-elevated space-y-1.5" data-rc-row="${escapeHtml(it.ticker)}">
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+              <span><strong>${escapeHtml(it.ticker)}</strong> · <span class="${isBuy ? 'text-positive' : 'text-negative'} font-bold">${title}</span></span>
+              <span class="tabular-nums text-dim">${formatQty(it.appQty)} → ${formatQty(it.realQty)}</span>
+            </div>
+            ${kindToggle}
+            ${isGift ? `
+            <div class="text-[11px] font-bold tabular-nums">Nhận ${formatQty(it.delta)} ${unitOf(it)}, giá vốn 0</div>
+            <div class="text-[10px] text-muted-label">${escapeHtml(it.priceNote)}</div>` : `
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-bold tabular-nums whitespace-nowrap">${isBuy ? 'Mua' : 'Bán'} ${formatQty(it.delta)} ${unitOf(it)}, giá</span>
+              <input type="text" inputmode="decimal" data-rc-price="${i}" value="${it.price > 0 ? formatNumberEN(it.price, 2) : ''}" oninput="rcOnPriceInput(${i}, this)" placeholder="Nhập giá" aria-label="Giá ${isBuy ? 'mua' : 'bán'} ${escapeHtml(it.ticker)}" style="width:130px" class="input-minimal h-8 px-2.5 rounded-lg text-xs font-bold tabular-nums text-right shrink-0" />
+            </div>
+            <div class="text-[10px] ${it.price > 0 ? 'text-muted-label' : 'text-negative'}">${it.price > 0 ? escapeHtml(it.priceNote) : 'Cần nhập giá'}</div>`}
+            ${it.err ? `<div class="text-[11px] text-negative font-semibold">${escapeHtml(it.err)}</div>` : ''}
+            ${avgWarn}
+          </div>`;
+      }).join('') + (okCount ? `<div class="text-[11px] text-positive font-semibold px-0.5">✓ ${okCount} mã đã khớp: ${rcPlan.filter((it) => it.action === 'ok').map((it) => escapeHtml(it.ticker)).join(', ')}</div>` : '');
+      box.classList.remove('hidden');
+      rcUpdateSubmit();
+    }
+
+    function rcSubmit() {
+      const ch = document.getElementById('rcChannel').value;
+      const date = document.getElementById('rcDate').value || getRealTodayISO();
+      const act = rcPlan.filter((it) => it.action === 'buy' || it.action === 'sell');
+      if (rcPlan.some((it) => it.action === 'err' || it.err) || act.some((it) => rcNeedsPrice(it) && !(it.price > 0))) return;
+      const snap = act.length ? takeUndoSnapshot() : null;
+      let stat = { buy: 0, sell: 0 };
+      if (act.length) {
+        const rows = act.map((it, k) => ({ line: k + 1, kind: it.action === 'buy' ? (it.kind || 'buy') : 'sell', ticker: it.ticker, qty: it.delta, price: it.price, amount: NaN, date, note: '', err: '' }));
+        const sellFeePct = parseRate(document.getElementById('rcSellFee').value) || 0;
+        stat = applyImportRows(ch, rows, 0, sellFeePct);
+        pfChannelFilter = ch;
+      }
+      store.lastReconcileAt = getRealTodayISO();
+      persistStore();
+      closeModal('reconcileModal');
+      renderAll();
+      if (activeTab === 'portfolio') renderPortfolioTab();
+      if (act.length) {
+        const parts = [stat.buy && `${stat.buy} lần mua`, stat.stock && `${stat.stock} lần CP thưởng`, stat.reward && `${stat.reward} lần thưởng`, stat.sell && `${stat.sell} lần bán`].filter(Boolean);
+        toastDeletedWithUndo(`Đã ghi ${parts.join(', ')} sau khi đối chiếu`, snap);
+      } else {
+        showToast('Danh mục đã khớp. Đã ghi nhận lần đối chiếu.');
+      }
+    }
+
+    // Lời nhắc: có cổ phiếu / quỹ / crypto mà đã RC_REMIND_DAYS ngày không có lần mua, bán, cổ tức hay đối chiếu nào
+    function getReconcileReminder() {
+      if (getSharedInfo() || isSampleStore(store)) return null;
+      const held = (store.assets || []).filter((a) => RC_CHANNELS.includes(a.channel) && (a.lots || []).some((l) => Number(l.quantity) > 0));
+      if (!held.length) return null;
+      const ids = new Set((store.assets || []).filter((a) => RC_CHANNELS.includes(a.channel)).map((a) => a.id));
+      let last = String(store.lastReconcileAt || '');
+      const bump = (d) => { if (d && d > last) last = d; };
+      (store.assets || []).filter((a) => ids.has(a.id)).forEach((a) => {
+        (a.lots || []).forEach((l) => bump(l.date));
+        (a.dividends || []).forEach((d) => bump(d.date));
+      });
+      (store.salesHistory || []).forEach((x) => { if (ids.has(x.assetId)) bump(x.date); });
+      if (!last) return null;
+      const today = getRealTodayISO();
+      const days = Math.round((new Date(today + 'T00:00:00') - new Date(last.slice(0, 10) + 'T00:00:00')) / 86400000);
+      if (days < RC_REMIND_DAYS) return null;
+      let snooze = '';
+      try { snooze = localStorage.getItem(RC_SNOOZE_KEY) || ''; } catch (_) {}
+      if (snooze && today < snooze) return null;
+      return { days };
+    }
+
+    function renderReconcileHint() {
+      const box = document.getElementById('pfReconcileHint');
+      if (!box) return;
+      const r = getReconcileReminder();
+      box.classList.toggle('hidden', !r);
+      if (r) {
+        document.getElementById('pfReconcileHintText').innerHTML = `<strong>Đã ${r.days} ngày</strong> bạn chưa cập nhật cổ phiếu / quỹ / crypto. Có lần mua, bán nào chưa ghi không? Đối chiếu nhanh với app chứng khoán để số liệu luôn đúng.`;
+      }
+    }
+
+    function snoozeReconcileHint() {
+      const d = new Date(getRealTodayISO() + 'T00:00:00');
+      d.setDate(d.getDate() + RC_SNOOZE_DAYS);
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      try { localStorage.setItem(RC_SNOOZE_KEY, iso); } catch (_) {}
+      renderReconcileHint();
+      showToast(`Sẽ nhắc lại sau ${RC_SNOOZE_DAYS} ngày`);
+    }
+
+    // Ghi các dòng đã kiểm tra (mua / bán / cổ tức / CP thưởng / thưởng Earn) vào nhóm ch. Dùng chung cho
+    // Nhập nhanh nhiều mã và Đối chiếu danh mục. Không đụng Tiền mặt, không lưu, không vẽ lại (bên gọi tự làm).
+    function applyImportRows(ch, rows, buyFeePct, sellFeePct) {
+      const meta = ASSET_CHANNELS.find((c) => c.id === ch) || { defaultUnit: 'unit' };
+      const order = { buy: 0, stock: 1, reward: 1, cash: 2, sell: 3 };
+      const sorted = rows.slice().sort((x, y) => (x.date === y.date ? order[x.kind] - order[y.kind] : x.date.localeCompare(y.date)));
+      const newAssets = [];
+      const stat = { buy: 0, sell: 0, cash: 0, stock: 0, reward: 0 };
+      const getAsset = (ticker, create) => {
+        let asset = biFindAsset(ch, ticker);
+        if (!asset && create) {
+          const preset = ch === 'quy_dau_tu' ? FUND_PRESETS.find((f) => f.ticker === ticker) : null;
+          asset = {
+            id: makeId('asset'),
+            name: preset ? preset.name : (ch === 'co_phieu' ? `Cổ phiếu ${ticker}` : (ch === 'quy_dau_tu' ? `Chứng chỉ quỹ ${ticker}` : ticker)),
+            ticker, channel: ch,
+            unit: preset ? preset.unit : (ch === 'crypto' ? ticker : meta.defaultUnit),
+            marketPrice: 0,
+            lots: []
+          };
+          store.assets.push(asset);
+          newAssets.push(asset);
+        }
+        return asset;
+      };
+      sorted.forEach((r) => {
+        if (r.kind === 'buy') {
+          const asset = getAsset(r.ticker, true);
+          const fee = r.feeAbs !== undefined ? roundMoney(r.feeAbs, 2) : roundMoney(r.qty * r.price * (buyFeePct / 100), 2);
+          const feePct = r.feeAbs !== undefined ? (r.qty * r.price > 0 ? roundMoney((fee / (r.qty * r.price)) * 100, 4) : 0) : buyFeePct;
+          asset.lots = [...(asset.lots || []), { id: makeId('lot'), date: r.date, quantity: r.qty, unitPrice: r.price, feePct, fee, cashDeducted: 0, note: '' }];
+          if (r.bnTime && (!asset.bnSyncedAt || r.bnTime > asset.bnSyncedAt)) asset.bnSyncedAt = r.bnTime;
+          if (r.bnP2pTime && (!asset.bnP2pSyncedAt || r.bnP2pTime > asset.bnP2pSyncedAt)) asset.bnP2pSyncedAt = r.bnP2pTime;
+          asset.marketPrice = r.price; // tạm dùng giá giao dịch gần nhất, sẽ được cập nhật giá thị trường
+          stat.buy++;
+        } else if (r.kind === 'reward') {
+          // Coin nhận thưởng / lãi Earn: thêm 1 lần mua giá vốn 0 (không phải cổ tức, không tính thuế CP thưởng)
+          const asset = getAsset(r.ticker, true);
+          asset.lots = [...(asset.lots || []), { id: makeId('lot'), date: r.date, quantity: r.qty, unitPrice: 0, note: 'Thưởng / lãi Earn' }];
+          stat.reward++;
+        } else if (r.kind === 'stock') {
+          const asset = getAsset(r.ticker, true);
+          const lotId = makeId('lot');
+          asset.lots = [...(asset.lots || []), { id: lotId, date: r.date, quantity: r.qty, unitPrice: 0, note: 'Cổ tức cổ phiếu' }];
+          asset.dividends = [...(asset.dividends || []), { id: makeId('dv'), type: 'stock', date: r.date, qty: r.qty, lotId }];
+          stat.stock++;
+        } else if (r.kind === 'cash') {
+          const asset = getAsset(r.ticker, false);
+          if (!asset) return;
+          const txId = makeId('tx');
+          store.transactions.unshift({ id: txId, date: r.date, hour: '', type: 'income', category: 'dau_tu', amount: r.amount, note: `Cổ tức tiền mặt ${asset.ticker || asset.name} (sau thuế 5%)`, cashSyncedEffect: 0, beforeCashAnchor: true });
+          asset.dividends = [...(asset.dividends || []), { id: makeId('dv'), type: 'cash', date: r.date, net: r.amount, tax: roundMoney(r.amount / 19, 2), txId }];
+          stat.cash++;
+        } else if (r.kind === 'sell') {
+          const asset = getAsset(r.ticker, false);
+          if (!asset) return;
+          const bTax = calcBonusShareTax(asset, r.date, r.qty, r.price);
+          const res = applySellCore(asset, r.date, r.qty, 'avg');
+          if (res.err) return;
+          asset.marketPrice = r.price;
+          const gross = roundMoney(r.qty * r.price, 2);
+          const feeAmt = r.feeAbs !== undefined ? roundMoney(r.feeAbs, 2) : roundMoney(gross * (sellFeePct / 100), 2);
+          const proceeds = roundMoney(gross - feeAmt - bTax.tax, 2);
+          if (r.bnTime && (!asset.bnSyncedAt || r.bnTime > asset.bnSyncedAt)) asset.bnSyncedAt = r.bnTime;
+          if (r.bnP2pTime && (!asset.bnP2pSyncedAt || r.bnP2pTime > asset.bnP2pSyncedAt)) asset.bnP2pSyncedAt = r.bnP2pTime;
+          const pnl = roundMoney(proceeds - res.costBasis, 2);
+          const txId = pnl !== 0 ? makeId('tx') : '';
+          if (txId) {
+            store.transactions.unshift({ id: txId, date: r.date, hour: '', type: 'income', category: 'dau_tu', amount: pnl, note: `${pnl >= 0 ? 'Chốt lời' : 'Chốt lỗ'} ${formatQty(r.qty)} ${asset.unit} ${asset.name}`, beforeCashAnchor: true, cashSyncedEffect: 0 });
+          }
+          store.salesHistory.unshift({ id: makeId('sale'), assetId: asset.id, assetName: asset.name, channel: ch, date: r.date, quantity: r.qty, costBasis: res.costBasis, sellFee: feeAmt, bonusTax: bTax.tax, bonusTaxQty: bTax.qty, cashAdded: 0, undo: res.undo || null, sellTotal: proceeds, realizedPnL: pnl, txId });
+          stat.sell++;
+        }
+      });
+      return stat;
+    }
+
     async function biSubmit() {
       const ch = document.getElementById('biChannel').value;
       const replace = biMode() === 'replace';
@@ -8609,77 +9044,7 @@ BUFF; 20000000; 8.2; 6; 10/09/2026; Hàng tháng; Thuế 5%`;
           saveAutoBackup(store, `Trước khi thay toàn bộ nhóm ${(ASSET_CHANNELS.find((c) => c.id === ch) || {}).name || ch}`);
           biWipeChannel(ch);
         }
-        const meta = ASSET_CHANNELS.find((c) => c.id === ch) || { defaultUnit: 'unit' };
-        const order = { buy: 0, stock: 1, reward: 1, cash: 2, sell: 3 };
-        const sorted = rows.slice().sort((x, y) => (x.date === y.date ? order[x.kind] - order[y.kind] : x.date.localeCompare(y.date)));
-        const newAssets = [];
-        const stat = { buy: 0, sell: 0, cash: 0, stock: 0, reward: 0 };
-        const getAsset = (ticker, create) => {
-          let asset = biFindAsset(ch, ticker);
-          if (!asset && create) {
-            const preset = ch === 'quy_dau_tu' ? FUND_PRESETS.find((f) => f.ticker === ticker) : null;
-            asset = {
-              id: makeId('asset'),
-              name: preset ? preset.name : (ch === 'co_phieu' ? `Cổ phiếu ${ticker}` : (ch === 'quy_dau_tu' ? `Chứng chỉ quỹ ${ticker}` : ticker)),
-              ticker, channel: ch,
-              unit: preset ? preset.unit : (ch === 'crypto' ? ticker : meta.defaultUnit),
-              marketPrice: 0,
-              lots: []
-            };
-            store.assets.push(asset);
-            newAssets.push(asset);
-          }
-          return asset;
-        };
-        sorted.forEach((r) => {
-          if (r.kind === 'buy') {
-            const asset = getAsset(r.ticker, true);
-            const fee = r.feeAbs !== undefined ? roundMoney(r.feeAbs, 2) : roundMoney(r.qty * r.price * (buyFeePct / 100), 2);
-            const feePct = r.feeAbs !== undefined ? (r.qty * r.price > 0 ? roundMoney((fee / (r.qty * r.price)) * 100, 4) : 0) : buyFeePct;
-            asset.lots = [...(asset.lots || []), { id: makeId('lot'), date: r.date, quantity: r.qty, unitPrice: r.price, feePct, fee, cashDeducted: 0, note: '' }];
-            if (r.bnTime && (!asset.bnSyncedAt || r.bnTime > asset.bnSyncedAt)) asset.bnSyncedAt = r.bnTime;
-            if (r.bnP2pTime && (!asset.bnP2pSyncedAt || r.bnP2pTime > asset.bnP2pSyncedAt)) asset.bnP2pSyncedAt = r.bnP2pTime;
-            asset.marketPrice = r.price; // tạm dùng giá giao dịch gần nhất, sẽ được cập nhật giá thị trường
-            stat.buy++;
-          } else if (r.kind === 'reward') {
-            // Coin nhận thưởng / lãi Earn: thêm 1 lần mua giá vốn 0 (không phải cổ tức, không tính thuế CP thưởng)
-            const asset = getAsset(r.ticker, true);
-            asset.lots = [...(asset.lots || []), { id: makeId('lot'), date: r.date, quantity: r.qty, unitPrice: 0, note: 'Thưởng / lãi Earn' }];
-            stat.reward++;
-          } else if (r.kind === 'stock') {
-            const asset = getAsset(r.ticker, true);
-            const lotId = makeId('lot');
-            asset.lots = [...(asset.lots || []), { id: lotId, date: r.date, quantity: r.qty, unitPrice: 0, note: 'Cổ tức cổ phiếu' }];
-            asset.dividends = [...(asset.dividends || []), { id: makeId('dv'), type: 'stock', date: r.date, qty: r.qty, lotId }];
-            stat.stock++;
-          } else if (r.kind === 'cash') {
-            const asset = getAsset(r.ticker, false);
-            if (!asset) return;
-            const txId = makeId('tx');
-            store.transactions.unshift({ id: txId, date: r.date, hour: '', type: 'income', category: 'dau_tu', amount: r.amount, note: `Cổ tức tiền mặt ${asset.ticker || asset.name} (sau thuế 5%)`, cashSyncedEffect: 0, beforeCashAnchor: true });
-            asset.dividends = [...(asset.dividends || []), { id: makeId('dv'), type: 'cash', date: r.date, net: r.amount, tax: roundMoney(r.amount / 19, 2), txId }];
-            stat.cash++;
-          } else if (r.kind === 'sell') {
-            const asset = getAsset(r.ticker, false);
-            if (!asset) return;
-            const bTax = calcBonusShareTax(asset, r.date, r.qty, r.price);
-            const res = applySellCore(asset, r.date, r.qty, 'avg');
-            if (res.err) return;
-            asset.marketPrice = r.price;
-            const gross = roundMoney(r.qty * r.price, 2);
-            const feeAmt = r.feeAbs !== undefined ? roundMoney(r.feeAbs, 2) : roundMoney(gross * (sellFeePct / 100), 2);
-            const proceeds = roundMoney(gross - feeAmt - bTax.tax, 2);
-            if (r.bnTime && (!asset.bnSyncedAt || r.bnTime > asset.bnSyncedAt)) asset.bnSyncedAt = r.bnTime;
-            if (r.bnP2pTime && (!asset.bnP2pSyncedAt || r.bnP2pTime > asset.bnP2pSyncedAt)) asset.bnP2pSyncedAt = r.bnP2pTime;
-            const pnl = roundMoney(proceeds - res.costBasis, 2);
-            const txId = pnl !== 0 ? makeId('tx') : '';
-            if (txId) {
-              store.transactions.unshift({ id: txId, date: r.date, hour: '', type: 'income', category: 'dau_tu', amount: pnl, note: `${pnl >= 0 ? 'Chốt lời' : 'Chốt lỗ'} ${formatQty(r.qty)} ${asset.unit} ${asset.name}`, beforeCashAnchor: true, cashSyncedEffect: 0 });
-            }
-            store.salesHistory.unshift({ id: makeId('sale'), assetId: asset.id, assetName: asset.name, channel: ch, date: r.date, quantity: r.qty, costBasis: res.costBasis, sellFee: feeAmt, bonusTax: bTax.tax, bonusTaxQty: bTax.qty, cashAdded: 0, undo: res.undo || null, sellTotal: proceeds, realizedPnL: pnl, txId });
-            stat.sell++;
-          }
-        });
+        const stat = applyImportRows(ch, rows, buyFeePct, sellFeePct);
         pfChannelFilter = ch;
         persistStore();
         closeModal('bulkImportModal');
