@@ -1131,11 +1131,21 @@ test.describe('Giao diện dễ hiểu', () => {
         __stock('NGAN', [{ id: 'l1', date: __d(60), quantity: 100, unitPrice: 10000 }], [], 11000),
         __stock('DAI', [{ id: 'l2', date: __d(800), quantity: 100, unitPrice: 10000 }], [], 15000)
       ];
-      renderPortfolioTab();
-      const cards = [...document.querySelectorAll('#pfAssetList h3, h3')].map((h) => h.closest('.surface-card'));
-      const txt = (n) => (cards.find((c) => c && c.querySelector('h3').textContent.trim() === n) || {}).innerText || '';
-      return { ngan: txt('NGAN'), dai: txt('DAI'), label: formatCagrLabel(0.5, [{ cost: 1, days: 60 }]) };
+      const read = () => {
+        renderPortfolioTab();
+        const cards = [...document.querySelectorAll('#pfAssetList h3, h3')].map((h) => h.closest('.surface-card'));
+        const txt = (n) => (cards.find((c) => c && c.querySelector('h3').textContent.trim() === n) || {}).innerText || '';
+        return { ngan: txt('NGAN'), dai: txt('DAI') };
+      };
+      const gon = read();                                  // thẻ thu gọn (mặc định)
+      expandedAssetIds.add('NGAN'); expandedAssetIds.add('DAI');
+      const mo = read();                                   // thẻ mở đủ chi tiết
+      return { gonNgan: gon.ngan, gonDai: gon.dai, ngan: mo.ngan, dai: mo.dai, label: formatCagrLabel(0.5, [{ cost: 1, days: 60 }]) };
     }, DATE_HELPER);
+    expect(r.gonNgan).toMatch(/Chưa đủ 1 năm/);
+    expect(r.gonNgan).toMatch(/\+10\.00%/);
+    expect(r.gonNgan).not.toMatch(/%\/năm/);
+    expect(r.gonDai).toMatch(/%\/năm/);
     expect(r.ngan).toMatch(/Chưa đủ 1 năm\s*mới giữ ~2 tháng/);
     expect(r.ngan).toMatch(/\+10\.00%/);
     expect(r.ngan).not.toMatch(/%\/năm/);
@@ -1481,5 +1491,199 @@ test.describe('Tiền mặt tự động', () => {
     }, DATE_HELPER);
     expect(r.off).toEqual([false, false, false]);
     expect(r.on).toEqual([true, true, true]);
+  });
+});
+
+test.describe('Thân thiện hơn (v35)', () => {
+  test('dữ liệu mẫu: có dải báo; "Bắt đầu với dữ liệu của tôi" xóa mẫu, mở lại vẫn trống, không đẩy bản trống lên Cloud', async ({ page }) => {
+    await page.route('**/*', (route) => (route.request().url().startsWith('http://localhost:8765/') ? route.continue() : route.abort()));
+    await page.goto('/index.html');
+    await page.waitForFunction(() => typeof isSampleStore === 'function' && typeof store === 'object');
+    await page.waitForTimeout(300);
+    await expect(page.locator('#sampleBanner')).toBeVisible();
+    await expect(page.locator('#sampleLoginBtn')).toBeVisible();
+    const r = await page.evaluate(() => {
+      const cloudWipe = [];
+      window.pushMyFinCloudVault = () => cloudWipe.push(allowCloudWipe);
+      startWithOwnData();
+      return {
+        sample: isSampleStore(store), tx: store.transactions.length, assets: store.assets.length, cash: store.cashBalance,
+        filters: store.savedFilters.length, budget: store.monthlyBudget, allowWipe: allowCloudWipe
+      };
+    });
+    expect(r).toEqual({ sample: false, tx: 0, assets: 0, cash: 0, filters: 0, budget: 0, allowWipe: false });
+    await expect(page.locator('#sampleBanner')).toBeHidden();
+    await page.reload();
+    await page.waitForFunction(() => typeof isSampleStore === 'function');
+    await page.waitForTimeout(300);
+    const after = await page.evaluate(() => ({ tx: store.transactions.length, assets: store.assets.length }));
+    expect(after).toEqual({ tx: 0, assets: 0 });
+    await expect(page.locator('#sampleBanner')).toBeHidden();
+  });
+
+  test('dữ liệu thật thì không hiện dải dữ liệu mẫu; đã đăng nhập thì ẩn nút Đăng nhập trong dải', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      store = createSampleStore(); window.__myfinSignedIn = true; renderAll();
+      const loginHidden = document.getElementById('sampleLoginBtn').classList.contains('hidden');
+      const sampleShown = !document.getElementById('sampleBanner').classList.contains('hidden');
+      store.transactions.push({ id: 'tx_that_1', date: getRealTodayISO(), type: 'expense', category: 'nha', amount: 1000, note: 'x' });
+      renderAll();
+      return { loginHidden, sampleShown, realShown: !document.getElementById('sampleBanner').classList.contains('hidden') };
+    });
+    expect(r).toEqual({ loginHidden: true, sampleShown: true, realShown: false });
+  });
+
+  test('xóa giao dịch / tài sản có nút Hoàn tác: trả lại đúng như trước, kể cả Tiền mặt', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate((h) => {
+      eval(h);
+      store.cashBalance = 1000000;
+      store.transactions = [{ id: 'tA', date: getRealTodayISO(), type: 'expense', category: 'nha', amount: 200000, note: 'Tiền điện', cashSyncedEffect: -200000 }];
+      store.assets = [__stock('AAA', [{ id: 'l1', date: __d(30), quantity: 100, unitPrice: 10000 }])];
+      const before = JSON.stringify({ t: store.transactions, a: store.assets, c: store.cashBalance });
+      // xóa giao dịch
+      document.getElementById('editTxId').value = 'tA';
+      const oc = openConfirm; openConfirm = (o) => o.onOk();
+      deleteEditingTx();
+      const afterDel = { n: store.transactions.length, cash: store.cashBalance, btn: !!document.getElementById('toastActionBtn') };
+      document.getElementById('toastActionBtn').click();
+      const afterUndo = JSON.stringify({ t: store.transactions, a: store.assets, c: store.cashBalance });
+      // xóa tài sản rồi hoàn tác
+      promptDeleteAsset('AAA');
+      const assetsAfterDel = store.assets.length;
+      runToastAction();
+      openConfirm = oc;
+      return { afterDel, restored: afterUndo === before, assetsAfterDel, assetsBack: store.assets.length, toast: document.getElementById('toastSlot').innerText };
+    }, DATE_HELPER);
+    expect(r.afterDel).toEqual({ n: 0, cash: 1200000, btn: true });
+    expect(r.restored).toBe(true);
+    expect(r.assetsAfterDel).toBe(0);
+    expect(r.assetsBack).toBe(1);
+    expect(r.toast).toContain('Đã hoàn tác');
+  });
+
+  test('Hoàn tác không làm mất thay đổi mới hơn: có thay đổi khác sau khi xóa thì từ chối', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      store.transactions = [
+        { id: 'tA', date: getRealTodayISO(), type: 'expense', category: 'nha', amount: 1000, note: 'a' },
+        { id: 'tB', date: getRealTodayISO(), type: 'expense', category: 'nha', amount: 2000, note: 'b' }
+      ];
+      const oc = openConfirm; openConfirm = (o) => o.onOk();
+      document.getElementById('editTxId').value = 'tA';
+      deleteEditingTx();
+      const undoFn = toastAction.fn;
+      store.transactions.push({ id: 'tC', date: getRealTodayISO(), type: 'income', category: 'khac', amount: 5, note: 'mới' });
+      persistStore();                                   // một thay đổi khác đã được lưu
+      undoFn();
+      openConfirm = oc;
+      return { ids: store.transactions.map((t) => t.id).sort(), toast: document.getElementById('toastSlot').innerText };
+    });
+    expect(r.ids).toEqual(['tB', 'tC']);
+    expect(r.toast).toContain('Không hoàn tác được');
+  });
+
+  test('Thu chi: chọn kỳ gọn một dòng; mũi tên đi theo tháng hoặc theo quý; bảng chọn mặc định đóng', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      switchTab('cashflow');
+      cfYear = 2026; cfSelectedMonths = new Set([1]); renderCashflowTab();
+      const out = { hidden: document.getElementById('cfPeriodPicker').classList.contains('hidden'), m1: document.getElementById('cfPeriodShort').textContent };
+      shiftCfPeriod(-1); out.prev = document.getElementById('cfPeriodShort').textContent;
+      toggleCfPeriodPicker(); out.open = !document.getElementById('cfPeriodPicker').classList.contains('hidden');
+      selectCfQuarter(4); out.q = document.getElementById('cfPeriodShort').textContent;
+      out.closedAfterQuarter = document.getElementById('cfPeriodPicker').classList.contains('hidden');
+      shiftCfPeriod(1); out.nextQ = document.getElementById('cfPeriodShort').textContent;
+      selectAllYearMonths(); out.year = document.getElementById('cfPeriodShort').textContent;
+      cfSelectedMonths = new Set([2, 5]); renderCashflowTab(); out.multi = document.getElementById('cfPeriodShort').textContent;
+      return out;
+    });
+    expect(r).toEqual({ hidden: true, m1: 'Tháng 1/2026', prev: 'Tháng 12/2025', open: true, q: 'Quý 4/2025', closedAfterQuarter: true, nextQ: 'Quý 1/2026', year: 'Cả năm 2026', multi: '2 tháng · 2026' });
+  });
+
+  test('ẩn số tiền: chỉ đổi cách hiển thị, lưu trên máy, không vào dữ liệu đồng bộ; mở lại app vẫn ẩn', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      store.cashBalance = 1234567;
+      const shown = formatVND(1234567);
+      toggleHideAmounts();
+      return {
+        shown, hidden: formatVND(1234567), compact: formatCompactVND(5e9), key: localStorage.getItem('myfin_hide_amounts_v1'),
+        inStore: JSON.stringify(compactStoreForSave(store)).includes('hideAmounts'), cash: store.cashBalance,
+        pressed: document.getElementById('hideAmountsBtn').getAttribute('aria-pressed')
+      };
+    });
+    expect(r).toEqual({ shown: '1,234,567 ₫', hidden: '•••••• ₫', compact: '••••••', key: '1', inStore: false, cash: 1234567, pressed: 'true' });
+    await page.reload();
+    await page.waitForFunction(() => typeof formatVND === 'function');
+    expect(await page.evaluate(() => formatVND(5))).toBe('•••••• ₫');
+    await page.evaluate(() => toggleHideAmounts());
+    expect(await page.evaluate(() => formatVND(5))).toBe('5 ₫');
+  });
+
+  test('thẻ tài sản mặc định thu gọn (tên, giá trị, lãi/lỗ, lãi kép); chạm để mở đủ nút Mua/Bán và lịch sử', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate((h) => {
+      eval(h);
+      store.assets = [__stock('AAA', [{ id: 'l1', date: __d(800), quantity: 100, unitPrice: 10000 }], [], 15000)];
+      switchTab('portfolio'); renderPortfolioTab();
+      const card = () => document.querySelector('[data-asset-card="AAA"]');
+      const gon = { collapsed: card().dataset.collapsed === '1', text: card().innerText, hasBuy: card().innerText.includes('Mua thêm') };
+      card().querySelector('button').click();
+      const mo = { collapsed: card().dataset.collapsed === '1', hasBuy: card().innerText.includes('Mua thêm'), hasLots: /lần mua/.test(card().innerText) };
+      return { gon, mo };
+    }, DATE_HELPER);
+    expect(r.gon.collapsed).toBe(true);
+    expect(r.gon.hasBuy).toBe(false);
+    expect(r.gon.text).toContain('1,500,000 ₫');
+    expect(r.gon.text).toMatch(/\+500,000 ₫ \(\+50\.00%\)/);
+    expect(r.gon.text).toMatch(/%\/năm/);
+    expect(r.mo).toEqual({ collapsed: false, hasBuy: true, hasLots: true });
+  });
+
+  test('xuất Thu chi kỳ đang xem ra Excel: đúng khoản, đúng tổng, file .xlsx hợp lệ, không ghi gì vào dữ liệu', async ({ page }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      store.transactions = [
+        { id: 'e1', date: '2026-03-02', hour: '08h', type: 'expense', category: 'an_uong', amount: 50000, note: 'Phở <ngon> & "rẻ"' },
+        { id: 'e2', date: '2026-03-15', type: 'income', category: 'luong_chinh', amount: 20000000, note: 'Lương' },
+        { id: 'e3', date: '2026-03-20', type: 'expense', category: 'an_uong', amount: 150000.5, note: 'Lẩu' },
+        { id: 'e4', date: '2026-04-01', type: 'expense', category: 'nha', amount: 999, note: 'tháng khác' }
+      ];
+      switchTab('cashflow');
+      cfYear = 2026; cfSelectedMonths = new Set([3]); renderCashflowTab();
+      window.__seq = persistSeq;
+    });
+    const dl = page.waitForEvent('download');
+    await page.evaluate(() => exportCashflowXlsx());
+    const file = await dl;
+    expect(file.suggestedFilename()).toBe('MyFin_ThuChi_2026-03.xlsx');
+    const fs = require('fs');
+    const buf = fs.readFileSync(await file.path());
+    expect(buf.slice(0, 2).toString()).toBe('PK');
+    // Đọc lại các file XML trong .zip (lưu kiểu "stored", không nén)
+    const parts = {};
+    let off = 0;
+    while (buf.readUInt32LE(off) === 0x04034b50) {
+      const crc = buf.readUInt32LE(off + 14), size = buf.readUInt32LE(off + 18), nlen = buf.readUInt16LE(off + 26), xlen = buf.readUInt16LE(off + 28);
+      const name = buf.slice(off + 30, off + 30 + nlen).toString();
+      const data = buf.slice(off + 30 + nlen + xlen, off + 30 + nlen + xlen + size);
+      expect(zlib.crc32(data)).toBe(crc);
+      parts[name] = data.toString('utf8');
+      off += 30 + nlen + xlen + size;
+    }
+    expect(Object.keys(parts)).toEqual(expect.arrayContaining(['[Content_Types].xml', 'xl/workbook.xml', 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/styles.xml']));
+    const s1 = parts['xl/worksheets/sheet1.xml'];
+    expect(s1).toContain('Phở &lt;ngon&gt; &amp; &quot;rẻ&quot;');
+    expect(s1).not.toContain('tháng khác');
+    expect(s1).toContain('<f>SUM(F2:F4)</f><v>20000000</v>');
+    expect(s1).toContain('<f>SUM(G2:G4)</f><v>200000.5</v>');
+    expect(s1).toContain('<f>F5-G5</f><v>19799999.5</v>');   // còn lại = thu - chi
+    expect(parts['xl/worksheets/sheet2.xml']).toContain('<v>200000.5</v>');   // tổng nhóm Ăn uống
+    expect(await page.evaluate(() => persistSeq === window.__seq)).toBe(true);
+    // Kỳ trống: báo, không tải file
+    const empty = await page.evaluate(() => { cfSelectedMonths = new Set([7]); exportCashflowXlsx(); return document.getElementById('toastSlot').innerText; });
+    expect(empty).toContain('chưa có khoản');
   });
 });
