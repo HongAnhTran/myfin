@@ -578,7 +578,8 @@ function LUNAR(){
 
         <!-- Filter Pills + Search -->
         <div class="space-y-2">
-          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <div class="flex items-center gap-1.5">
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-fade pb-0.5 flex-1 min-w-0">
             <button type="button" data-cf-filter="all" onclick="setCfTypeFilter('all')" class="cf-filter-btn px-3 py-1.5 rounded-xl text-[11px] font-bold btn-primary shrink-0">
               Tất cả
             </button>
@@ -588,26 +589,25 @@ function LUNAR(){
             <button type="button" data-cf-filter="expense" onclick="setCfTypeFilter('expense')" class="cf-filter-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold btn-ghost shrink-0">
               Chi
             </button>
-            <button type="button" data-cf-filter="large" onclick="setCfTypeFilter('large')" class="cf-filter-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold btn-ghost shrink-0">
-              Chi trên 1 triệu
-            </button>
+          </div>
+          <!-- Cách xếp danh sách: Mới nhất (theo ngày) / Lớn nhất (theo số tiền) -->
+          <button type="button" id="cfSortBtn" onclick="toggleCfSort()" class="btn-ghost px-2.5 py-1.5 rounded-xl text-[11px] font-semibold shrink-0 flex items-center gap-1" title="Đổi cách xếp danh sách">
+            <span aria-hidden="true">&#8645;</span><span id="cfSortLabel">Mới nhất</span>
+          </button>
           </div>
 
-          <div class="relative">
-            <span id="searchIconSlot" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted-label"></span>
-            <input type="text" id="cfSearchInput" oninput="onCfSearchInput()" placeholder="Tìm: gui xe, ca phe... (không cần dấu, dấu phẩy = hoặc)" class="input-minimal w-full h-9 pl-9 pr-8 rounded-xl text-xs" />
-            <button type="button" id="cfSearchClearBtn" onclick="clearCfSearch()" class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg text-dim text-sm font-bold">&times;</button>
-          </div>
-
-          <!-- Purpose / Tag filter (gom theo mục đích chi tiêu) -->
-          <div class="surface-card rounded-2xl p-2.5 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-[11px] font-bold">Lọc theo mục đích</span>
-              <div class="flex items-center gap-1">
-                <button type="button" id="cfScopeBtn" onclick="toggleCfAllTime()" class="btn-ghost px-2 py-0.5 rounded-lg text-[10px] font-semibold">Kỳ đã chọn</button>
-                <button type="button" onclick="openCfSavedFilterForm()" class="btn-ghost px-2 py-0.5 rounded-lg text-[10px] font-semibold">+ Nhóm lọc</button>
-              </div>
+          <div class="flex items-center gap-1.5">
+            <div class="relative flex-1 min-w-0">
+              <span id="searchIconSlot" class="absolute left-3 top-1/2 -translate-y-1/2 text-muted-label"></span>
+              <input type="text" id="cfSearchInput" oninput="onCfSearchInput()" placeholder="Tìm: gui xe, ca phe... (không cần dấu, dấu phẩy = hoặc)" class="input-minimal w-full h-9 pl-9 pr-8 rounded-xl text-xs" />
+              <button type="button" id="cfSearchClearBtn" onclick="clearCfSearch()" class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg text-dim text-sm font-bold">&times;</button>
             </div>
+            <!-- Phạm vi: áp cho ô tìm kiếm và mọi bộ lọc -->
+            <button type="button" id="cfScopeBtn" onclick="toggleCfAllTime()" class="btn-ghost h-9 px-2.5 rounded-xl text-[11px] font-semibold shrink-0" title="Tìm và lọc trong kỳ đang xem, hoặc trong mọi thời gian">Chỉ kỳ này</button>
+          </div>
+
+          <!-- Lọc theo mục đích: dải chip (nhóm lọc ★ + tag tự gom), "+ Nhóm lọc" ở cuối dải -->
+          <div class="space-y-2">
             <div id="cfPurposeChips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-fade pb-0.5"></div>
 
             <!-- Inline create / edit saved filter -->
@@ -625,7 +625,9 @@ function LUNAR(){
             </div>
           </div>
 
-          <div id="cfFilterSummary" class="hidden surface-elevated rounded-xl px-3 py-2 space-y-1 text-xs">
+          <div id="cfFilterSummary" class="hidden surface-elevated rounded-xl px-3 py-2 space-y-1.5 text-xs">
+            <!-- Đang lọc: mỗi bộ lọc là một chip có ✕ để bỏ riêng -->
+            <div id="cfActiveFilters" class="flex flex-wrap items-center gap-1.5"></div>
             <div class="flex items-center justify-between gap-2">
               <span id="cfFilterCount" class="text-dim">0 transactions</span>
               <span id="cfFilterTotal" class="font-bold tabular-nums">0 ₫</span>
@@ -4554,14 +4556,55 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
 
     function setCfTypeFilter(f) {
       cfTypeFilter = f;
+      // Nhóm đang lọc là nhóm chi: chọn "Thu" thì bỏ lọc nhóm (nếu không sẽ ra 0 giao dịch mà không rõ vì sao)
+      if (f === 'income' && cfCategoryFilter !== 'all') cfCategoryFilter = 'all';
       cfDayLimit = 40;
       renderCashflowTab();
     }
 
+    // Chạm một nhóm chi trong biểu đồ phân bổ: lọc theo nhóm đó, và đang ở "Thu" thì tự chuyển sang "Chi"
     function toggleCfCategoryFilter(catId) {
       cfCategoryFilter = cfCategoryFilter === catId ? 'all' : catId;
+      if (cfCategoryFilter !== 'all' && cfTypeFilter === 'income') cfTypeFilter = 'expense';
       cfDayLimit = 40;
       renderCashflowTab();
+    }
+
+    // Cách xếp danh sách Thu chi (chỉ là trạng thái màn hình, không lưu)
+    let cfSortMode = 'date';   // 'date' = mới nhất trước (theo ngày) | 'amount' = lớn nhất trước
+    function toggleCfSort() {
+      cfSortMode = cfSortMode === 'date' ? 'amount' : 'date';
+      cfDayLimit = 40;
+      renderCashflowTab();
+    }
+
+    // Dòng "Đang lọc": mỗi bộ lọc một chip, ✕ bỏ riêng từng bộ lọc
+    function clearCfFilterPart(part) {
+      if (part === 'type') cfTypeFilter = 'all';
+      else if (part === 'cat') cfCategoryFilter = 'all';
+      else if (part === 'q') document.getElementById('cfSearchInput').value = '';
+      else if (part === 'purpose') cfPurpose = '';
+      else if (part === 'scope') cfAllTime = false;
+      cfDayLimit = 40;
+      renderCashflowTab();
+    }
+    function renderCfActiveFilters(rawQ) {
+      const box = document.getElementById('cfActiveFilters');
+      if (!box) return;
+      const typeLabel = { income: 'Thu', expense: 'Chi' }[cfTypeFilter];
+      const parts = [];
+      if (typeLabel) parts.push({ part: 'type', label: typeLabel });
+      if (cfCategoryFilter !== 'all') parts.push({ part: 'cat', label: `Nhóm: ${getCategoryMeta('expense', cfCategoryFilter).name}` });
+      if (rawQ) parts.push({ part: 'q', label: `"${rawQ}"` });
+      const pl = getCfPurposeLabel();
+      if (cfPurpose && pl) parts.push({ part: 'purpose', label: `${cfPurpose.startsWith('sf:') ? '★ ' : ''}${pl}` });
+      if (cfAllTime) parts.push({ part: 'scope', label: 'Mọi lúc' });
+      box.innerHTML = parts.length
+        ? `<span class="text-[10px] text-muted-label font-semibold">Đang lọc:</span>` + parts.map((p) => `
+          <button type="button" onclick="clearCfFilterPart('${p.part}')" data-cf-active="${p.part}" class="btn-ghost px-2 py-0.5 rounded-full text-[11px] font-semibold flex items-center gap-1" title="Bỏ bộ lọc này">
+            <span class="truncate" style="max-width:160px">${escapeHtml(p.label)}</span><span class="text-dim font-bold" aria-hidden="true">&times;</span>
+          </button>`).join('')
+        : '';
     }
 
     function clearCfCategoryFilter() {
@@ -4696,19 +4739,23 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
 
       const scopeBtn = document.getElementById('cfScopeBtn');
       if (scopeBtn) {
-        scopeBtn.textContent = cfAllTime ? 'Mọi thời gian' : 'Kỳ đã chọn';
+        scopeBtn.textContent = cfAllTime ? 'Mọi lúc' : 'Chỉ kỳ này';
         scopeBtn.className = cfAllTime
-          ? 'btn-primary px-2 py-0.5 rounded-lg text-[10px] font-bold'
-          : 'btn-ghost px-2 py-0.5 rounded-lg text-[10px] font-semibold';
+          ? 'btn-primary h-9 px-2.5 rounded-xl text-[11px] font-bold shrink-0'
+          : 'btn-ghost h-9 px-2.5 rounded-xl text-[11px] font-semibold shrink-0';
       }
+      const sortLabel = document.getElementById('cfSortLabel');
+      if (sortLabel) sortLabel.textContent = cfSortMode === 'amount' ? 'Lớn nhất' : 'Mới nhất';
+      const sortBtn = document.getElementById('cfSortBtn');
+      if (sortBtn) sortBtn.className = `${cfSortMode === 'amount' ? 'btn-primary font-bold' : 'btn-ghost font-semibold'} px-2.5 py-1.5 rounded-xl text-[11px] shrink-0 flex items-center gap-1`;
 
       // Nguồn dữ liệu cho bộ lọc: kỳ đang chọn hoặc toàn bộ lịch sử
       const sourceTxs = cfAllTime ? store.transactions : periodTxs;
       const baseFiltered = sourceTxs.filter((t) => {
         if (cfTypeFilter === 'income' && t.type !== 'income') return false;
         if (cfTypeFilter === 'expense' && t.type !== 'expense') return false;
-        if (cfTypeFilter === 'large' && !(t.type === 'expense' && Number(t.amount) >= 1000000)) return false;
-        if (cfCategoryFilter !== 'all' && t.category !== cfCategoryFilter) return false;
+        // Biểu đồ phân bổ chỉ có nhóm chi, nên lọc nhóm chỉ lấy khoản chi (tránh nhóm thu trùng id)
+        if (cfCategoryFilter !== 'all' && (t.type !== 'expense' || t.category !== cfCategoryFilter)) return false;
         if (searchGroups.length) {
           const meta = getCategoryMeta(t.type, t.category);
           const hay = normText(`${t.note || ''} ${meta.name}`);
@@ -4736,8 +4783,8 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
           const a = Number(t.amount) || 0;
           if (t.type === 'income') sumInc += a; else sumExp += a;
         });
-        const purposeLabel = getCfPurposeLabel();
-        document.getElementById('cfFilterCount').textContent = `${filtered.length} giao dịch${purposeLabel ? ' • ' + purposeLabel : ''}${cfAllTime ? ' • mọi thời gian' : ''}`;
+        renderCfActiveFilters(rawQ);
+        document.getElementById('cfFilterCount').textContent = `${filtered.length} giao dịch`;
         const totalEl = document.getElementById('cfFilterTotal');
         if (sumExp > 0 && sumInc !== 0) {
           totalEl.innerHTML = `<span class="text-negative">-${formatVND(sumExp)}</span> <span class="text-muted-label">/</span> <span class="${sumInc >= 0 ? 'text-positive' : 'text-negative'}">${formatVND(sumInc, true)}</span>`;
@@ -4761,7 +4808,10 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
 
       const incCard = document.getElementById('cfIncomeTimelineCard');
       const hideTimeline = Boolean(cfPurpose) || rawQ !== '' || cfAllTime;
-      if (!hideTimeline && incTxs.length > 0 && (cfTypeFilter === 'all' || cfTypeFilter === 'income')) {
+      // Khung "Các khoản thu trong kỳ" chỉ hiện ở "Tất cả", xếp theo ngày, không lọc nhóm.
+      // Khi khung hiện, danh sách theo ngày không lặp lại khoản thu (tổng thu mỗi ngày vẫn ở dòng ngày).
+      const showIncomeCard = !hideTimeline && incTxs.length > 0 && cfTypeFilter === 'all' && cfCategoryFilter === 'all' && cfSortMode === 'date';
+      if (showIncomeCard) {
         incCard.classList.remove('hidden');
         document.getElementById('cfIncomeTimelineTitle').textContent = `Các khoản thu trong kỳ (${incTxs.length})`;
         const incSubEl = document.getElementById('cfIncomeTimelineSub');
@@ -4788,8 +4838,40 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       }
 
       const dailyEl = document.getElementById('cfDailyList');
+      const txRowHtml = (t, withDate) => {
+        const meta = getCategoryMeta(t.type, t.category);
+        return `
+                  <div onclick="openEditTxModal('${t.id}')" data-cf-tx="${t.id}" class="px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer hover:opacity-85">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <span class="text-dim shrink-0">${ICONS[meta.icon] || ICONS.cat_khac}</span>
+                      <div class="min-w-0">
+                        <div class="text-xs font-semibold truncate">${escapeHtml(t.note)}</div>
+                        <div class="text-[10px] text-muted-label">${withDate ? formatDateDMY(t.date) + ' • ' : ''}${escapeHtml(meta.name)}${t.hour ? ' • ' + escapeHtml(t.hour) : ''}</div>
+                      </div>
+                    </div>
+                    <span class="text-xs font-bold tabular-nums shrink-0 ${getTxAmountColorClass(t)}">
+                      ${formatTxSignedVND(t)}
+                    </span>
+                  </div>
+                `;
+      };
       if (!filtered.length) {
         dailyEl.innerHTML = `<div class="surface-card rounded-2xl p-8 text-center text-xs text-muted-label">Không có giao dịch phù hợp${cfAllTime ? '' : ' trong kỳ này'}.</div>`;
+        return;
+      }
+
+      // Xếp "Lớn nhất": một danh sách phẳng theo số tiền giảm dần (gồm cả thu và chi đang lọc)
+      if (cfSortMode === 'amount') {
+        const byAmt = [...filtered].sort((a, b) => Math.abs(Number(b.amount) || 0) - Math.abs(Number(a.amount) || 0) || String(b.date).localeCompare(String(a.date)));
+        const limit = cfDayLimit * 5;
+        const shown = byAmt.slice(0, limit);
+        const rest = byAmt.length - shown.length;
+        dailyEl.innerHTML = `
+          <div class="surface-card rounded-2xl overflow-hidden">
+            <div class="px-3.5 py-2 surface-elevated hairline-b text-[11px] font-bold">Xếp theo số tiền, lớn nhất trước</div>
+            <div class="divide-y" style="border-color: var(--border-hairline);">${shown.map((t) => txRowHtml(t, true)).join('')}</div>
+          </div>` + (rest > 0 ? `
+          <button type="button" onclick="cfDayLimit += 40; renderCashflowTab();" class="btn-ghost w-full h-10 rounded-2xl text-xs font-bold">Xem thêm (còn ${rest} khoản)</button>` : '');
         return;
       }
 
@@ -4804,6 +4886,8 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       const hiddenDays = allDates.length - dates.length;
       dailyEl.innerHTML = dates.map((d) => {
         const items = byDate[d];
+        // Ngày chỉ có khoản thu, mà khoản thu đã nằm trong khung "Các khoản thu trong kỳ": bỏ qua cho gọn
+        if (showIncomeCard && !items.some((t) => t.type !== 'income')) return '';
         let dInc = 0, dExp = 0;
         let hasInc = false;
         items.forEach((i) => {
@@ -4819,25 +4903,10 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
                 ${dExp > 0 ? `<span class="text-negative">-${formatVND(dExp)}</span>` : ''}
               </div>
             </div>
-            <div class="divide-y" style="border-color: var(--border-hairline);">
-              ${items.map((t) => {
-                const meta = getCategoryMeta(t.type, t.category);
-                return `
-                  <div onclick="openEditTxModal('${t.id}')" class="px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer hover:opacity-85">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                      <span class="text-dim shrink-0">${ICONS[meta.icon] || ICONS.cat_khac}</span>
-                      <div class="min-w-0">
-                        <div class="text-xs font-semibold truncate">${escapeHtml(t.note)}</div>
-                        <div class="text-[10px] text-muted-label">${escapeHtml(meta.name)}${t.hour ? ' • ' + escapeHtml(t.hour) : ''}</div>
-                      </div>
-                    </div>
-                    <span class="text-xs font-bold tabular-nums shrink-0 ${getTxAmountColorClass(t)}">
-                      ${formatTxSignedVND(t)}
-                    </span>
-                  </div>
-                `;
-              }).join('')}
-            </div>
+            ${(() => {
+              const rows = showIncomeCard ? items.filter((t) => t.type !== 'income') : items;
+              return rows.length ? `<div class="divide-y" style="border-color: var(--border-hairline);">${rows.map((t) => txRowHtml(t, false)).join('')}</div>` : '';
+            })()}
           </div>
         `;
       }).join('') + (hiddenDays > 0 ? `
@@ -4943,8 +5012,9 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       }
       cfRenderedPurposes = list;
 
+      const addChip = `<button type="button" onclick="openCfSavedFilterForm()" class="btn-ghost px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0" title="Tạo nhóm lọc theo từ khóa ghi chú (VD: nhà hàng, lẩu, buffet)">+ Nhóm lọc</button>`;
       if (!list.length) {
-        slot.innerHTML = `<span class="text-[11px] text-muted-label py-1">Chưa có giao dịch để gom nhóm.</span>`;
+        slot.innerHTML = `<span class="text-[11px] text-muted-label py-1 shrink-0">Chưa có giao dịch để gom theo mục đích.</span>${addChip}`;
         return;
       }
       slot.innerHTML = list.map((p, i) => {
@@ -4956,7 +5026,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         if (!p.saved) return chip;
         // Nhóm lọc tự tạo: có nút sửa / xóa ngay cạnh
         return `<span class="shrink-0 flex items-center gap-0.5">${chip}<button type="button" onclick="openCfSavedFilterForm('${p.value.slice(3)}')" class="btn-ghost w-6 h-6 rounded-full text-[11px] flex items-center justify-center" title="Sửa / xóa nhóm lọc">&#9998;</button></span>`;
-      }).join('');
+      }).join('') + addChip;
     }
 
     function pickCfPurpose(idx) {

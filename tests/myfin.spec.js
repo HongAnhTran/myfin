@@ -1840,3 +1840,105 @@ test.describe('Đối chiếu danh mục & lời nhắc (v36)', () => {
     expect(r.sample).toBe(false);
   });
 });
+
+test.describe('Lọc Thu chi gọn hơn (v37)', () => {
+  const TXS = `
+    store.transactions = [
+      { id: 'i1', date: '2026-03-05', hour: '09h', type: 'income', category: 'luong_chinh', amount: 30000000, note: 'Lương' },
+      { id: 'i2', date: '2026-03-10', type: 'income', category: 'khac', amount: 500000, note: 'Thu khác' },
+      { id: 'e1', date: '2026-03-05', type: 'expense', category: 'an_uong', amount: 55000, note: 'Cà phê' },
+      { id: 'e2', date: '2026-03-06', type: 'expense', category: 'an_uong', amount: 1200000, note: 'Lẩu' },
+      { id: 'e3', date: '2026-03-07', type: 'expense', category: 'nha', amount: 3000000, note: 'Tiền nhà' },
+      { id: 'e4', date: '2026-03-08', type: 'expense', category: 'khac', amount: 20000, note: 'Gửi xe' }
+    ];
+    switchTab('cashflow'); cfYear = 2026; cfSelectedMonths = new Set([3]); resetCfFilters();`;
+  const ids = `() => [...document.querySelectorAll('#cfDailyList [data-cf-tx]')].map((e) => e.dataset.cfTx)`;
+
+  test('khoản thu không lặp: "Tất cả" chỉ ở khung Các khoản thu (dòng ngày vẫn có tổng thu); "Thu" ẩn khung, hiện trong danh sách', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(([setup, idsSrc]) => {
+      eval(setup); const list = eval(idsSrc);
+      const card = () => !document.getElementById('cfIncomeTimelineCard').classList.contains('hidden');
+      const all = { ids: list(), card: card(), dayHead: document.getElementById('cfDailyList').innerText.includes('+30,000,000') };
+      setCfTypeFilter('income');
+      const inc = { ids: list(), card: card() };
+      return { all, inc };
+    }, [TXS, ids]);
+    expect(r.all.card).toBe(true);
+    expect(r.all.ids.filter((x) => x.startsWith('i'))).toEqual([]);
+    expect(r.all.ids.sort()).toEqual(['e1', 'e2', 'e3', 'e4']);
+    expect(r.all.dayHead).toBe(true);
+    expect(r.inc.card).toBe(false);
+    expect(r.inc.ids.sort()).toEqual(['i1', 'i2']);
+  });
+
+  test('chọn nhóm chi khi đang ở "Thu" thì tự sang "Chi"; chọn "Thu" thì bỏ lọc nhóm; nhóm thu trùng id không lọt vào', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(([setup, idsSrc]) => {
+      eval(setup); const list = eval(idsSrc);
+      setCfTypeFilter('income');
+      toggleCfCategoryFilter('an_uong');
+      const a = { type: cfTypeFilter, ids: list().sort() };
+      setCfTypeFilter('all'); toggleCfCategoryFilter('an_uong'); toggleCfCategoryFilter('khac');
+      const b = list().sort();
+      setCfTypeFilter('income');
+      return { a, b, catAfterIncome: cfCategoryFilter };
+    }, [TXS, ids]);
+    expect(r.a).toEqual({ type: 'expense', ids: ['e1', 'e2'] });
+    expect(r.b).toEqual(['e4']);
+    expect(r.catAfterIncome).toBe('all');
+  });
+
+  test('dòng "Đang lọc" hiện từng bộ lọc, ✕ chỉ bỏ đúng bộ lọc đó', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(([setup, idsSrc]) => {
+      eval(setup); const list = eval(idsSrc);
+      setCfTypeFilter('expense');
+      toggleCfCategoryFilter('an_uong');
+      document.getElementById('cfSearchInput').value = 'lau'; renderCashflowTab();
+      toggleCfAllTime();
+      const chips = () => [...document.querySelectorAll('#cfActiveFilters [data-cf-active]')].map((e) => e.innerText.replace(/\s*×\s*$/, '').trim());
+      const before = chips();
+      document.querySelector('#cfActiveFilters [data-cf-active="q"]').click();
+      const afterQ = { chips: chips(), ids: list().sort(), type: cfTypeFilter, all: cfAllTime };
+      document.querySelector('#cfActiveFilters [data-cf-active="cat"]').click();
+      const afterCat = { chips: chips(), ids: list().sort() };
+      return { before, afterQ, afterCat };
+    }, [TXS, ids]);
+    expect(r.before).toEqual(['Chi', 'Nhóm: Ăn uống', '"lau"', 'Mọi lúc']);
+    expect(r.afterQ).toEqual({ chips: ['Chi', 'Nhóm: Ăn uống', 'Mọi lúc'], ids: ['e1', 'e2'], type: 'expense', all: true });
+    expect(r.afterCat.chips).toEqual(['Chi', 'Mọi lúc']);
+    expect(r.afterCat.ids).toEqual(['e1', 'e2', 'e3', 'e4']);
+  });
+
+  test('xếp "Lớn nhất": danh sách phẳng theo số tiền giảm dần, có ngày; bấm lại về "Mới nhất"', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(([setup, idsSrc]) => {
+      eval(setup); const list = eval(idsSrc);
+      toggleCfSort();
+      const amt = { ids: list(), label: document.getElementById('cfSortLabel').textContent, card: !document.getElementById('cfIncomeTimelineCard').classList.contains('hidden'), hasDate: document.getElementById('cfDailyList').innerText.includes('07/03/2026') };
+      setCfTypeFilter('expense');
+      const exp = list();
+      toggleCfSort();
+      return { amt, exp, back: document.getElementById('cfSortLabel').textContent };
+    }, [TXS, ids]);
+    expect(r.amt).toEqual({ ids: ['i1', 'e3', 'e2', 'i2', 'e1', 'e4'], label: 'Lớn nhất', card: false, hasDate: true });
+    expect(r.exp).toEqual(['e3', 'e2', 'e1', 'e4']);
+    expect(r.back).toBe('Mới nhất');
+  });
+
+  test('nút "Chỉ kỳ này / Mọi lúc" cạnh ô tìm kiếm; dải mục đích có "+ Nhóm lọc" ở cuối', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate((setup) => {
+      eval(setup);
+      const btn = document.getElementById('cfScopeBtn');
+      const sameRow = btn.parentElement.contains(document.getElementById('cfSearchInput'));
+      const l1 = btn.textContent.trim();
+      toggleCfAllTime();
+      const l2 = btn.textContent.trim();
+      const chips = document.getElementById('cfPurposeChips');
+      return { sameRow, l1, l2, lastChip: chips.lastElementChild.textContent.trim() };
+    }, TXS);
+    expect(r).toEqual({ sameRow: true, l1: 'Chỉ kỳ này', l2: 'Mọi lúc', lastChip: '+ Nhóm lọc' });
+  });
+});
