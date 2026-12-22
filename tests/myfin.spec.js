@@ -2311,3 +2311,69 @@ test.describe('Dùng lâu dài (v40)', () => {
     expect((await r.out).body).toBe('cũ');
   });
 });
+
+test.describe('Ghi lại khoản cũ, nhắc sao lưu (v41)', () => {
+  test('"Ghi lại cho hôm nay": thêm khoản mới theo form, khoản cũ giữ nguyên, trừ Tiền mặt, Hoàn tác được', async ({ page }) => {
+    const errors = await openApp(page);
+    await page.evaluate(() => {
+      store.autoSyncCash = true; store.cashBalance = 1000000; store.categoryBudgets = {};
+      store.transactions = [{ id: 'cu', date: '2026-01-05', hour: '08h', type: 'expense', category: 'an_uong', amount: 35000, note: 'Cà phê', cashSyncedEffect: 0 }];
+      openEditTxModal('cu');
+      document.getElementById('editTxAmount').value = '40,000';
+    });
+    await page.click('#editTxRepeatBtn');
+    const r = await page.evaluate(() => ({ n: store.transactions.length, moi: store.transactions[0], cu: store.transactions.find((t) => t.id === 'cu'), cash: store.cashBalance, today: getRealTodayISO(), hidden: document.getElementById('editTxModal').classList.contains('hidden') }));
+    expect(r.n).toBe(2);
+    expect(r.moi).toMatchObject({ date: r.today, type: 'expense', category: 'an_uong', amount: 40000, note: 'Cà phê', cashSyncedEffect: -40000 });
+    expect(r.cu).toMatchObject({ date: '2026-01-05', amount: 35000 });
+    expect(r.cash).toBe(960000);
+    expect(r.hidden).toBe(true);
+    await page.getByRole('button', { name: 'Hoàn tác' }).click();
+    expect(await page.evaluate(() => [store.transactions.map((t) => t.id), store.cashBalance])).toEqual([['cu'], 1000000]);
+    expect(errors).toEqual([]);
+  });
+
+  test('ghi lại: tắt "Tự động" thì không đụng Tiền mặt; khoản Đầu tư không có nút; vượt ngân sách thì nhắc', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      store.autoSyncCash = false; store.cashBalance = 500; store.categoryBudgets = { an_uong: 50000 };
+      store.transactions = [
+        { id: 'a', date: getRealTodayISO(), type: 'expense', category: 'an_uong', amount: 35000, note: 'Ăn trưa' },
+        { id: 'b', date: '2026-01-05', type: 'income', category: 'dau_tu', amount: 9000, note: 'Cổ tức' }];
+      openEditTxModal('b');
+      const hiddenDauTu = document.getElementById('editTxRepeatBtn').classList.contains('hidden');
+      openEditTxModal('a');
+      const hiddenThuong = document.getElementById('editTxRepeatBtn').classList.contains('hidden');
+      repeatEditingTx();
+      return { hiddenDauTu, hiddenThuong, cash: store.cashBalance, n: store.transactions.length, toast: document.getElementById('toastSlot').textContent };
+    });
+    expect(r).toMatchObject({ hiddenDauTu: true, hiddenThuong: false, cash: 500, n: 3 });
+    expect(r.toast).toContain('vượt ngân sách');
+  });
+
+  test('nhắc sao lưu: đủ 6 tháng và đủ dữ liệu mới nhắc; tính từ lúc nhập, không theo ngày mua; Để sau 1 tháng; xuất file thì hết nhắc', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      const D = 86400000; const shown = () => { renderBackupHint(); return !document.getElementById('backupHint').classList.contains('hidden'); };
+      const iso = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+      const fill = (n, daysAgo, date) => { store.transactions = Array.from({ length: n }, (_, i) => ({ id: `tx_${Date.now() - daysAgo * D + i}_ab`, date: date || iso(Date.now() - daysAgo * D), type: 'expense', category: 'khac', amount: 1000, note: 'x' })); };
+      const out = {};
+      fill(20, 300); out.itDuLieu = shown();
+      fill(80, 10, '2020-01-01'); out.moiDungNhapNgayCu = shown();
+      fill(80, 300); out.chuaLanNao = shown();
+      snoozeBackupHint(); out.sauDeSau = shown();
+      localStorage.setItem('myfin_backup_snooze_v1', iso(Date.now() - D)); out.hetHanDeSau = shown();
+      store.lastBackupAt = iso(Date.now() - 100 * D); out.moi100Ngay = shown();
+      store.lastBackupAt = iso(Date.now() - 200 * D); out.qua200Ngay = shown();
+      store.transactions = []; store.assets = createSampleStore().assets; store.lastBackupAt = ''; out.mau = shown();
+      fill(80, 300); shown();
+      return out;
+    });
+    expect(r).toEqual({ itDuLieu: false, moiDungNhapNgayCu: false, chuaLanNao: true, sauDeSau: false, hetHanDeSau: true, moi100Ngay: false, qua200Ngay: true, mau: false });
+    const dl = page.waitForEvent('download');
+    await page.click('#backupHintBtn');
+    const saved = JSON.parse(require('fs').readFileSync(await (await dl).path(), 'utf8'));
+    expect(saved.data.transactions.length).toBe(80);
+    expect(await page.evaluate(() => [store.lastBackupAt === getRealTodayISO(), document.getElementById('backupHint').classList.contains('hidden'), migrateStoreIfNeeded(JSON.parse(JSON.stringify(store))).lastBackupAt === store.lastBackupAt])).toEqual([true, true, true]);
+  });
+});
