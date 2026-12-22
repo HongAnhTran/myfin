@@ -2473,4 +2473,16 @@ test.describe('Giao diện mới (v42)', () => {
     });
     expect(r).toEqual([0, 0, 0, 0, 0, 0, 0]);
   });
+
+  test('bộ màu dịu (v43): đổi khi hiển thị, không sửa dữ liệu; màu lạ giữ nguyên; các nhóm không trùng màu', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      const before = JSON.stringify(store.expenseCategories);
+      store.transactions = createSampleStore().transactions; switchTab('cashflow');
+      const cols = store.expenseCategories.map(catColor); const ch = ASSET_CHANNELS.map((c) => c.color);
+      return { moving: catColor(store.expenseCategories.find((c) => c.id === 'di_chuyen')), custom: catColor({ id: 'x', color: '#123456' }), none: catColor(null),
+        uniq: [new Set(cols).size === cols.length, new Set(ch).size === ch.length], same: JSON.stringify(store.expenseCategories) === before };
+    });
+    expect(r).toEqual({ moving: '#4C82C3', custom: '#123456', none: '#71717A', uniq: [true, true], same: true });
+  });
 });
