@@ -2573,3 +2573,16 @@ test.describe('v47: trang Nhập nhanh', () => {
     expect([r.added, ...r.tx, r.after]).toEqual([1, 50000, 'an_uong', '']);
   });
 });
+
+test('v48: icon trong manifest có số phiên bản (?v=) và tải được, để Android nhận logo mới', async ({ page }) => {
+  await openApp(page);
+  const icons = await page.evaluate(async () => {
+    const m = await (await fetch('./manifest.json')).json();
+    return Promise.all(m.icons.map(async (i) => {
+      const bmp = await createImageBitmap(await (await fetch(i.src)).blob());
+      return { src: i.src, ok: `${bmp.width}x${bmp.height}` === i.sizes };
+    }));
+  });
+  expect(icons.length).toBe(2);
+  for (const i of icons) { expect(i.src).toMatch(/\.png\?v=\d+$/); expect(i.ok).toBe(true); }
+});
