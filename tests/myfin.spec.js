@@ -2586,3 +2586,73 @@ test('v48: icon trong manifest có số phiên bản (?v=) và tải được, �
   expect(icons.length).toBe(2);
   for (const i of icons) { expect(i.src).toMatch(/\.png\?v=\d+$/); expect(i.ok).toBe(true); }
 });
+
+test.describe('v49: nhắc đăng nhập', () => {
+  test('Chưa đăng nhập: đủ 10 khoản thật mới nhắc, không tính dữ liệu mẫu, mất mạng không nhắc, Để sau 14 ngày, ẩn lời nhắc sao lưu', async ({ page }) => {
+    const errors = await openApp(page);
+    const r = await page.evaluate(() => {
+      const vis = (id) => !document.getElementById(id).classList.contains('hidden');
+      const show = () => { renderAll(); return vis('loginHint'); };
+      const old = Date.now() - 200 * 86400000;
+      const add = (n) => { store.transactions = store.transactions.filter((t) => !/^tx_\d{13}_/.test(t.id)).concat(Array.from({ length: n }, (_, i) => ({ id: `tx_${old + i}_z`, date: '2026-01-05', type: 'expense', category: 'an_uong', amount: 1000, note: 'x' }))); };
+      const out = {};
+      switchTab('cashflow');
+      window.__myfinSignedIn = false;
+      out.mau = show();
+      add(9); out.chin = show();
+      window.__myfinSignedIn = undefined; add(60); out.matMang = show();
+      window.__myfinSignedIn = true; out.daDangNhap = show();
+      out.saoLuuKhiDaDangNhap = vis('backupHint');
+      window.__myfinSignedIn = false; out.nhac = show(); out.saoLuuKhiNhac = vis('backupHint');
+      localStorage.setItem('myfin_sync_base_v1', '{"uid":"u1","at":{}}'); out.daCoTaiKhoan = show(); localStorage.removeItem('myfin_sync_base_v1');
+      show(); document.getElementById('loginHintLater').click(); out.deSau = show();
+      const k = localStorage.getItem('myfin_login_snooze_v1');
+      out.ngay = daysBetweenISO(getRealTodayISO(), k);
+      localStorage.setItem('myfin_login_snooze_v1', getRealTodayISO()); out.hetHan = show();
+      switchTab('quick_add'); out.nhapNhanh = vis('loginHint'); switchTab('portfolio'); out.dauTu = vis('loginHint');
+      out.trongStore = JSON.stringify(store).includes('login_snooze');
+      document.getElementById('loginHintBtn').click(); out.moDangNhap = vis('authModal');
+      return out;
+    });
+    expect(r).toEqual({ mau: false, chin: false, matMang: false, daDangNhap: false, saoLuuKhiDaDangNhap: true, nhac: true, saoLuuKhiNhac: false, daCoTaiKhoan: false, deSau: false, ngay: 14, hetHan: true, nhapNhanh: false, dauTu: true, trongStore: false, moDangNhap: true });
+    expect(errors).toEqual([]);
+  });
+
+  // Mở app khi chưa đăng nhập, có sẵn 12 khoản trên máy; rồi đăng nhập qua đúng hàm của nút Đăng nhập
+  const openSignedOut = async (page, cloudDocs) => {
+    const tx = Array.from({ length: 12 }, (_, i) => ({ id: `that_${i}`, date: '2026-01-05', hour: '08h', type: 'expense', category: 'an_uong', amount: 1000 + i, note: 'x' }));
+    await page.addInitScript(() => { Object.defineProperty(window, '__fakeUser', { configurable: true, get: () => window.__user || null, set: () => {} }); });
+    const errors = await openAppWithCloud(page, { cloudDocs, localData: { ...FLAGS, transactions: tx, assets: [], salesHistory: [] } });
+    await page.evaluate(() => switchTab('cashflow'));
+    await expect(page.locator('#loginHint')).toBeVisible();
+    return errors;
+  };
+  const signIn = (page, mode) => page.evaluate(async (m) => {
+    window.__user = { uid: 'u1', email: 'a@b.c', isAnonymous: false };
+    await window.submitMyFinEmailAuth(m, 'a@b.c', 'x');
+    window.__authCb(window.__user);
+  }, mode);
+
+  test('Từ lời nhắc, tạo tài khoản mới: lời nhắc ẩn, dữ liệu trên máy lên Cloud đủ', async ({ page }) => {
+    const errors = await openSignedOut(page, {});
+    await signIn(page, 'signup');
+    await expect(page.locator('#loginHint')).toBeHidden();
+    await expect.poll(() => page.evaluate(() => { const d = window.__cloud.docs.tx_2026; return d ? JSON.parse(d.serialized).length : 0; })).toBe(12);
+    expect(await page.evaluate(() => store.transactions.length)).toBe(12);
+    expect(errors).toEqual([]);
+  });
+
+  test('Từ lời nhắc, đăng nhập tài khoản đã có dữ liệu: Cloud giữ nguyên, dữ liệu trên máy được tự sao lưu', async ({ page }) => {
+    const at = '2026-01-01T00:00:00.000Z';
+    const errors = await openSignedOut(page, {
+      main_state: { serialized: JSON.stringify({ ...FLAGS, transactions: [], txSplit: 1, assets: [], salesHistory: [] }), updatedAt: at },
+      tx_2026: { serialized: JSON.stringify([{ id: 'cloud_1', date: '2026-02-02', hour: '08h', type: 'expense', category: 'an_uong', amount: 777, note: 'cloud' }]), updatedAt: at }
+    });
+    await signIn(page, 'login');
+    await expect.poll(() => page.evaluate(() => store.transactions.map((t) => t.id))).toEqual(['cloud_1']);
+    expect(await page.evaluate(() => JSON.parse(window.__cloud.docs.tx_2026.serialized).map((t) => t.id))).toEqual(['cloud_1']);
+    await expect.poll(() => page.evaluate(async () => { const n = readAutoBackups().length; for (let i = 0; i < n; i++) { const d = JSON.parse(await readAutoBackupJson(i)); if (d.transactions.filter((x) => /^that_/.test(x.id)).length === 12) return true; } return false; })).toBe(true);
+    await expect(page.locator('#loginHint')).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+});

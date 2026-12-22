@@ -506,6 +506,13 @@ function LUNAR(){
         <button type="button" id="sampleLoginBtn" onclick="openAuthModal()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold" style="background:#fff;color:#0C4A6E;border:1px solid #7DD3FC">Đăng nhập</button>
       </div>
     </div>
+    <div id="loginHint" class="hidden mt-2 rounded-xl px-3 py-2.5 text-[11px] leading-snug" style="background:var(--hero-chip);color:var(--hero-ink);margin-left:14px;margin-right:14px">
+      <div><strong>Dữ liệu của bạn chỉ đang nằm trên máy này.</strong> Đăng nhập để không bị mất khi hỏng máy, mất máy hoặc đổi máy.</div>
+      <div class="flex flex-wrap gap-1.5 mt-2">
+        <button type="button" id="loginHintBtn" onclick="openAuthModal()" class="btn-primary px-2.5 py-1 rounded-lg text-[11px] font-bold">Đăng nhập</button>
+        <button type="button" id="loginHintLater" onclick="snoozeLoginHint()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold" style="background:var(--bg-surface);color:var(--hero-chip-ink)">Để sau</button>
+      </div>
+    </div>
     <div id="backupHint" class="hidden mt-2 rounded-xl px-3 py-2.5 text-[11px] leading-snug" style="background-color:#E0F2FE;color:#0C4A6E;margin-left:14px;margin-right:14px">
       <div id="backupHintText"></div>
       <div class="flex flex-wrap gap-1.5 mt-2">
@@ -10918,6 +10925,39 @@ BTC; 0.0035; 1650000000`;
       showToast(`Đã xuất ${count} khoản ra Excel`);
     }
 
+    // ----- Nhắc đăng nhập khi đã có dữ liệu thật mà chỉ nằm trên máy này -----
+    // Chỉ hiện khi đã biết chắc là chưa đăng nhập (__myfinSignedIn === false). Mất mạng thì Firebase chưa trả lời
+    // (undefined) nên không nhắc nhầm người đã có tài khoản. Không hiện ở tab Nhập nhanh: ở đó dải này đẩy ô ghi chú xuống dưới phím số.
+    const LOGIN_MIN_ITEMS = 10;
+    const LOGIN_SNOOZE_DAYS = 14;
+    const LOGIN_SNOOZE_KEY = 'myfin_login_snooze_v1';   // chỉ là cài đặt hiển thị của máy này
+
+    function needsLoginReminder() {
+      if (activeTab === 'quick_add' || window.__myfinSignedIn !== false || getSharedInfo() || !storeHasUserEntries(store)) return false;
+      try {
+        if (localStorage.getItem('myfin_sync_base_v1')) return false;   // dữ liệu này đã thuộc một tài khoản
+        if (getRealTodayISO() < (localStorage.getItem(LOGIN_SNOOZE_KEY) || '')) return false;
+      } catch (_) {}
+      const own = (x) => x && !sampleIdSet.has(x.id);
+      const n = (store.transactions || []).filter(own).length
+        + (store.assets || []).reduce((sum, a) => sum + (a.lots || []).filter(own).length, 0);
+      return n >= LOGIN_MIN_ITEMS;
+    }
+
+    function renderLoginHint() {
+      const box = document.getElementById('loginHint');
+      if (box) box.classList.toggle('hidden', !needsLoginReminder());
+      renderBackupHint();   // mỗi lúc chỉ hiện một lời nhắc
+    }
+
+    function snoozeLoginHint() {
+      const d = new Date(getRealTodayISO() + 'T00:00:00');
+      d.setDate(d.getDate() + LOGIN_SNOOZE_DAYS);
+      try { localStorage.setItem(LOGIN_SNOOZE_KEY, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); } catch (_) {}
+      document.getElementById('loginHint').classList.add('hidden');
+      showToast('Sẽ nhắc lại sau 2 tuần');
+    }
+
     // ----- Nhắc tải bản sao lưu 6 tháng một lần -----
     // store.lastBackupAt = ngày xuất file gần nhất (đồng bộ, nên xuất ở máy nào cũng tính). "Để sau" chỉ lưu trên máy này.
     const BACKUP_REMIND_DAYS = 182;
@@ -10950,7 +10990,7 @@ BTC; 0.0035; 1650000000`;
     function renderBackupHint() {
       const box = document.getElementById('backupHint');
       if (!box) return;
-      const r = getBackupReminder();
+      const r = document.getElementById('loginHint').classList.contains('hidden') ? getBackupReminder() : null;
       box.classList.toggle('hidden', !r);
       if (r) document.getElementById('backupHintText').innerHTML = r.never
         ? '<strong>Bạn chưa tải bản sao lưu nào.</strong> Giữ một file riêng để không phụ thuộc vào tài khoản hay điện thoại.'
@@ -11150,7 +11190,7 @@ BTC; 0.0035; 1650000000`;
     function renderAll() {
       renderHideAmountsButton();
       renderSampleBanner();
-      renderBackupHint();
+      renderLoginHint();
       renderQuickAddTab();
       if (activeTab === 'cashflow') renderCashflowTab();
       if (activeTab === 'portfolio') renderPortfolioTab();
@@ -11854,7 +11894,7 @@ BTC; 0.0035; 1650000000`;
           const formBox = document.getElementById('authFormBox');
           const emailText = document.getElementById('authUserEmail');
           window.__myfinSignedIn = !!(user && !user.isAnonymous && user.email);
-          try { renderSampleBanner(); } catch (_) {}
+          try { renderSampleBanner(); renderLoginHint(); } catch (_) {}
           if (user && !user.isAnonymous && user.email) {
             if (dot) dot.style.backgroundColor = 'var(--positive)';
             if (lbl) lbl.textContent = user.email.split('@')[0];
