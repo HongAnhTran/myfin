@@ -2496,3 +2496,45 @@ test.describe('Giao diện mới (v42)', () => {
     expect(r).toEqual({ moving: '#4C82C3', custom: '#123456', none: '#71717A', uniq: [true, true], same: true });
   });
 });
+
+test.describe('v46: câu lệnh AI cho Crypto, thẻ tổng Thu chi', () => {
+  test('Câu lệnh AI nhóm Crypto có loại Earn; dòng ví dụ của nó nhập vào đúng (Earn giá vốn 0)', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      openBulkImportModal();
+      const ch = document.getElementById('biChannel');
+      const promptOf = (v) => { ch.value = v; biOnChannelChange(); return document.getElementById('biAiPrompt').textContent; };
+      const stock = promptOf('co_phieu'), saving = promptOf('tiet_kiem'), crypto = promptOf('crypto');
+      document.getElementById('biText').value = crypto.split('Ví dụ:')[1].trim();
+      biRender();
+      const rows = biParse().map((x) => [x.ticker || x.code, x.kind, x.qty, x.date]);
+      return { crypto, rows, stockBack: promptOf('co_phieu') === stock, saving, stock };
+    });
+    expect(r.crypto).toMatch(/Mã; Earn; Số lượng; Ngày/);
+    expect(r.stock).not.toMatch(/Earn/);
+    expect(r.stock).toMatch(/CP thưởng/);
+    expect(r.saving).toMatch(/tiết kiệm/);
+    expect(r.stockBack).toBe(true);
+    expect(r.rows.map((x) => x.slice(1))).toEqual([
+      ['buy', 0.00056, '2026-12-05'], ['sell', 0.05, '2026-12-06'], ['reward', 0.0021, '2026-12-15']
+    ]);
+  });
+
+  test('Thẻ tổng Thu chi: dòng phụ đúng khi còn dư, chi vượt thu, chưa có thu, chưa có khoản nào; nút Ghi thu chi mở Nhập nhanh', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      const n = new Date();
+      const d = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+      const read = (txs) => {
+        store.transactions = txs.map((t, i) => ({ id: 'v46_' + i, date: d, category: t[0] === 'income' ? 'luong' : 'an_uong', note: 'x', type: t[0], amount: t[1] }));
+        switchTab('cashflow'); renderCashflowTab();
+        return (document.getElementById('cfSavingsPct').textContent + ' ' + document.getElementById('cfSavingsLabel').textContent).trim();
+      };
+      const out = [read([['income', 1000], ['expense', 250]]), read([['income', 1000], ['expense', 1500]]), read([['expense', 1500]]), read([])];
+      document.getElementById('cfAddBtn').click();
+      return { out, qa: !document.getElementById('tab-quick_add')?.classList.contains('hidden') };
+    });
+    expect(r.out).toEqual(['75.0% thu nhập còn giữ lại', 'Chi nhiều hơn thu', 'Chưa có khoản thu trong kỳ này', 'Chưa có khoản nào trong kỳ này']);
+    expect(r.qa).toBe(true);
+  });
+});

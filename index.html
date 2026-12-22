@@ -254,8 +254,6 @@
     .hero .text-negative{color:var(--hero-neg)}
     .hero-big{font-size:clamp(24px,8.4vw,33px);font-weight:800;letter-spacing:-.02em;line-height:1.15;white-space:nowrap}
     .hero-line{border-top:1px solid var(--hero-line)}
-    .hero-box+.hero-box{border-left:1px solid var(--hero-line);padding-left:14px}
-    .hero-chip{background:var(--hero-chip);color:var(--hero-chip-ink);border-radius:8px;padding:3px 8px}
     .hero-btn{height:42px;border-radius:12px;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--hero-line);color:var(--hero-chip-ink)}
     .hero-btn.main{background:var(--btn-primary-bg);border-color:transparent;color:var(--btn-primary-text)}
     /* Thanh tab dưới cùng: tab đang mở tô màu nhấn, có vạch ở trên */
@@ -637,39 +635,44 @@ function LUNAR(){
 
         <!-- Thẻ tổng của kỳ -->
         <div class="hero">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs text-muted-label truncate">Còn lại · <span id="cfPeriodTitle">--</span></span>
-            <span id="cfSavingsBadge" class="hero-chip text-[11px] font-bold tabular-nums shrink-0">
-              Tiết kiệm được: 0%
-            </span>
-          </div>
-          <div id="cfNetCashflow" class="hero-big tabular-nums" style="margin-top:2px">0 ₫</div>
-
-          <div class="hero-line grid grid-cols-2 gap-2.5" style="margin-top:14px;padding-top:14px">
-            <div class="hero-box">
-              <div class="text-[11px] text-muted-label">Tổng thu</div>
-              <div id="cfTotalIncome" class="text-sm font-extrabold text-positive tabular-nums mt-0.5">0 ₫</div>
-            </div>
-            <div class="hero-box">
-              <div class="text-[11px] text-muted-label">Tổng chi</div>
-              <div id="cfTotalExpense" class="text-sm font-extrabold text-negative tabular-nums mt-0.5">0 ₫</div>
-            </div>
+          <div class="text-xs text-muted-label truncate">Còn lại · <span id="cfPeriodTitle">--</span></div>
+          <div id="cfNetCashflow" class="hero-big tabular-nums">0 ₫</div>
+          <div class="flex items-center gap-1.5 flex-wrap" style="margin-top:4px">
+            <span id="cfSavingsPct" class="font-bold tabular-nums"></span>
+            <span id="cfSavingsLabel" class="text-[11px] text-muted-label"></span>
           </div>
 
-          <div id="cfBudgetBox" class="space-y-1.5" style="margin-top:14px">
-            <div class="flex items-center justify-between text-[11px]">
-              <span id="cfBudgetLabel" class="text-muted-label">Ngân sách: 15,000,000 ₫</span>
-              <span id="cfBudgetPct" class="font-bold tabular-nums">0%</span>
+          <div class="hero-line flex items-start justify-between gap-2" style="margin-top:14px;padding-top:12px">
+            <div>
+              <span class="text-[11px] text-muted-label block">Tổng thu</span>
+              <span id="cfTotalIncome" class="text-sm font-bold text-positive tabular-nums">0 ₫</span>
             </div>
+            <div class="text-right">
+              <span class="text-[11px] text-muted-label block">Tổng chi</span>
+              <span id="cfTotalExpense" class="text-sm font-bold text-negative tabular-nums">0 ₫</span>
+            </div>
+          </div>
+
+          <div id="cfBudgetBox" style="margin-top:14px">
             <div class="w-full rounded-full overflow-hidden" style="height:6px;background:var(--hero-chip)">
               <div id="cfBudgetBar" class="h-full rounded-full transition-all" style="width: 0%; background-color: var(--hero-bar);"></div>
             </div>
+            <div class="flex items-center justify-between text-[11px]" style="margin-top:6px">
+              <span id="cfBudgetLabel" class="text-muted-label">Ngân sách: 15,000,000 ₫</span>
+              <span id="cfBudgetPct" class="font-bold tabular-nums">0%</span>
+            </div>
           </div>
 
-          <button type="button" id="cfExportBtn" onclick="exportCashflowXlsx()" class="hero-btn w-full" style="height:36px;margin-top:14px;font-size:12px" title="Tải file Excel gồm mọi khoản thu chi của kỳ đang xem">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
-            <span>Tải Excel kỳ này</span>
-          </button>
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:8px;margin-top:16px">
+            <button type="button" id="cfAddBtn" onclick="switchTab('quick_add')" class="hero-btn main" title="Mở Nhập nhanh để ghi khoản thu / chi">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+              <span>Ghi thu chi</span>
+            </button>
+            <button type="button" id="cfExportBtn" onclick="exportCashflowXlsx()" class="hero-btn" title="Tải file Excel gồm mọi khoản thu chi của kỳ đang xem">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+              <span>Tải Excel</span>
+            </button>
+          </div>
         </div>
 
         <!-- 3 khoản gần nhất, có nút ghi lại cho hôm nay (renderCfRecent) -->
@@ -5067,12 +5070,17 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
 
       const cfIncEl = document.getElementById('cfTotalIncome');
       cfIncEl.textContent = formatVND(totalInc, true);
-      cfIncEl.className = `text-sm font-extrabold tabular-nums mt-0.5 ${totalInc >= 0 ? 'text-positive' : 'text-negative'}`;
+      cfIncEl.className = `text-sm font-bold tabular-nums ${totalInc >= 0 ? 'text-positive' : 'text-negative'}`;
       document.getElementById('cfTotalExpense').textContent = '-' + formatVND(totalExp);
       const netEl = document.getElementById('cfNetCashflow');
       netEl.textContent = formatVND(net, true);
       netEl.className = `hero-big tabular-nums${net < 0 ? ' text-negative' : ''}`;
-      document.getElementById('cfSavingsBadge').textContent = `Tiết kiệm được: ${savingsPct.toFixed(1)}%`;
+      // Dòng phụ dưới số Còn lại (cùng kiểu dòng Lãi/lỗ ở thẻ Đầu tư)
+      const svPct = document.getElementById('cfSavingsPct');
+      svPct.textContent = totalInc > 0 && net >= 0 ? `${savingsPct.toFixed(1)}%` : '';
+      svPct.className = `font-bold tabular-nums text-positive${svPct.textContent ? '' : ' hidden'}`;
+      document.getElementById('cfSavingsLabel').textContent = !totalInc && !totalExp ? 'Chưa có khoản nào trong kỳ này'
+        : (!totalInc ? 'Chưa có khoản thu trong kỳ này' : (net < 0 ? 'Chi nhiều hơn thu' : 'thu nhập còn giữ lại'));
 
       const scaledBudget = (Number(store.monthlyBudget) || 0) * sortedMonths.length;
       const budgetBox = document.getElementById('cfBudgetBox');
@@ -8547,6 +8555,24 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
 
     // ==================== NHẬP NHANH NHIỀU MÃ (mua / bán / cổ tức) ====================
     let biRows = [];
+    // Câu lệnh AI riêng cho Crypto: coin nhận thưởng phải là "Earn" (giá vốn 0), không phải "Mua"
+    const CR_AI_PROMPT = `Hãy chuyển MỖI giao dịch crypto trong ảnh/file tôi gửi thành MỘT dòng theo đúng mẫu dưới đây. Chỉ trả về các dòng, không giải thích, không dùng bảng.
+
+Mua hoặc bán:  Mã; Mua hoặc Bán; Số lượng; Giá; Ngày
+Coin được nhận miễn phí:  Mã; Earn; Số lượng; Ngày
+
+- Earn dùng cho mọi coin nhận thêm mà KHÔNG trả tiền: lãi Earn, Staking, Airdrop, thưởng, hoàn phí. KHÔNG ghi loại này thành Mua và KHÔNG ghi giá
+- Bỏ qua các dòng nạp, rút, chuyển ví, gửi vào Earn hoặc rút khỏi Earn, vì đó không phải mua bán
+- Mã là tên viết tắt của coin (BTC, ETH, BNB), không ghi cặp như BTCUSDT
+- Số viết liền, KHÔNG có dấu phân cách hàng nghìn; số lẻ dùng dấu chấm (ví dụ 0.00056), giữ đủ các số lẻ
+- Giá là giá của 1 coin, tính bằng tiền Việt (VND). Nếu giá đang là USDT thì nhân với ___ (tỷ giá 1 USDT ra VND) rồi làm tròn
+- Ngày theo dạng ngày/tháng/năm (dd/mm/yyyy)
+
+Ví dụ:
+BTC; Mua; 0.00056; 1158000000; 05/12/2026
+ETH; Bán; 0.05; 95000000; 06/12/2026
+BNB; Earn; 0.0021; 15/12/2026`;
+
     const BI_KIND_WORDS = {
       MUA: 'buy', M: 'buy', BUY: 'buy',
       BAN: 'sell', B: 'sell', SELL: 'sell',
@@ -8680,7 +8706,7 @@ BUFF; 20000000; 8.2; 6; 10/09/2026; Hàng tháng; Thuế 5%`;
       const aiEl = document.getElementById('biAiPrompt');
       if (aiEl) {
         if (!aiEl.dataset.defaultText) aiEl.dataset.defaultText = aiEl.textContent;
-        aiEl.textContent = ch === 'tiet_kiem' ? SV_AI_PROMPT : aiEl.dataset.defaultText;
+        aiEl.textContent = ch === 'tiet_kiem' ? SV_AI_PROMPT : (ch === 'crypto' ? CR_AI_PROMPT : aiEl.dataset.defaultText);
       }
       if (ch === 'tiet_kiem') {
         document.getElementById('biText').placeholder = 'VÍ DỤ (mỗi dòng 1 khoản gửi):\nVCB; 100000000; 5.6; 12; 15/03/2026; Cuối kỳ\nTIMA; 50000000; 9.5; 12; 01/06/2026; Ngày 1; Thuế 5%\nBUFF; 20000000; 8.2; 6; 10/09/2026; Hàng tháng; Thuế 5%\n\n(Tên; Số tiền; Lãi suất %/năm; Kỳ hạn tháng; Ngày gửi; Cách trả lãi; Thuế 5% nếu có)';
