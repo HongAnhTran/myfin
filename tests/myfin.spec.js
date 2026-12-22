@@ -869,8 +869,15 @@ test.describe('Tiết kiệm', () => {
 test.describe('Trang trí theo mùa (lịch âm tự tính)', () => {
   const cases = [
     ['2026-07-15', 'bday'],
+    ['2027-04-01', 'bday'],
+    ['2027-05-01', null],
     ['2026-12-24', 'xmas'],
-    ['2027-01-06', 'xmas'],
+    ['2026-12-29', 'xmas'],
+    ['2026-12-30', 'newyear'],    // Tết dương lịch 30/12 → 06/01
+    ['2027-01-06', 'newyear'],
+    ['2027-01-07', null],
+    ['2026-11-19', 'mensday'],
+    ['2026-11-20', null],
     ['2027-01-10', 'tet'],        // bắt đầu trang trí Tết
     ['2027-02-06', 'tet'],        // mùng 1 Tết Đinh Mùi
     ['2027-02-13', 'valentine'],  // Valentine sau mùng 3
@@ -885,7 +892,7 @@ test.describe('Trang trí theo mùa (lịch âm tự tính)', () => {
     test(`${day} → ${season || 'không trang trí'}`, async ({ page }) => {
       await page.clock.setFixedTime(new Date(`${day}T09:00:00+07:00`));
       await openApp(page);
-      const cls = await page.evaluate(() => ['bday', 'xmas', 'valentine', 'tet', 'halloween', 'trungthu']
+      const cls = await page.evaluate(() => ['bday', 'xmas', 'newyear', 'mensday', 'valentine', 'tet', 'halloween', 'trungthu']
         .filter((c) => document.documentElement.classList.contains(c)));
       expect(cls).toEqual(season ? [season] : []);
     });
@@ -895,7 +902,32 @@ test.describe('Trang trí theo mùa (lịch âm tự tính)', () => {
     await page.clock.setFixedTime(new Date('2027-02-06T09:00:00+07:00'));
     await openApp(page);
     const g = await page.evaluate(() => window.__season);
-    expect(g[1]).toBe('Xuân Đinh Mùi 2027');
+    expect(g[0]).toBe('Chào xuân Đinh Mùi 2027');
+  });
+
+  test('100 năm tới (2026–2126): mỗi ngày đúng mùa, năm mới dương lịch đúng số năm, mỗi năm đủ các dịp', async ({ page }) => {
+    await openApp(page);
+    const r = await page.evaluate(() => {
+      const bad = []; const perYear = {};
+      for (let d = new Date(2026, 0, 1); d.getFullYear() <= 2126; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+        const y = d.getFullYear(); const m = d.getMonth() + 1; const day = d.getDate();
+        const [s, g] = window.__pickSeason(d);
+        (perYear[y] = perYear[y] || {})[s] = ((perYear[y] || {})[s] || 0) + 1;
+        const isNY = (m === 12 && day >= 30) || (m === 1 && day <= 6);
+        if ((s === 'newyear') !== isNY) bad.push([y, m, day, s]);
+        if (isNY && g[0] !== 'Happy New Year ' + (m === 12 ? y + 1 : y)) bad.push([y, m, day, g[0]]);
+        const [,, who] = window.__pickSeason(d);
+        if ((who === 'bday-nu') !== (m === 4) || (who === 'bday-nam') !== (m === 7) || (s === 'bday') !== (m === 4 || m === 7)) bad.push([y, m, day, s, who]);
+        if ((s === 'mensday') !== (m === 11 && day === 19)) bad.push([y, m, day, s]);
+        if ((s === 'xmas') !== (m === 12 && day <= 29)) bad.push([y, m, day, s]);
+        if (s && (g.length !== 2 || !g[0])) bad.push([y, m, day, 'lời chúc']);
+      }
+      const years = Object.entries(perYear);
+      return { bad: bad.slice(0, 5), years: years.length,
+        ny: years.every(([, c]) => c.newyear === 8), men: years.every(([, c]) => c.mensday === 1),
+        all: years.filter(([, c]) => !(c.tet >= 15 && c.trungthu >= 9 && c.halloween === 8 && c.bday === 61)).map(([y]) => y) };
+    });
+    expect(r).toEqual({ bad: [], years: 101, ny: true, men: true, all: [] });
   });
 });
 
@@ -2053,7 +2085,7 @@ test.describe('Hướng dẫn sử dụng trong app (v39)', () => {
         overflow: document.documentElement.scrollWidth - innerWidth
       };
     });
-    expect(info).toEqual({ broken: 0, imgs: 16, deadLinks: 0, toc: 8, sections: 8, overflow: 0 });
+    expect(info).toEqual({ broken: 0, imgs: 18, deadLinks: 0, toc: 8, sections: 8, overflow: 0 });
     await page.click('#closeGuideBtn');
     await expect(page.locator('#guideModal')).toBeHidden();
     await expect(page.locator('#settingsModal')).toBeVisible();
@@ -2375,5 +2407,70 @@ test.describe('Ghi lại khoản cũ, nhắc sao lưu (v41)', () => {
     const saved = JSON.parse(require('fs').readFileSync(await (await dl).path(), 'utf8'));
     expect(saved.data.transactions.length).toBe(80);
     expect(await page.evaluate(() => [store.lastBackupAt === getRealTodayISO(), document.getElementById('backupHint').classList.contains('hidden'), migrateStoreIfNeeded(JSON.parse(JSON.stringify(store))).lastBackupAt === store.lastBackupAt])).toEqual([true, true, true]);
+  });
+});
+
+test.describe('Giao diện mới (v42)', () => {
+  test('đầu tab Đầu tư: nút Khác mở / đóng, đủ 3 việc và mở đúng màn; "Gồm tiền mặt" thêm phần tiền mặt vào biểu đồ và tổng; chạm biểu đồ mở nhóm', async ({ page }) => {
+    const errors = await openApp(page);
+    await page.evaluate(DATE_HELPER);
+    await page.evaluate(() => {
+      store.autoSyncCash = true; store.cashBalance = 1000000; store.includeCashInAllocation = false;
+      store.assets = [
+        __stock('AAA', [{ id: 'l1', date: __d(30), quantity: 100, unitPrice: 10000 }]),
+        { ...__stock('VG', [{ id: 'l2', date: __d(30), quantity: 1, unitPrice: 3000000 }], [], 3000000), channel: 'vang' }];
+      switchTab('portfolio');
+    });
+    await expect(page.locator('#pfMoreMenu')).toBeHidden();
+    await page.click('#pfMoreBtn');
+    expect(await page.locator('#pfMoreMenu button').allInnerTexts()).toEqual(['Cập nhật giá', 'Nhập nhanh nhiều mã', 'Đối chiếu danh mục']);
+    await page.click('#pfReconcileBtn');
+    await expect(page.locator('#reconcileModal')).toBeVisible();
+    await expect(page.locator('#pfMoreMenu')).toBeHidden();
+    await page.evaluate(() => closeModal('reconcileModal'));
+    const read = () => page.evaluate(() => ({ total: document.getElementById('pfNetWorth').textContent, arcs: document.querySelectorAll('#pfAllocationDonut circle').length, legend: document.getElementById('pfAllocationLegend').innerText.replace(/\s+/g, ' ').trim() }));
+    expect(await read()).toEqual({ total: '4,000,000 ₫', arcs: 2, legend: 'Vàng 75.0% Cổ phiếu 25.0%' });
+    await page.check('#pfIncludeCashCheck');
+    expect(await read()).toEqual({ total: '5,000,000 ₫', arcs: 3, legend: 'Vàng 60.0% Cổ phiếu 20.0% Tiền mặt 20.0%' });
+    await page.locator('#pfAllocationLegend button', { hasText: 'Cổ phiếu' }).click();
+    expect(await page.evaluate(() => pfChannelFilter)).toBe('co_phieu');
+    await page.click('#pfAutoSyncCashBtn');
+    expect(await page.evaluate(() => [store.autoSyncCash, store.cashBalance])).toEqual([false, 1000000]);
+    expect(errors).toEqual([]);
+  });
+
+  test('Thu chi: khung Gần đây có 3 khoản mới nhất tới hôm nay, ↻ ghi lại ngay và Hoàn tác được; ẩn khi lọc hoặc xem kỳ khác', async ({ page }) => {
+    await openApp(page);
+    await page.evaluate(DATE_HELPER);
+    const r = await page.evaluate(() => {
+      const t = (id, n, note, category = 'an_uong', type = 'expense') => ({ id, date: __d(n), hour: '08h', type, category, amount: 35000, note });
+      store.autoSyncCash = false; store.categoryBudgets = {};
+      store.transactions = [t('mai', -1, 'Ngày mai'), t('a', 0, 'Cà phê'), t('b', 0, 'Cổ tức', 'dau_tu', 'income'), t('c', 40, 'Cũ'), t('d', 90, 'Rất cũ')];
+      switchTab('cashflow'); selectSingleCurrentMonth();
+      const names = () => [...document.querySelectorAll('#cfRecentList .truncate')].map((e) => e.textContent);
+      const shown = () => !document.getElementById('cfRecentCard').classList.contains('hidden');
+      const out = { names: names(), repeat: [...document.querySelectorAll('[data-cf-repeat]')].map((e) => e.dataset.cfRepeat) };
+      document.querySelector('[data-cf-repeat="a"]').click();
+      out.after = store.transactions.filter((x) => x.note === 'Cà phê').map((x) => x.date === getRealTodayISO());
+      runToastAction(); out.undone = store.transactions.length;
+      setCfTypeFilter('expense'); out.filtered = shown(); resetCfFilters();
+      out.back = shown(); shiftCfPeriod(-1); out.otherMonth = shown();
+      return out;
+    });
+    expect(r).toEqual({ names: ['Cà phê', 'Cổ tức', 'Cũ'], repeat: ['a', 'c'], after: [true, true], undone: 5, filtered: false, back: true, otherMonth: false });
+  });
+
+  test('màn hẹp 320px, số hàng tỷ: không tràn ngang ở cả ba tab, sáng và tối', async ({ page }) => {
+    await openApp(page);
+    await page.setViewportSize({ width: 320, height: 640 });
+    const r = await page.evaluate(() => {
+      const s = createSampleStore(); store.assets = s.assets; store.transactions = s.transactions; store.salesHistory = s.salesHistory;
+      store.assets[0].marketPrice *= 40;
+      const out = [];
+      for (const th of ['light', 'dark']) { applyTheme(th); for (const t of ['quick_add', 'cashflow', 'portfolio']) { switchTab(t); out.push(document.documentElement.scrollWidth - innerWidth); } }
+      const n = document.getElementById('pfNetWorth'); out.push(n.scrollWidth - n.clientWidth);
+      return out;
+    });
+    expect(r).toEqual([0, 0, 0, 0, 0, 0, 0]);
   });
 });
