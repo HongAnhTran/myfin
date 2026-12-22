@@ -1771,6 +1771,14 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
           <button type="button" onclick="closeModal('settingsModal')" class="text-xs text-dim font-semibold">Đóng</button>
         </div>
 
+        <button type="button" id="openGuideBtn" onclick="openGuide()" class="surface-elevated w-full rounded-xl p-3 flex items-center justify-between gap-3 text-left">
+          <span class="min-w-0">
+            <span class="text-xs font-bold block">Hướng dẫn sử dụng</span>
+            <span class="text-[11px] text-dim leading-snug block">Cách dùng từng phần, có ô tìm kiếm và câu hỏi thường gặp</span>
+          </span>
+          <span class="text-dim font-bold" aria-hidden="true">›</span>
+        </button>
+
         <div class="space-y-1.5">
           <label class="text-xs font-bold block">Ngân sách chi tiêu mỗi tháng (VNĐ)</label>
           <div class="flex gap-2">
@@ -1835,6 +1843,15 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
           </button>
         </div>
       </div>
+    </div>
+
+    <!-- Hướng dẫn sử dụng: hiện huong-dan.html phủ kín màn hình, không rời app -->
+    <div id="guideModal" class="hidden fixed inset-0 z-50 flex flex-col" style="background: var(--bg-surface);" role="dialog" aria-modal="true" aria-label="Hướng dẫn sử dụng">
+      <div class="hairline-b flex items-center justify-between px-4 shrink-0">
+        <h3 class="text-sm font-bold">Hướng dẫn sử dụng</h3>
+        <button type="button" id="closeGuideBtn" onclick="closeGuide()" class="text-sm font-bold h-12 px-4" style="margin-right: -16px;">Đóng</button>
+      </div>
+      <div id="guideFrameSlot" class="flex-1" style="min-height: 0;"></div>
     </div>
 
     <!-- 7. Custom Confirm Modal -->
@@ -10181,6 +10198,36 @@ BTC; 0.0035; 1650000000`;
     }
 
     // ==================== SETTINGS & BACKUP ====================
+    // Hướng dẫn sử dụng (huong-dan.html) mở phủ lên app: không tải lại app, không mất chỗ đang xem.
+    // Thêm một mốc lịch sử để nút / thao tác Quay lại của điện thoại đóng hướng dẫn thay vì thoát app.
+    function openGuide() {
+      const slot = document.getElementById('guideFrameSlot');
+      const frame = document.createElement('iframe');
+      frame.id = 'guideFrame';
+      frame.title = 'Hướng dẫn sử dụng MyFin';
+      frame.src = './huong-dan.html';
+      frame.style.cssText = 'display:block;width:100%;height:100%;border:0;';
+      slot.replaceChildren(frame);
+      openModal('guideModal');
+      document.documentElement.style.overflow = 'hidden';
+      history.pushState({ myfinGuide: true }, '');
+    }
+
+    function hideGuide() {
+      closeModal('guideModal');
+      document.documentElement.style.overflow = '';
+      document.getElementById('guideFrameSlot').replaceChildren();
+    }
+
+    function closeGuide() {
+      if (history.state && history.state.myfinGuide) history.back(); // popstate bên dưới sẽ ẩn hướng dẫn
+      else hideGuide();
+    }
+
+    window.addEventListener('popstate', () => {
+      if (!document.getElementById('guideModal').classList.contains('hidden')) hideGuide();
+    });
+
     function openSettingsModal() {
       document.getElementById('settingsBudgetInput').value = store.monthlyBudget ? formatNumberEN(store.monthlyBudget, 2) : '';
       const trackCheck = document.getElementById('settingsTrackWealthCheck');

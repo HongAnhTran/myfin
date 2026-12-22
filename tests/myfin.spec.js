@@ -2013,3 +2013,78 @@ test.describe('Chi tiêu theo nhóm / mục đích (v38)', () => {
     expect(top).toBeLessThan(260);
   });
 });
+
+test.describe('Hướng dẫn sử dụng trong app (v39)', () => {
+  const openFromSettings = async (page) => {
+    await page.evaluate(() => openSettingsModal());
+    await page.click('#openGuideBtn');
+    const g = page.frameLocator('#guideFrame');
+    await expect(g.locator('h1')).toBeVisible();
+    return g;
+  };
+
+  test('Cài đặt › Hướng dẫn sử dụng: mở trong app, đủ mục, đủ ảnh, theo màu app; nút Đóng quay về Cài đặt', async ({ page }) => {
+    const errors = await openApp(page);
+    await page.evaluate(() => { window.__still = 1; applyTheme('dark'); });
+    const g = await openFromSettings(page);
+    await expect(g.locator('html')).toHaveClass(/trong-app/);
+    await expect(g.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(g.locator('footer a')).toBeHidden();
+    const info = await g.locator('body').evaluate(async (b) => {
+      const imgs = [...b.querySelectorAll('img')];
+      await Promise.all(imgs.map((i) => i.decode().catch(() => {})));
+      return {
+        broken: imgs.filter((i) => !i.naturalWidth).length, imgs: imgs.length,
+        deadLinks: [...b.querySelectorAll('a[href^="#"]')].filter((a) => !document.querySelector(a.getAttribute('href'))).length,
+        toc: b.querySelectorAll('#muc-luc a').length, sections: b.querySelectorAll('main section').length,
+        overflow: document.documentElement.scrollWidth - innerWidth
+      };
+    });
+    expect(info).toEqual({ broken: 0, imgs: 16, deadLinks: 0, toc: 8, sections: 8, overflow: 0 });
+    await page.click('#closeGuideBtn');
+    await expect(page.locator('#guideModal')).toBeHidden();
+    await expect(page.locator('#settingsModal')).toBeVisible();
+    expect(await page.evaluate(() => window.__still)).toBe(1);   // app không bị tải lại
+    expect(await page.locator('#guideFrame').count()).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('nút Quay lại của điện thoại đóng hướng dẫn, kể cả sau khi đã bấm mục lục; mở lại vẫn chạy', async ({ page }) => {
+    await openApp(page);
+    await page.evaluate(() => { window.__still = 1; });
+    for (let i = 0; i < 2; i++) {
+      const g = await openFromSettings(page);
+      await g.locator('#muc-luc a[href="#rieng-tu-sao-luu"]').click();
+      await expect(g.locator('#rieng-tu-sao-luu h2')).toBeInViewport();
+      await page.evaluate(() => history.back());
+      await expect(page.locator('#guideModal')).toBeHidden();
+      expect(await page.evaluate(() => window.__still)).toBe(1);
+    }
+  });
+
+  test('ô tìm: không dấu, nhảy tới đúng đoạn; không có kết quả thì báo', async ({ page }) => {
+    await openApp(page);
+    const g = await openFromSettings(page);
+    await g.locator('#tim').fill('co tuc');
+    await expect(g.locator('#kq button').first()).toContainText('Ghi cổ tức');
+    await g.locator('#tim').fill('zzzz');
+    await expect(g.locator('#kq')).toContainText('Không thấy mục nào');
+    await g.locator('#tim').fill('đối chiếu');
+    await g.locator('#kq button').first().click();
+    await expect(g.locator('.body li.hit h3')).toContainText('Đối chiếu danh mục');
+    await expect(g.locator('.body li.hit h3')).toBeInViewport();
+  });
+
+  test('mở riêng bằng link vẫn chạy và có link về app; service worker lưu sẵn để xem khi mất mạng', async ({ page }) => {
+    const ext = [];
+    page.on('request', (r) => { if (!r.url().startsWith('http://localhost:8765/')) ext.push(r.url()); });
+    await page.goto('/huong-dan.html');
+    await expect(page.locator('html')).not.toHaveClass(/trong-app/);
+    await expect(page.locator('footer a')).toBeVisible();
+    await page.click('#muc-luc a[href="#cau-hoi"]');
+    await expect(page.locator('#cau-hoi h2')).toBeInViewport();
+    expect(ext).toEqual([]);
+    const sw = await (await page.request.get('/sw.js')).text();
+    expect(sw).toContain("'./huong-dan.html'");
+  });
+});
