@@ -2449,7 +2449,7 @@ test.describe('Giao diện mới (v42)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Thu chi: khung Gần đây có 3 khoản mới nhất tới hôm nay, ↻ ghi lại ngay và Hoàn tác được; ẩn khi lọc hoặc xem kỳ khác', async ({ page }) => {
+  test('Thu chi: khung Gần đây có 3 khoản mới nhất tới hôm nay, chạm thì mở sửa; ẩn khi lọc hoặc xem kỳ khác', async ({ page }) => {
     await openApp(page);
     await page.evaluate(DATE_HELPER);
     const r = await page.evaluate(() => {
@@ -2459,15 +2459,14 @@ test.describe('Giao diện mới (v42)', () => {
       switchTab('cashflow'); selectSingleCurrentMonth();
       const names = () => [...document.querySelectorAll('#cfRecentList .truncate')].map((e) => e.textContent);
       const shown = () => !document.getElementById('cfRecentCard').classList.contains('hidden');
-      const out = { names: names(), repeat: [...document.querySelectorAll('[data-cf-repeat]')].map((e) => e.dataset.cfRepeat) };
-      document.querySelector('[data-cf-repeat="a"]').click();
-      out.after = store.transactions.filter((x) => x.note === 'Cà phê').map((x) => x.date === getRealTodayISO());
-      runToastAction(); out.undone = store.transactions.length;
+      const out = { names: names() };
+      document.querySelector('#cfRecentList button').click();
+      out.edit = document.getElementById('editTxId').value; closeModal('editTxModal'); out.n = store.transactions.length;
       setCfTypeFilter('expense'); out.filtered = shown(); resetCfFilters();
       out.back = shown(); shiftCfPeriod(-1); out.otherMonth = shown();
       return out;
     });
-    expect(r).toEqual({ names: ['Cà phê', 'Cổ tức', 'Cũ'], repeat: ['a', 'c'], after: [true, true], undone: 5, filtered: false, back: true, otherMonth: false });
+    expect(r).toEqual({ names: ['Cà phê', 'Cổ tức', 'Cũ'], edit: 'a', n: 5, filtered: false, back: true, otherMonth: false });
   });
 
   test('màn hẹp 320px, số hàng tỷ: không tràn ngang ở cả ba tab, sáng và tối', async ({ page }) => {
@@ -2655,4 +2654,41 @@ test.describe('v49: nhắc đăng nhập', () => {
     await expect(page.locator('#loginHint')).toBeHidden();
     expect(errors).toEqual([]);
   });
+});
+
+test('v50: Ghi nhanh — chọn đúng khoản hay lặp lại, chạm chỉ điền sẵn, bấm số thì thay số tiền, Lưu ghi đúng, màn thấp không che ghi chú', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  const errors = await openApp(page);
+  await page.evaluate(DATE_HELPER);
+  const r = await page.evaluate(() => {
+    let k = 0;
+    const t = (n, note, amount, o = {}) => ({ id: 'g' + k++, date: __d(n), hour: '08h', type: 'expense', category: 'an_uong', amount, note, ...o });
+    store.autoSyncCash = false; store.categoryBudgets = {}; store.assets = []; store.salesHistory = [];
+    const chips = () => [...document.querySelectorAll('#qaQuickList button')].map((b) => b.textContent.trim());
+    const hidden = () => document.getElementById('qaQuickRow').classList.contains('hidden');
+    const out = {};
+    store.transactions = [t(0, 'Một lần', 1000)]; switchTab('quick_add'); out.chuaCo = hidden();
+    store.transactions = [
+      t(1, 'Cà phê', 40000), t(2, 'cà phê', 35000), t(3, 'Cà phê', 35000), t(4, 'Cà Phê', 35000),
+      t(1, 'Gửi xe', 5000, { category: 'di_chuyen' }), t(2, 'Gửi xe', 5000, { category: 'di_chuyen' }),
+      t(70, 'Cũ rồi', 9000), t(80, 'Cũ rồi', 9000), t(-1, 'Ngày mai', 9000), t(-2, 'Ngày mai', 9000),
+      t(1, 'Tiền nhà', 5000000, { id: 'tx_rec_1_2026-11' }), t(31, 'Tiền nhà', 5000000, { id: 'tx_rec_1_2026-10' }),
+      t(1, 'Lương', 9000000, { type: 'income', category: 'luong_chinh' }), t(31, 'Lương', 9000000, { type: 'income', category: 'luong_chinh' }),
+      t(1, 'Cổ tức', 100, { type: 'income', category: 'dau_tu' }), t(2, 'Cổ tức', 100, { type: 'income', category: 'dau_tu' })];
+    renderQuickAddTab(); out.chi = chips();
+    setQaType('income'); out.thu = chips(); setQaType('expense');
+    const n = store.transactions.length; const amt = () => document.getElementById('qaAmountInput').value;
+    setQaQuickDate('yesterday');
+    document.querySelectorAll('#qaQuickList button')[1].click();
+    out.dien = [amt(), qaCategoryId, document.getElementById('qaNoteInput').value, store.transactions.length - n];
+    tapDenom(1000); out.cong = amt(); qaKeypad('0'); out.noi = amt();
+    document.querySelectorAll('#qaQuickList button')[1].click(); qaKeypad('7'); qaKeypad('000'); out.thay = amt();
+    window.scrollTo(0, 0);
+    out.che = document.getElementById('qaNoteInput').getBoundingClientRect().bottom > document.getElementById('qaKeypadCard').getBoundingClientRect().top;
+    saveQuickAdd();
+    const s = store.transactions[0]; out.luu = [s.amount, s.category, s.note, s.date === __d(1), store.transactions.length - n, amt()];
+    return out;
+  });
+  expect(r).toEqual({ chuaCo: true, chi: ['Cà phê35,000', 'Gửi xe5,000'], thu: ['Lương9,000,000'], dien: ['5,000', 'di_chuyen', 'Gửi xe', 0], cong: '6,000', noi: '60,000', thay: '7,000', che: false, luu: [7000, 'di_chuyen', 'Gửi xe', true, 1, ''] });
+  expect(errors).toEqual([]);
 });
