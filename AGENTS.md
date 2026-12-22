@@ -41,7 +41,7 @@ Ba tab: **Nhập nhanh** (bàn phím số ghi thu chi), **Thu chi**, **Đầu t�
 
 | File | Vai trò |
 |---|---|
-| `index.html` | Toàn bộ app (HTML + CSS + JS trong một file, ~650 KB) |
+| `index.html` | Toàn bộ app (HTML + CSS + JS trong một file, ~715 KB; tải qua mạng còn khoảng 170 KB vì được nén) |
 | `sw.js` | Service worker, cache network-first (chờ mạng tối đa 3 giây), `skipWaiting` + `clients.claim` |
 | `manifest.json` | PWA: tên, màu, icon (`./icon-192.png`, `./icon-512.png`, scope `./`) |
 | `icon-192.png`, `icon-512.png` | Icon app: chữ M trắng và mũi tên xanh nhạt trên nền xanh đậm `#0B3E55` (từ v42; trước đó là "MF"). Hình nằm gọn trong vòng tròn an toàn để Android không cắt mất |
@@ -49,11 +49,12 @@ Ba tab: **Nhập nhanh** (bàn phím số ghi thu chi), **Thu chi**, **Đầu t�
 | `guide/` | 18 ảnh cắt từ màn hình app (dữ liệu mẫu, .webp) và font chữ của trang hướng dẫn, tổng khoảng 260 KB |
 | `AGENTS.md` | File này |
 | `tests/` | Bộ kiểm thử tự động (Playwright). Không ảnh hưởng app, không tải về điện thoại |
+| `tests/chup-anh-huong-dan.js` | Chụp lại ảnh cho trang hướng dẫn sau khi đổi giao diện (mục 5c). Không phải bài kiểm thử |
 | `.github/workflows/test.yml` | Cho GitHub tự chạy `tests/` mỗi lần có code mới |
 | `apps-script/Code.gs` | Bản sao script lấy giá (mục 6). Không chạy trên GitHub |
 | `firebase/firestore.rules` | Bản sao Firestore Rules đang publish trên Firebase (sửa trên Console thì cập nhật file này) |
 
-**Không đổi tên icon.** Nếu bắt buộc đổi, sửa đủ 3 nơi: 2 thẻ `<link>` + ảnh màn hình chờ trong index.html, `manifest.json`, `SHELL_FILES` trong sw.js. Icon trên màn hình chính điện thoại **không tự đổi**: người dùng phải gỡ và cài lại (Android có thể tự cập nhật sau vài ngày). Từng có sự cố tải thừa file `-v2`/`-v3` rồi phải xóa trên GitHub; đừng lặp lại.
+**Không đổi tên icon.** Nếu bắt buộc đổi, sửa đủ 3 nơi: 2 thẻ `<link>` + ảnh màn hình chờ trong index.html, `manifest.json`, `SHELL_FILES` trong sw.js. Icon trên màn hình chính điện thoại **không tự đổi**: người dùng phải gỡ và cài lại (Android có thể tự cập nhật sau vài ngày). **Trên iPhone, gỡ app khỏi màn hình chính là xóa luôn dữ liệu trên máy**: luôn dặn người dùng đăng nhập, chờ đồng bộ và xuất file sao lưu trước. Từng có sự cố tải thừa file `-v2`/`-v3` rồi phải xóa trên GitHub; đừng lặp lại.
 
 ## 4. Quy tắc sửa code
 
@@ -172,7 +173,7 @@ Ba tab: **Nhập nhanh** (bàn phím số ghi thu chi), **Thu chi**, **Đầu t�
 - **Dải "Đây là dữ liệu mẫu"** (`#sampleBanner`, `renderSampleBanner`, v35): hiện khi `isSampleStore(store)` (có mục mẫu, không có mục nào do người dùng nhập) và không đang xem dữ liệu được chia sẻ. Nút "Bắt đầu với dữ liệu của tôi" (`startWithOwnData`) thay bằng dữ liệu trống (cả nhóm lọc, ngân sách, định kỳ, lịch sử tài sản mẫu) **không** bật `allowCloudWipe`, nên lưới an toàn vẫn chặn bản trống đè dữ liệu thật trên Cloud. Nút "Đăng nhập" trong dải ẩn khi đã đăng nhập (`window.__myfinSignedIn`, đặt trong `updateAuthHeaderUI`).
 - **Hoàn tác khi xóa** (v35): xóa giao dịch, tài sản, lần mua, lần cổ tức, khoản định kỳ, nhóm lọc đều hiện thông báo có nút "Hoàn tác" khoảng 6 giây (`showToast(msg, isError, { label, fn })`). Cách làm: `takeUndoSnapshot()` chụp `store` ngay trước khi xóa; `toastDeletedWithUndo` ghi lại `persistSeq` sau khi lưu; `undoDelete` chỉ khôi phục khi từ đó chưa có lần lưu nào khác và `store` chưa bị bản Cloud thay (nếu không thì báo "Không hoàn tác được"), nên không làm mất thay đổi mới hơn. Bản chụp chỉ nằm trong bộ nhớ, không lưu vào database. Hộp xác nhận trước khi xóa vẫn giữ. **Thêm chỗ xóa mới thì dùng cùng cách này.**
 - **Xuất Thu chi ra Excel** (nút "Tải Excel kỳ này" trong thẻ tổng kết tab Thu chi, `exportCashflowXlsx`, v35): xuất **mọi** khoản thu và chi của kỳ đang xem (không theo bộ lọc loại / nhóm / tìm kiếm) ra `MyFin_ThuChi_<kỳ>.xlsx`. Sheet "Thu chi": Ngày, Giờ, Loại, Nhóm, Ghi chú, Thu, Chi, hàng Tổng cộng và Còn lại (công thức SUM). Sheet "Theo nhóm": COUNTIFS / SUMIFS. File .xlsx tự tạo không cần thư viện (`buildXlsxBlob`, zip kiểu "stored" + CRC32); công thức có kèm sẵn kết quả để trình xem nhanh trên iPhone (không tự tính) vẫn hiện số. Không ghi gì vào store / database. Số xuất ra là số thật kể cả khi đang ẩn số tiền.
-- **Đối chiếu danh mục** (nút "Đối chiếu danh mục" cạnh "Nhập nhanh nhiều mã" ở tab Đầu tư, `reconcileModal`, v36). Lý do: người dùng hay quên ghi lần mua / bán / cổ tức, nhất là khi giao dịch nhiều. Thay vì ghi từng lệnh, họ dán danh mục đang giữ trên app chứng khoán / quỹ / sàn (`Mã; Số lượng; Giá vốn TB`, giá vốn không bắt buộc; có câu lệnh AI `RC_AI_PROMPT` để chuyển ảnh chụp thành dòng). Chỉ cho nhóm Cổ phiếu, Quỹ, Crypto (`RC_CHANNELS`).
+- **Đối chiếu danh mục** (tab Đầu tư › nút "Khác" › "Đối chiếu danh mục", `reconcileModal`, v36). Lý do: người dùng hay quên ghi lần mua / bán / cổ tức, nhất là khi giao dịch nhiều. Thay vì ghi từng lệnh, họ dán danh mục đang giữ trên app chứng khoán / quỹ / sàn (`Mã; Số lượng; Giá vốn TB`, giá vốn không bắt buộc; có câu lệnh AI `RC_AI_PROMPT` để chuyển ảnh chụp thành dòng). Chỉ cho nhóm Cổ phiếu, Quỹ, Crypto (`RC_CHANNELS`).
   - `rcParseLines` đọc dòng (cổ phiếu: giá vốn < 1000 thì ×1000). `rcBuildPlan` so với MyFin (tài sản đầu tiên cùng mã trong nhóm, như `biFindAsset`) → mỗi mã là `ok` / `buy` / `sell`. Ô "Đây là toàn bộ nhóm này" (mặc định tắt): mã có trong MyFin mà không có trong danh sách = bán hết.
   - Giá đề xuất: mua thiếu có giá vốn TB → giá sao cho **giá vốn TB trên MyFin bằng giá vốn TB thật** (`(TB thật × SL thật − tổng giá vốn MyFin) / SL thiếu`, chỉ dùng nếu nằm trong 0,2–5 lần TB); mã mới → bằng giá vốn TB; giá tính ra ≤ 5% giá vốn TB (số lượng tăng mà giá vốn TB giảm theo) → đề xuất **CP thưởng giá 0** (crypto: Thưởng / Earn), vì đó gần như chắc là cổ tức bằng cổ phiếu — mỗi dòng có nút đổi Mua / CP thưởng (`rcSetKind`); còn lại → giá thị trường. Cổ tức tiền mặt **không** phát hiện được bằng đối chiếu (tiền nằm ngoài danh mục). Bán thiếu → giá thị trường (không suy ra được giá bán). Người dùng sửa được giá; dòng nào thiếu giá hoặc ngày ghi sớm hơn lần mua thì không cho ghi.
   - Ghi bằng `applyImportRows` (hàm dùng chung với Nhập nhanh, tách ra từ `biSubmit`): mua phí 0% (giá đã tính để khớp), bán dùng ô "Phí + thuế bán" (cổ phiếu 0,13%), thuế CP thưởng như thường. **Không đụng Tiền mặt** (giống Nhập nhanh). Có nút Hoàn tác (`takeUndoSnapshot`). Mọi lần đối chiếu (kể cả khi đã khớp hết) đặt `store.lastReconcileAt` = hôm nay.
@@ -230,7 +231,7 @@ Ba tab: **Nhập nhanh** (bàn phím số ghi thu chi), **Thu chi**, **Đầu t�
 - **Giọng văn** (chủ app yêu cầu): nói thẳng tính năng và cách làm, không khẩu hiệu, không lời văn hoa mỹ.
 - **Màu:** dùng biến CSS + `prefers-color-scheme`, không dùng `light-dark()` (iPhone cũ hơn iOS 17.5 không hiểu).
 - **Mất mạng:** `huong-dan.html` nằm trong `SHELL_FILES`; ảnh được lưu sau lần mở đầu tiên. Trong `sw.js`, trang dự phòng `index.html` không áp dụng cho iframe, để app không bị mở lồng trong chính nó.
-- **Các bản khác:** bản PDF và HTML một file đã gửi chủ app để lưu trữ (22/12/2026); bộ slide 14 trang làm trước đó. **Bản trong repo là bản chính**, các bản kia không tự cập nhật.
+- **Các bản khác:** bản PDF và HTML một file gửi chủ app để lưu trữ (xuất lại theo v42 ngày 22/12/2026); trang hướng dẫn và bộ slide 14 trang trên claude.ai là bản cũ, giao diện trước v42. **Bản trong repo là bản chính**, các bản kia không tự cập nhật.
 
 ## 6. Giá thị trường
 
@@ -273,7 +274,7 @@ Ba tab: **Nhập nhanh** (bàn phím số ghi thu chi), **Thu chi**, **Đầu t�
 
 ## 7. Nhập nhanh (dán / file CSV)
 
-Tab Đầu tư → "Nhập nhanh nhiều mã". Mỗi dòng: `Mã; [Loại]; Số lượng; Giá; Ngày dd/mm/yyyy`.
+Tab Đầu tư → "Khác" → "Nhập nhanh nhiều mã". Mỗi dòng: `Mã; [Loại]; Số lượng; Giá; Ngày dd/mm/yyyy`.
 
 - Loại: bỏ trống hoặc `Mua`; `Bán`; `Cổ tức` (ghi **số tiền thực nhận**); `CP thưởng` (ghi số cổ phiếu).
 - Giá cổ phiếu nhỏ hơn 1000 tự nhân 1000 (người dùng hay gõ "62.7").
@@ -327,7 +328,7 @@ Hàm `pick(ngày)` trong script ở `<head>` chọn **một** mùa theo ngày h�
 - Đã đề xuất nhưng chủ app chưa chọn: 8/3 và 20/10; 30/4 và 2/9.
 - Test chạy `window.__pickSeason` cho **từng ngày từ 2026 đến 2126**.
 - Tết/Trung thu tính bằng thuật toán lịch âm Việt Nam (Hồ Ngọc Đức, múi giờ +7, hàm `LUNAR()`), đúng cho mọi năm; Can Chi tính tự động. Tết 2030 theo lịch Việt là **02/02/2030** (sớm hơn lịch Trung Quốc 1 ngày): đúng, không phải lỗi. Tết luôn rơi khoảng 21/01–20/02 nên 10/01 luôn là trước Tết.
-- Phần tử chỉ hiện trong mùa có class `<mùa>-only`; ngoài mùa bị ẩn. Cả 6 mùa khoảng 15 KB.
+- Phần tử chỉ hiện trong mùa có class `<mùa>-only`; ngoài mùa bị ẩn. Cả 8 mùa khoảng 25 KB. Tháng sinh nhật dùng chung class `bday`, thêm `bday-nu` / `bday-nam` để đổi màu; hình ở logo có class `nu` / `nam`.
 - **Đổi thời gian**: sửa điều kiện trong script chọn mùa. **Gỡ một mùa**: xóa dòng `else if` của mùa đó (muốn sạch hẳn thì xóa luôn phần tử + CSS). **Gỡ tất cả**: xóa khối CSS, script chọn mùa, script điền `seasonGreet` sau `#appSplash`, mọi phần tử `*-only`/`.deco`/`.fx`/`.lantern`/`.bigmoon`/`.bats`/`.balloon`/`.season-greet`.
 - Không cần làm gì hằng năm.
 
