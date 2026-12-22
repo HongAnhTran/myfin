@@ -37,7 +37,15 @@
       --btn-primary-text: #06222E;
       --accent: #7EC4E3;
       --accent-soft: #17323F;
-      --hero-bg: #0F3546;
+      --hero-bg: #14262F;
+      --hero-ink: #EAF3F7;
+      --hero-dim: #97B4C1;
+      --hero-line: #28434F;
+      --hero-chip: #22404D;
+      --hero-chip-ink: #B9D3DD;
+      --hero-bar: #7EB6CC;
+      --hero-pos: #7CC9AE;
+      --hero-neg: #E3A0A0;
       --btn-ghost-bg: #18181B;
       --btn-ghost-hover: #27272A;
       --positive: #34D399;
@@ -58,7 +66,15 @@
       --btn-primary-text: #FFFFFF;
       --accent: #00668D;
       --accent-soft: #E1EFF5;
-      --hero-bg: #0B3E55;
+      --hero-bg: #EAF2F6;
+      --hero-ink: #12313F;
+      --hero-dim: #557382;
+      --hero-line: #CFE0E8;
+      --hero-chip: #D9E8EE;
+      --hero-chip-ink: #2F5A6C;
+      --hero-bar: #3F87A3;
+      --hero-pos: #2A745E;
+      --hero-neg: #B04B46;
       --btn-ghost-bg: #F4F4F5;
       --btn-ghost-hover: #E4E4E7;
       --positive: #047857;
@@ -231,16 +247,17 @@
     .hdr-logo .deco.bday-only{width:16px;left:-5px;top:-12px;rotate:-24deg}
     .hdr-logo .deco.tet-only,.hdr-logo .deco.trungthu-only,.hdr-logo .deco.valentine-only{width:16px;right:-6px;top:-6px}
     .hdr-logo .deco.halloween-only{width:18px;right:-7px;top:-7px}
-    /* ===== Thẻ tổng nền đậm (đầu tab Đầu tư, Thu chi). Luôn nền tối nên màu chữ cố định cho cả Sáng / Tối ===== */
-    .hero{background:var(--hero-bg);color:#fff;border-radius:20px;padding:18px}
-    .hero .text-muted-label,.hero .text-dim{color:#A9CBDB}
-    .hero .text-positive{color:#6EE7B7}
-    .hero .text-negative{color:#FDA4AF}
+    /* ===== Thẻ tổng (đầu tab Đầu tư, Thu chi): nền xanh rất nhạt, chữ đậm, ít màu. Chủ app thấy nền đậm + chữ nhiều màu gây mỏi mắt ===== */
+    .hero{background:var(--hero-bg);color:var(--hero-ink);border-radius:20px;padding:18px}
+    .hero .text-muted-label,.hero .text-dim{color:var(--hero-dim)}
+    .hero .text-positive{color:var(--hero-pos)}
+    .hero .text-negative{color:var(--hero-neg)}
     .hero-big{font-size:clamp(24px,8.4vw,33px);font-weight:800;letter-spacing:-.02em;line-height:1.15;white-space:nowrap}
-    .hero-line{border-top:1px solid rgba(255,255,255,.15)}
-    .hero-box{background:rgba(255,255,255,.09);border-radius:12px;padding:10px 12px}
-    .hero-btn{height:42px;border-radius:12px;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;background:rgba(255,255,255,.14);color:#fff}
-    .hero-btn.main{background:#fff;color:#0B3E55}
+    .hero-line{border-top:1px solid var(--hero-line)}
+    .hero-box+.hero-box{border-left:1px solid var(--hero-line);padding-left:14px}
+    .hero-chip{background:var(--hero-chip);color:var(--hero-chip-ink);border-radius:8px;padding:3px 8px}
+    .hero-btn{height:42px;border-radius:12px;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--hero-line);color:var(--hero-chip-ink)}
+    .hero-btn.main{background:var(--btn-primary-bg);border-color:transparent;color:var(--btn-primary-text)}
     /* Thanh tab dưới cùng: tab đang mở tô màu nhấn, có vạch ở trên */
     nav.fixed .btn-primary{background:transparent;color:var(--accent);box-shadow:inset 0 3px 0 var(--accent);border-radius:0}
     /* Biểu tượng nhóm có nền màu của nhóm */
@@ -622,13 +639,13 @@ function LUNAR(){
         <div class="hero">
           <div class="flex items-center justify-between gap-2">
             <span class="text-xs text-muted-label truncate">Còn lại · <span id="cfPeriodTitle">--</span></span>
-            <span id="cfSavingsBadge" class="text-[11px] font-bold tabular-nums shrink-0" style="background:rgba(255,255,255,.14);border-radius:8px;padding:3px 8px">
+            <span id="cfSavingsBadge" class="hero-chip text-[11px] font-bold tabular-nums shrink-0">
               Tiết kiệm được: 0%
             </span>
           </div>
           <div id="cfNetCashflow" class="hero-big tabular-nums" style="margin-top:2px">0 ₫</div>
 
-          <div class="grid grid-cols-2 gap-2.5" style="margin-top:14px">
+          <div class="hero-line grid grid-cols-2 gap-2.5" style="margin-top:14px;padding-top:14px">
             <div class="hero-box">
               <div class="text-[11px] text-muted-label">Tổng thu</div>
               <div id="cfTotalIncome" class="text-sm font-extrabold text-positive tabular-nums mt-0.5">0 ₫</div>
@@ -644,8 +661,8 @@ function LUNAR(){
               <span id="cfBudgetLabel" class="text-muted-label">Ngân sách: 15,000,000 ₫</span>
               <span id="cfBudgetPct" class="font-bold tabular-nums">0%</span>
             </div>
-            <div class="w-full rounded-full overflow-hidden" style="height:8px;background:rgba(255,255,255,.15)">
-              <div id="cfBudgetBar" class="h-full rounded-full transition-all" style="width: 0%; background-color: #7EC4E3;"></div>
+            <div class="w-full rounded-full overflow-hidden" style="height:6px;background:var(--hero-chip)">
+              <div id="cfBudgetBar" class="h-full rounded-full transition-all" style="width: 0%; background-color: var(--hero-bar);"></div>
             </div>
           </div>
 
@@ -5066,7 +5083,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         document.getElementById('cfBudgetPct').textContent = `${pct.toFixed(0)}%`;
         const bar = document.getElementById('cfBudgetBar');
         bar.style.width = `${Math.min(100, pct)}%`;
-        bar.style.backgroundColor = pct > 100 ? '#FB7185' : '#7EC4E3';
+        bar.style.backgroundColor = pct > 100 ? 'var(--negative)' : 'var(--hero-bar)';
       } else {
         budgetBox.classList.add('hidden');
       }
