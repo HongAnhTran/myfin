@@ -755,15 +755,6 @@ function LUNAR(){
           </div>
         </div>
 
-        <!-- 3 khoản gần nhất, chạm để sửa (renderCfRecent) -->
-        <div id="cfRecentCard" class="hidden surface-card rounded-2xl" style="padding:14px 16px 6px">
-          <div class="flex items-center justify-between gap-2">
-            <h2 class="text-xs font-bold">Gần đây</h2>
-            <button type="button" onclick="scrollToCfList()" class="text-xs font-bold" style="color:var(--accent);padding:4px 0">Xem tất cả</button>
-          </div>
-          <div id="cfRecentList"></div>
-        </div>
-
         <!-- Expense Breakdown by 6 Categories (Amount + %) -->
         <div class="surface-card rounded-2xl p-4 space-y-3">
           <div class="flex items-center justify-between gap-2">
@@ -5144,39 +5135,6 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
     };
     const catIconHtml = (c, small = false) => `<span class="cat-ic${small ? ' sm' : ''}" style="background-color:${catColor(c)}" aria-hidden="true">${ICONS[c.icon] || ICONS.cat_khac}</span>`;
 
-    // 3 khoản gần nhất tính tới hôm nay. Chỉ hiện khi đang xem kỳ có tháng này và không lọc / tìm kiếm.
-    function renderCfRecent() {
-      const card = document.getElementById('cfRecentCard');
-      const today = getRealTodayISO();
-      const [y, m] = today.split('-').map(Number);
-      const searching = document.getElementById('cfSearchInput').value.trim() !== '';
-      const plain = cfTypeFilter === 'all' && cfCategoryFilter === 'all' && !cfPurpose && !searching;
-      const list = plain && cfYear === y && cfSelectedMonths.has(m)
-        ? store.transactions.map((t, i) => ({ t, i })).filter((x) => x.t.date && x.t.date <= today)
-          .sort((a, b) => b.t.date.localeCompare(a.t.date) || String(b.t.hour || '').localeCompare(String(a.t.hour || '')) || a.i - b.i).slice(0, 3).map((x) => x.t)
-        : [];
-      card.classList.toggle('hidden', !list.length);
-      document.getElementById('cfRecentList').innerHTML = list.map((t, i) => {
-        const meta = getCategoryMeta(t.type, t.category);
-        return `
-          <div class="flex items-center gap-2.5" style="padding:9px 0;${i ? 'border-top:1px solid var(--border-hairline)' : ''}">
-            <button type="button" onclick="openEditTxModal('${t.id}')" class="flex-1 min-w-0 flex items-center gap-2.5 text-left">
-              ${catIconHtml(meta)}
-              <span class="flex-1 min-w-0">
-                <span class="text-xs font-semibold truncate block">${escapeHtml(t.note)}</span>
-                <span class="text-[10px] text-muted-label block">${t.date === today ? 'Hôm nay' : formatDateDMY(t.date).slice(0, 5)} • ${escapeHtml(meta.name)}</span>
-              </span>
-              <span class="text-xs font-bold tabular-nums shrink-0 ${getTxAmountColorClass(t)}">${formatTxSignedVND(t)}</span>
-            </button>
-          </div>`;
-      }).join('');
-    }
-
-    function scrollToCfList() {
-      const top = document.getElementById('cfSearchInput').getBoundingClientRect().top + window.scrollY - 130;   // chừa thanh trên cùng và hàng Tất cả / Thu / Chi
-      window.scrollTo({ top, behavior: 'smooth' });
-    }
-
     function renderCashflowTab() {
       populateCashflowYearSelect();
 
@@ -5253,7 +5211,6 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         budgetBox.classList.add('hidden');
       }
 
-      renderCfRecent();
 
       const breakdownEl = document.getElementById('cfExpenseBreakdown');
       const catRows = store.expenseCategories.map((c) => ({

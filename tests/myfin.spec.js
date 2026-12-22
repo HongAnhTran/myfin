@@ -2449,26 +2449,6 @@ test.describe('Giao diện mới (v42)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Thu chi: khung Gần đây có 3 khoản mới nhất tới hôm nay, chạm thì mở sửa; ẩn khi lọc hoặc xem kỳ khác', async ({ page }) => {
-    await openApp(page);
-    await page.evaluate(DATE_HELPER);
-    const r = await page.evaluate(() => {
-      const t = (id, n, note, category = 'an_uong', type = 'expense') => ({ id, date: __d(n), hour: '08h', type, category, amount: 35000, note });
-      store.autoSyncCash = false; store.categoryBudgets = {};
-      store.transactions = [t('mai', -1, 'Ngày mai'), t('a', 0, 'Cà phê'), t('b', 0, 'Cổ tức', 'dau_tu', 'income'), t('c', 40, 'Cũ'), t('d', 90, 'Rất cũ')];
-      switchTab('cashflow'); selectSingleCurrentMonth();
-      const names = () => [...document.querySelectorAll('#cfRecentList .truncate')].map((e) => e.textContent);
-      const shown = () => !document.getElementById('cfRecentCard').classList.contains('hidden');
-      const out = { names: names() };
-      document.querySelector('#cfRecentList button').click();
-      out.edit = document.getElementById('editTxId').value; closeModal('editTxModal'); out.n = store.transactions.length;
-      setCfTypeFilter('expense'); out.filtered = shown(); resetCfFilters();
-      out.back = shown(); shiftCfPeriod(-1); out.otherMonth = shown();
-      return out;
-    });
-    expect(r).toEqual({ names: ['Cà phê', 'Cổ tức', 'Cũ'], edit: 'a', n: 5, filtered: false, back: true, otherMonth: false });
-  });
-
   test('màn hẹp 320px, số hàng tỷ: không tràn ngang ở cả ba tab, sáng và tối', async ({ page }) => {
     await openApp(page);
     await page.setViewportSize({ width: 320, height: 640 });
