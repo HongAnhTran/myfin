@@ -372,16 +372,20 @@ test.describe('Hoàn tác lần bán', () => {
 test.describe('Tự sao lưu trên máy', () => {
   test('lưu bản sao trước khi app tính lại dữ liệu; không lưu trùng; tối đa 3 bản', async ({ page }) => {
     await openApp(page);
-    const r = await page.evaluate(() => {
+    const r = await page.evaluate(async () => {
       const raw = { assets: [{ id: 'A', name: 'FPT', channel: 'co_phieu', unit: 'CP', lots: [] }], salesHistory: [], transactions: [], wealthHistory: [] };
       migrateStoreIfNeeded(JSON.parse(JSON.stringify(raw)));
       migrateStoreIfNeeded(JSON.parse(JSON.stringify(raw)));
-      const one = readAutoBackups();
+      await backupQueue;
+      const one = readAutoBackups().slice();
+      const oneJson = await readAutoBackupJson(0);
       const migrated = migrateStoreIfNeeded(JSON.parse(JSON.stringify(raw)));
       migrateStoreIfNeeded(JSON.parse(JSON.stringify(migrated)));     // đã cập nhật rồi → không sao lưu
+      await backupQueue;
       const stillOne = readAutoBackups().length;
       for (let i = 0; i < 5; i++) saveAutoBackup({ ...raw, transactions: [{ id: 't' + i }] }, 'x' + i);
-      return { n1: one.length, reason: one[0].reason, data: JSON.parse(one[0].json).assets[0].id, stillOne, max: readAutoBackups().length, newest: readAutoBackups()[0].reason };
+      await backupQueue;
+      return { n1: one.length, reason: one[0].reason, data: JSON.parse(oneJson).assets[0].id, stillOne, max: readAutoBackups().length, newest: readAutoBackups()[0].reason };
     });
     expect(r.n1).toBe(1);
     expect(r.reason).toMatch(/cập nhật cách tính/);
@@ -404,10 +408,12 @@ test.describe('Tự sao lưu trên máy', () => {
       await biSubmit();
       await new Promise((res) => setTimeout(res, 100));
       document.getElementById('confirmOkBtn')?.onclick && !document.getElementById('confirmModal').classList.contains('hidden') && document.getElementById('confirmOkBtn').onclick();
+      await backupQueue;
       const afterReplace = readAutoBackups().map((b) => b.reason);
       promptClearAllData();
       document.getElementById('confirmOkBtn').onclick();
       openSettingsModal();
+      await backupQueue;
       return { afterReplace, all: readAutoBackups().map((b) => b.reason), listed: document.querySelectorAll('#autoBackupList button').length };
     });
     expect(r.afterReplace.join('|')).toMatch(/thay toàn bộ nhóm/);
@@ -929,12 +935,15 @@ const FAKE_FB = {
     const deny = (path, write) => { const v = parseVault(path); if (v) return !canVault(v.uid, write) || (srv.mainOnly && v.id && v.id !== 'main_state'); return false; };
     const permErr = () => Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
     const docSnap = (path) => { const d = getRaw(path); return { id: path.split('/').pop(), exists: () => !!d, data: () => d && { ...d }, metadata: { hasPendingWrites: false } }; };
-    const colSnap = (path) => {
+    const colSnap = (path, w) => {
       const v = parseVault(path);
       const ids = v ? Object.keys(srv.vaults[v.uid] || {}) : Object.keys(srv.paths).filter((k) => k.startsWith(path + '/') && !k.slice(path.length + 1).includes('/')).map((k) => k.slice(path.length + 1));
-      return { metadata: { hasPendingWrites: false }, docs: ids.map((id) => docSnap(path + '/' + id)) };
+      let docs = ids.map((id) => docSnap(path + '/' + id));
+      if (w) docs = docs.filter((d) => typeof d.data()[w[0]] === 'string' && d.data()[w[0]] > w[2]);
+      if (v) (srv.sent = srv.sent || []).push(docs.map((d) => d.id).sort());   // các phần đã gửi về máy ở mỗi lần nghe
+      return { metadata: { hasPendingWrites: false, fromCache: false }, docs };
     };
-    const fire = (l) => { if (deny(l.path, false)) { l.err && l.err(permErr()); return; } l.cb(l.col ? colSnap(l.path) : docSnap(l.path)); };
+    const fire = (l) => { if (deny(l.path, false)) { l.err && l.err(permErr()); return; } l.cb(l.col ? colSnap(l.path, l.where) : docSnap(l.path)); };
     const notify = () => srv.listeners.slice().forEach(fire);
     window.__cloudNotify = notify;
     export class Timestamp { constructor(ms){ this.ms = ms; } toMillis(){ return this.ms; } toDate(){ return new Date(this.ms); } static fromDate(d){ return new Timestamp(d.getTime()); } static now(){ return new Timestamp(Date.now()); } }
@@ -949,10 +958,14 @@ const FAKE_FB = {
       return { set(r, d){ ops.push(['set', r, d]); }, delete(r){ ops.push(['del', r]); },
         async commit(){ if (ops.some((o) => deny(o[1].path, true))) throw permErr(); ops.forEach((o) => (o[0] === 'set' ? setRaw(o[1].path, { ...o[2] }) : delRaw(o[1].path))); srv.writes++; setTimeout(notify, 0); } };
     }
-    export function onSnapshot(r, cb, errCb){
+    export function where(f, op, v){ return [f, op, v]; }
+    export function query(c, w){ return { ...c, where: w }; }
+    export function onSnapshot(r, a1, a2, a3){
+      const [cb, errCb] = typeof a1 === 'function' ? [a1, a2] : [a2, a3];
+      if (srv.tempEmpty && r.col) setTimeout(() => cb({ metadata: { hasPendingWrites: false, fromCache: true }, docs: [] }), 0);
       if (r.col && srv.mainOnly && parseVault(r.path)) { setTimeout(() => errCb && errCb(permErr()), 0); return () => {}; }
-      const l = { col: !!r.col, path: r.path, cb, err: errCb };
-      srv.listeners.push(l); setTimeout(() => fire(l), 0);
+      const l = { col: !!r.col, path: r.path, where: r.where, cb, err: errCb };
+      srv.listeners.push(l); setTimeout(() => fire(l), srv.tempEmpty ? 1500 : 0);
       return () => { srv.listeners = srv.listeners.filter((x) => x !== l); };
     }
     export async function runTransaction(db, fn){
@@ -1036,7 +1049,7 @@ test.describe('Đồng bộ Cloud nhiều thiết bị', () => {
     await page.evaluate(() => { store.transactions[0].note = 'máy cũ'; persistStore(); flushCloudPush(); });
     await page.waitForFunction(() => store.transactions[0].note === 'máy khác');
     expect(await cloudNote(page)).toBe('máy khác');
-    const backups = await page.evaluate(() => readAutoBackups().map((b) => [b.reason, JSON.parse(b.json).transactions[0].note]));
+    const backups = await page.evaluate(() => (async () => { await backupQueue; return Promise.all(readAutoBackups().map(async (b, i) => [b.reason, JSON.parse(await readAutoBackupJson(i)).transactions[0].note])); })());
     expect(backups[0]).toEqual(['Thay đổi trên máy này (bị thiết bị khác lưu đè)', 'máy cũ']);
   });
 
@@ -1066,7 +1079,7 @@ test.describe('Đồng bộ Cloud nhiều thiết bị', () => {
     await openAppWithCloud(page, { cloudData: mkData('cloud mới'), localData: mkData('sửa lúc mất mạng'), base: { uid: 'u1', at: '2025-12-01T00:00:00.000Z' }, dirty: true });
     await page.waitForFunction(() => store.transactions[0] && store.transactions[0].note === 'cloud mới');
     expect(await cloudNote(page)).toBe('cloud mới');
-    const r = await page.evaluate(() => JSON.parse(readAutoBackups().find((b) => /thiết bị khác/.test(b.reason)).json).transactions[0].note);
+    const r = await page.evaluate(async () => { await backupQueue; return JSON.parse(await readAutoBackupJson(readAutoBackups().findIndex((b) => /thiết bị khác/.test(b.reason)))).transactions[0].note; });
     expect(r).toBe('sửa lúc mất mạng');
   });
 
@@ -2086,5 +2099,215 @@ test.describe('Hướng dẫn sử dụng trong app (v39)', () => {
     expect(ext).toEqual([]);
     const sw = await (await page.request.get('/sw.js')).text();
     expect(sw).toContain("'./huong-dan.html'");
+  });
+});
+
+// ==================== v40: dữ liệu lớn, chỉ tải phần thay đổi, mạng yếu ====================
+test.describe('Dùng lâu dài (v40)', () => {
+  const uid = 'u1';
+  const T0 = '2026-01-01T00:00:00.000Z';
+  const ago = (days) => new Date(Date.now() - days * 86400000).toISOString();
+  // Mở lại app nhưng giữ nguyên "Cloud" giả
+  const reopen = async (page) => {
+    await page.evaluate(() => sessionStorage.setItem('__c', JSON.stringify({ docs: window.__cloud.docs, writes: 0 })));
+    await page.reload();
+    await page.waitForFunction(() => typeof store === 'object' && typeof window.pushMyFinCloudVault === 'function');
+    await page.evaluate(() => { autoPriceBusy = true; });
+  };
+  const keepCloud = (page) => page.addInitScript(() => {
+    const c = sessionStorage.getItem('__c');
+    if (c) { window.__fakeUser = { uid: 'u1', email: 'a@b.c', isAnonymous: false }; window.__cloud = JSON.parse(c); }
+  });
+  const fillLocalStorage = () => {
+    const pad = (n) => { let i = 0; try { for (;;) localStorage.setItem(`zz_${n}_${i++}`, 'x'.repeat(n)); } catch (_) {} };
+    pad(200000); pad(2000); pad(20); pad(1);
+  };
+  const notes = (page) => page.evaluate(() => store.transactions.map((t) => t.note).sort());
+  const add = (page, note, id) => page.evaluate(([note, id]) => {
+    store.transactions.push({ id, date: '2026-12-20', type: 'expense', category: 'khac', amount: 5000, note });
+    persistStore();
+  }, [note, id]);
+
+  test('bộ nhớ localStorage đầy: dữ liệu tự chuyển sang vùng nhớ lớn, mở lại (kể cả mất mạng) vẫn đủ', async ({ page }) => {
+    const errors = await openApp(page);
+    await page.evaluate(fillLocalStorage);
+    await add(page, 'khoản A', 'tx_1796000000001_aa');
+    await page.waitForFunction(async () => { const v = await LocalBig.get('vault'); return v && v.json.includes('khoản A'); });
+    expect(await page.evaluate(() => [localStorage.getItem('myfin_vault_idb_v1'), localStorage.getItem('myfin_local_vault_v2')])).toEqual(['1', null]);
+    await add(page, 'khoản B', 'tx_1796000000002_aa');
+    await page.waitForFunction(async () => (await LocalBig.get('vault')).json.includes('khoản B'));
+    await page.reload();
+    await page.waitForFunction(() => store.transactions.some((t) => t.note === 'khoản B'));
+    expect(await notes(page)).toEqual(['khoản A', 'khoản B']);
+    expect(await page.evaluate(() => JSON.stringify(store).includes('_seq'))).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test('10 năm, 10 khoản mỗi ngày (36,500 khoản): lưu, mở lại đủ khoản', async ({ page }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      const out = []; const d0 = new Date(2026, 11, 22); let n = 0;
+      for (let d = 0; d < 3650; d++) {
+        const x = new Date(d0); x.setDate(x.getDate() - d);
+        const ds = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+        for (let k = 0; k < 10; k++) out.push({ id: `tx_${1796000000000 + n++}_ab`, date: ds, hour: '08h', type: 'expense', category: 'khac', amount: 35000 + k, note: 'Cà phê sáng ' + (n % 97) });
+      }
+      store.transactions = out; persistStore();
+    });
+    await page.waitForFunction(async () => { const v = await LocalBig.get('vault'); return v && v.json.length > 3e6 && !localStorage.getItem('myfin_local_vault_v2'); });
+    await page.reload();
+    await page.waitForFunction(() => store.transactions.length === 36500);
+  });
+
+  test('bản trên máy cũ hơn lần đồng bộ gần nhất (lần lưu trước bị lỗi): không bao giờ đè lên Cloud', async ({ page }) => {
+    await keepCloud(page);
+    await openAppWithCloud(page, { cloudData: mkData('gốc') });
+    await waitCloudNote(page, 'gốc');
+    // Mọi cách lưu trên máy đều hỏng: localStorage đầy và IndexedDB không ghi được
+    await page.evaluate(() => { LocalBig.write = async () => { throw new Error('đầy'); }; const o = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'myfin_local_vault_v2') throw new Error('đầy'); return o.call(this, k, v); }; });
+    await add(page, 'khoản A', 'tx_1796000000001_aa');
+    await page.waitForFunction(() => Object.values(window.__cloud.docs).some((d) => d.serialized.includes('khoản A')));
+    await expect(page.locator('#toastSlot')).toContainText('Không lưu được trên máy này');
+    await page.waitForTimeout(300);
+    // Ghi thêm rồi đóng app trước khi kịp đẩy lên Cloud
+    await page.evaluate(() => { window.pushMyFinCloudVault = () => {}; });
+    await add(page, 'khoản B', 'tx_1796000000002_aa');
+    expect(await page.evaluate(() => localStorage.getItem('myfin_sync_dirty_v1'))).toBe('1');
+    await reopen(page);
+    await page.waitForFunction(() => store.transactions.some((t) => t.note === 'khoản A'));
+    await page.waitForTimeout(1500);
+    expect((await cloudTxs(page)).map((t) => t.note).sort()).toEqual(['gốc', 'khoản A']);
+  });
+
+  test('sửa lúc mất mạng vẫn được đẩy lên khi mở lại (bản trên máy mới hơn mốc đồng bộ), kể cả khi dữ liệu ở vùng nhớ lớn', async ({ page }) => {
+    await keepCloud(page);
+    await openAppWithCloud(page, { cloudData: mkData('gốc') });
+    await waitCloudNote(page, 'gốc');
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { vaultLocalMax = 0; window.pushMyFinCloudVault = () => {}; });
+    await add(page, 'ghi lúc mất mạng', 'tx_1796000000003_aa');
+    await page.waitForFunction(async () => { const v = await LocalBig.get('vault'); return v && v.json.includes('ghi lúc mất mạng'); });
+    await reopen(page);
+    await page.waitForFunction(() => Object.values(window.__cloud.docs).some((d) => d.serialized.includes('ghi lúc mất mạng')));
+    expect(await notes(page)).toEqual(['ghi lúc mất mạng', 'gốc']);
+  });
+
+  const yearDocs = () => {
+    const docs = { main_state: { serialized: JSON.stringify({ ...FLAGS, assets: [], salesHistory: [], transactions: [], txSplit: 1 }), updatedAt: ago(1) } };
+    for (let y = 2017; y <= 2026; y++) docs['tx_' + y] = { serialized: JSON.stringify([mkTx('năm ' + y, `${y}-05-01`, `tx_17${y}0000000_ab`)]), updatedAt: y === 2026 ? ago(1) : ago(40 + 2026 - y) };
+    return docs;
+  };
+
+  test('mở lại app chỉ tải phần có thay đổi; vẫn đủ mọi năm; thiết bị khác sửa năm cũ thì vẫn nhận được', async ({ page }) => {
+    await keepCloud(page);
+    await openAppWithCloud(page, { cloudDocs: yearDocs() });
+    await page.waitForFunction(() => store.transactions.length === 10);
+    expect((await page.evaluate(() => window.__cloud.sent[0])).length).toBe(11);          // lần đầu: tải hết
+    await page.waitForFunction(async () => Boolean(await LocalBig.get('cloudMeta')));
+    await reopen(page);
+    await page.waitForFunction(() => window.__cloud.sent && window.__cloud.sent.length > 0);
+    expect(await page.evaluate(() => window.__cloud.sent[0])).toEqual(['main_state', 'tx_2026']);
+    await page.waitForTimeout(300);
+    expect((await notes(page)).length).toBe(10);
+    // Thiết bị khác sửa khoản năm 2018 trong lúc app đóng
+    await page.evaluate(() => { window.__cloud.docs.tx_2018 = { serialized: JSON.stringify([{ id: 'tx_1720180000000_ab', date: '2018-05-01', type: 'expense', category: 'khac', amount: 1000, note: 'sửa 2018' }]), updatedAt: new Date().toISOString() }; });
+    await reopen(page);
+    await page.waitForFunction(() => store.transactions.some((t) => t.note === 'sửa 2018'));
+    expect(await page.evaluate(() => window.__cloud.sent[0])).toEqual(['main_state', 'tx_2018', 'tx_2026']);
+    expect((await notes(page)).length).toBe(10);
+    // Máy này sửa một khoản năm 2019: chỉ ghi đúng phần đó, không đụng các năm khác
+    const edit = async (from, to) => {
+      await page.evaluate(([from, to]) => { store.transactions.find((t) => t.note === from).note = to; persistStore(); flushCloudPush(); }, [from, to]);
+      await page.waitForFunction((to) => window.__cloud.docs.tx_2019.serialized.includes(to), to);
+    };
+    await edit('năm 2019', 'lần đầu');   // lần lưu đầu: app bổ sung trường cho dữ liệu kiểu cũ ở mọi năm
+    const before = await page.evaluate(() => JSON.stringify(window.__cloud.docs.tx_2020));
+    await edit('lần đầu', 'sửa 2019');
+    expect(await page.evaluate(() => JSON.stringify(window.__cloud.docs.tx_2020))).toBe(before);
+  });
+
+  test('bản sao trên máy quá 30 ngày hoặc thiếu một phần: tải lại toàn bộ; của tài khoản khác thì không dùng', async ({ page }) => {
+    await keepCloud(page);
+    await openAppWithCloud(page, { cloudDocs: yearDocs() });
+    await page.waitForFunction(async () => Boolean(await LocalBig.get('cloudMeta')));
+    const firstSent = async (change) => {
+      await page.evaluate(change);
+      await reopen(page);
+      await page.waitForFunction(() => window.__cloud.sent && store.transactions.length === 10);
+      const n = await page.evaluate(() => window.__cloud.sent[0].length);
+      await page.waitForTimeout(300);
+      return n;
+    };
+    expect(await firstSent(async () => { const m = await LocalBig.get('cloudMeta'); m.fullAt = Date.now() - 31 * 86400000; await LocalBig.write({ cloudMeta: m }); })).toBe(11);
+    expect(await firstSent(async () => { await LocalBig.write({}, ['cloud:tx_2020']); })).toBe(11);
+    expect(await firstSent(async () => { const m = await LocalBig.get('cloudMeta'); m.uid = 'nguoi_khac'; await LocalBig.write({ cloudMeta: m }); })).toBe(11);
+    expect(await firstSent(async () => {})).toBe(2);
+  });
+
+  test('chưa nối được máy chủ (Firebase báo tạm là trống): không coi là Cloud trống, không báo xung đột oan', async ({ page }) => {
+    await page.addInitScript(() => { const t = setInterval(() => { if (window.__cloud) { window.__cloud.tempEmpty = true; clearInterval(t); } }, 0); });
+    await openAppWithCloud(page, { cloudData: mkData('cloud'), localData: mkData('sửa lúc mất mạng'), base: { uid, at: T0 }, dirty: true });
+    await page.evaluate(() => { window.__cloud.tempEmpty = true; });
+    await waitCloudNote(page, 'sửa lúc mất mạng');
+    expect(await page.evaluate(async () => { await backupQueue; return readAutoBackups().filter((b) => /thiết bị khác/.test(b.reason)).length; })).toBe(0);
+  });
+
+  test('bản tự sao lưu kiểu cũ trong localStorage được chuyển sang vùng nhớ lớn, tải về vẫn được', async ({ page }) => {
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('__inited')) return;
+      sessionStorage.setItem('__inited', '1');
+      localStorage.setItem('myfin_auto_backups_v1', JSON.stringify([{ at: '2026-12-01T01:00:00.000Z', reason: 'bản cũ', json: '{"transactions":[{"id":"t1","note":"cũ"}]}' }]));
+    });
+    await page.route('**/*', (r) => (r.request().url().startsWith('http://localhost:8765/') ? r.continue() : r.abort()));
+    await page.goto('/index.html');
+    const r = await page.evaluate(async () => { await backupQueue; return { ls: localStorage.getItem('myfin_auto_backups_v1'), list: readAutoBackups().map((b) => b.reason), json: await readAutoBackupJson(0) }; });
+    expect(r).toEqual({ ls: null, list: ['bản cũ'], json: '{"transactions":[{"id":"t1","note":"cũ"}]}' });
+    await page.evaluate(() => openSettingsModal());
+    const dl = page.waitForEvent('download');
+    await page.click('#autoBackupList button');
+    expect((await dl).suggestedFilename()).toBe('MyFin_TuSaoLuu_2026-12-01.json');
+  });
+
+  test('đăng xuất xóa sạch cả vùng nhớ lớn (dữ liệu, bản sao Cloud, bản tự sao lưu)', async ({ page }) => {
+    await openAppWithCloud(page, { cloudDocs: yearDocs() });
+    await page.waitForFunction(async () => Boolean(await LocalBig.get('cloudMeta')));
+    await page.evaluate(() => { vaultLocalMax = 0; saveAutoBackup(store, 'thử'); });
+    await add(page, 'bí mật', 'tx_1796000000004_aa');
+    await page.waitForFunction(async () => { const v = await LocalBig.get('vault'); return v && v.json.includes('bí mật'); });
+    await page.evaluate(() => handleEmailSignOut());
+    const left = await page.evaluate(async () => {
+      await backupQueue; await new Promise((r) => setTimeout(r, 300));
+      const db = await new Promise((r) => { const q = indexedDB.open('myfin', 1); q.onsuccess = () => r(q.result); });
+      const keys = await new Promise((r) => { const q = db.transaction('kv').objectStore('kv').getAllKeys(); q.onsuccess = () => r(q.result); });
+      return { keys, ls: ['myfin_local_vault_v2', 'myfin_vault_idb_v1', 'myfin_auto_backups_v1'].filter((k) => (localStorage.getItem(k) || '0') !== '0') };
+    });
+    expect(left).toEqual({ keys: [], ls: [] });
+  });
+
+  test('service worker: mạng nhanh dùng bản mới; mạng treo quá 3 giây dùng bản đã lưu và vẫn cập nhật ở phía sau; mất mạng dùng bản đã lưu', async () => {
+    const vm = require('vm');
+    const code = require('fs').readFileSync(require('path').join(__dirname, '..', 'sw.js'), 'utf8');
+    const run = async (net, { cached = 'cũ', url = 'https://x.test/index.html' } = {}) => {
+      const saved = new Map(cached ? [[url, cached]] : []);
+      const h = {}; const waits = []; const timers = [];
+      const caches = { open: async () => ({ put: async (r, res) => { saved.set(r.url, res.body); }, addAll: async () => {} }), match: async (r) => (saved.has(r.url) ? { body: saved.get(r.url) } : undefined), keys: async () => [] };
+      const self = { location: { origin: 'https://x.test' }, addEventListener: (n, f) => { h[n] = f; }, skipWaiting() {}, clients: { claim() {} } };
+      vm.runInNewContext(code, { self, caches, URL, Promise, setTimeout: (f, ms, v) => { timers.push([f, ms, v]); }, Response: { error: () => ({ body: 'lỗi' }) },
+        fetch: () => net().then((b) => ({ ok: true, body: b, clone() { return { body: b }; } })) });
+      let out;
+      h.fetch({ request: { method: 'GET', url, mode: 'navigate', destination: 'document' }, respondWith: (p) => { out = p; }, waitUntil: (p) => waits.push(p) });
+      return { out, waits, saved, url, fireTimer: () => timers.forEach(([f, ms, v]) => { expect(ms).toBe(3000); f(v); }) };
+    };
+    let r = await run(async () => 'mới');
+    expect((await r.out).body).toBe('mới');
+    await Promise.all(r.waits); expect(r.saved.get(r.url)).toBe('mới');
+    let release; r = await run(() => new Promise((res) => { release = res; }));
+    r.fireTimer();
+    expect((await r.out).body).toBe('cũ');
+    release('mới'); await Promise.all(r.waits); expect(r.saved.get(r.url)).toBe('mới');
+    r = await run(() => new Promise((res) => { release = res; }), { cached: null });
+    r.fireTimer(); release('mới'); expect((await r.out).body).toBe('mới');       // chưa có bản lưu thì vẫn chờ mạng
+    r = await run(() => Promise.reject(new Error('mất mạng')));
+    expect((await r.out).body).toBe('cũ');
   });
 });

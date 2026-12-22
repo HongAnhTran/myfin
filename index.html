@@ -2964,8 +2964,83 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
     const AUTO_BACKUP_MAX = 3;
     const DATA_MIGRATION_FLAGS = [['costMethod', 'avg_v1'], ['bonusTaxMethod', 'on_sell_v1']];
 
-    function readAutoBackups() {
-      try { const v = JSON.parse(localStorage.getItem(AUTO_BACKUP_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (_) { return []; }
+    // IndexedDB: vùng nhớ lớn của trình duyệt (localStorage chỉ khoảng 5 MB cho mọi thứ). Một kho 'kv' duy nhất, các khóa:
+    //   'vault'                    dữ liệu chính khi không còn vừa localStorage: { seq, json }
+    //   'backups', 'backup:<id>'   danh sách và nội dung các bản tự sao lưu
+    //   'cloudMeta', 'cloud:<id>'  bản sao các phần trên Cloud, để lần mở sau chỉ tải phần có thay đổi
+    const LocalBig = (() => {
+      let dbp = null;
+      const openOnce = () => new Promise((res, rej) => {
+        if (!window.indexedDB) { rej(new Error('Không có IndexedDB')); return; }
+        const timer = setTimeout(() => rej(new Error('IndexedDB không trả lời')), 4000);
+        const rq = indexedDB.open('myfin', 1);
+        rq.onupgradeneeded = () => { rq.result.createObjectStore('kv'); };
+        rq.onerror = () => { clearTimeout(timer); rej(rq.error); };
+        rq.onsuccess = () => {
+          clearTimeout(timer);
+          const db = rq.result;
+          db.onversionchange = () => { db.close(); dbp = null; };
+          db.onclose = () => { dbp = null; };
+          res(db);
+        };
+      });
+      const open = () => {
+        if (!dbp) { dbp = openOnce().catch(() => openOnce()); dbp.catch(() => { dbp = null; }); }
+        return dbp;
+      };
+      // Chỉ báo xong khi giao dịch đã ghi hẳn (oncomplete)
+      const run = async (mode, fn) => {
+        const db = await open();
+        return new Promise((res, rej) => {
+          let tx;
+          try { tx = db.transaction('kv', mode); } catch (e) { dbp = null; rej(e); return; }
+          const out = fn(tx.objectStore('kv'));
+          tx.oncomplete = () => res(Array.isArray(out) ? out.map((r) => r.result) : (out && out.result));
+          tx.onerror = () => rej(tx.error);
+          tx.onabort = () => rej(tx.error || new Error('Không ghi được vào bộ nhớ máy'));
+        });
+      };
+      return {
+        get: (key) => run('readonly', (kv) => kv.get(key)),
+        getMany: (keys) => run('readonly', (kv) => keys.map((k) => kv.get(k))),
+        // put: { khóa: giá trị }, del: [khóa] — ghi cùng lúc, hoặc được cả hoặc không gì cả
+        write: (put, del = []) => run('readwrite', (kv) => { Object.keys(put).forEach((k) => kv.put(put[k], k)); del.forEach((k) => kv.delete(k)); }),
+        clear: () => run('readwrite', (kv) => { kv.clear(); })
+      };
+    })();
+
+    // Các bản tự sao lưu nằm trong IndexedDB. Trong bộ nhớ chỉ giữ danh sách (không giữ nội dung) cho nhẹ máy.
+    // Mọi thao tác xếp hàng trong backupQueue; máy không dùng được IndexedDB thì giữ 1 bản trong localStorage như trước.
+    let autoBackups = [];
+    let backupQueue = Promise.resolve();
+    const readAutoBackups = () => autoBackups;
+    const newBackupId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const textHash = (t) => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) | 0; return `${t.length}.${h}`; };
+    const oldBackupsInLocalStorage = () => { try { const v = JSON.parse(localStorage.getItem(AUTO_BACKUP_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (_) { return []; } };
+
+    function queueBackup(job) {
+      backupQueue = backupQueue.then(job).catch((e) => console.warn('Tự sao lưu:', e)).then(() => renderAutoBackupList());
+      return backupQueue;
+    }
+
+    // Đọc danh sách; bản cũ còn trong localStorage thì chuyển sang IndexedDB rồi giải phóng localStorage
+    async function loadAutoBackupList() {
+      const old = oldBackupsInLocalStorage();
+      try {
+        let list = (await LocalBig.get('backups')) || [];
+        if (old.length) {
+          const put = {};
+          const moved = old.map((b) => { const id = newBackupId(); put[`backup:${id}`] = b.json; return { id, at: b.at, reason: b.reason, hash: textHash(b.json) }; });
+          const all = [...list, ...moved].sort((x, y) => String(y.at).localeCompare(String(x.at)));
+          list = all.slice(0, AUTO_BACKUP_MAX);
+          put.backups = list;
+          await LocalBig.write(put, all.slice(AUTO_BACKUP_MAX).map((b) => `backup:${b.id}`));
+          try { localStorage.removeItem(AUTO_BACKUP_KEY); } catch (_) {}
+        }
+        autoBackups = list;
+      } catch (_) {
+        autoBackups = old;   // không có IndexedDB: dùng bản trong localStorage (có sẵn nội dung json)
+      }
     }
 
     function saveAutoBackup(data, reason) {
@@ -2973,20 +3048,38 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       if (!data || !storeHasUserEntries(data)) return false;   // không sao lưu dữ liệu trống / dữ liệu mẫu
       let json;
       try { json = JSON.stringify(data); } catch (_) { return false; }
-      const list = readAutoBackups();
-      if (list.length && list[0].reason === reason && list[0].json === json) return false;   // giống hệt bản gần nhất
-      list.unshift({ at: new Date().toISOString(), reason, json });
-      while (list.length > AUTO_BACKUP_MAX) list.pop();
-      for (let i = 0; i < 3; i++) {
-        try { localStorage.setItem(AUTO_BACKUP_KEY, JSON.stringify(list)); return true; } catch (_) { if (list.length > 1) list.pop(); else return false; }
-      }
-      return false;
+      const at = new Date().toISOString();
+      queueBackup(async () => {
+        const hash = textHash(json);
+        if (autoBackups.length && autoBackups[0].reason === reason && autoBackups[0].hash === hash) return;   // giống hệt bản gần nhất
+        const id = newBackupId();
+        const all = [{ id, at, reason, hash }, ...autoBackups];
+        const list = all.slice(0, AUTO_BACKUP_MAX);
+        try {
+          await LocalBig.write({ [`backup:${id}`]: json, backups: list }, all.slice(AUTO_BACKUP_MAX).map((b) => `backup:${b.id}`));
+          autoBackups = list;
+        } catch (_) {
+          const one = [{ at, reason, json, hash }];
+          localStorage.setItem(AUTO_BACKUP_KEY, JSON.stringify(one));
+          autoBackups = one;
+        }
+      });
+      return true;
     }
 
-    function downloadAutoBackup(idx) {
+    async function readAutoBackupJson(idx) {
+      const b = autoBackups[idx];
+      if (!b) return null;
+      return b.json || LocalBig.get(`backup:${b.id}`);
+    }
+
+    async function downloadAutoBackup(idx) {
       const b = readAutoBackups()[idx];
       if (!b) return;
-      const payload = JSON.stringify({ app: 'MyFin', exportedAt: b.at, reason: b.reason, data: JSON.parse(b.json) }, null, 2);
+      let json = null;
+      try { json = await readAutoBackupJson(idx); } catch (_) {}
+      if (!json) { showToast('Không đọc được bản sao lưu này', true); return; }
+      const payload = JSON.stringify({ app: 'MyFin', exportedAt: b.at, reason: b.reason, data: JSON.parse(json) }, null, 2);
       const blob = new Blob([payload], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const el = document.createElement('a');
@@ -3270,21 +3363,118 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
     // Đang xem dữ liệu người khác chia sẻ? (null nếu là dữ liệu của mình)
     function getSharedInfo() { return typeof window.myfinShareInfo === 'function' ? window.myfinShareInfo() : null; }
 
+    // Dữ liệu chính trên máy: nằm trong localStorage khi còn vừa (ghi xong ngay lập tức); lớn hơn thì chuyển hẳn sang IndexedDB.
+    // Mỗi lần lưu có số thứ tự tăng dần (_seq). Module Cloud ghi lại số thứ tự lúc đồng bộ; mở app mà bản trên máy
+    // có số nhỏ hơn nghĩa là bản đó CŨ hơn những gì đã đồng bộ (lần lưu trước bị lỗi) → không bao giờ được đẩy đè lên Cloud.
+    const VAULT_IN_IDB_KEY = 'myfin_vault_idb_v1';   // '1' = dữ liệu chính đang ở IndexedDB
+    let vaultLocalMax = 3000000;                     // số ký tự; vượt mức này thì dùng IndexedDB (localStorage tối đa ~5 triệu)
+    let localSeq = 0;
+    let storeSeq = 0;            // số thứ tự của bản đang mở trong bộ nhớ (0: dữ liệu mẫu hoặc bản kiểu cũ)
+    let vaultInIdb = false;
+    let vaultRaw = null;          // bản JSON mới nhất khi đang dùng IndexedDB (để quay về từ chế độ xem chia sẻ)
+    let vaultBlocked = false;     // không đọc được dữ liệu trên máy → không ghi đè lên nó
+    let vaultWriting = false;
+    let vaultNext = null;
+    let localFullToastAt = 0;
+    window.myfinLocalSeq = () => localSeq;
+    window.myfinStoreSeq = () => storeSeq;
+
+    function warnLocalNotSaved() {
+      if (Date.now() - localFullToastAt < 60000) return;
+      localFullToastAt = Date.now();
+      showToast('Không lưu được trên máy này (bộ nhớ đầy hoặc bị chặn). Hãy đăng nhập để lưu lên Cloud, hoặc xuất file sao lưu trong Cài đặt.', true);
+    }
+
+    function keepStorage() {   // xin trình duyệt đừng tự xóa dữ liệu khi máy thiếu chỗ (Firefox sẽ hỏi người dùng nên bỏ qua)
+      try { if (navigator.storage && navigator.storage.persist && !/Firefox/i.test(navigator.userAgent)) navigator.storage.persist().catch(() => {}); } catch (_) {}
+    }
+
+    // Ghi lần lượt vào IndexedDB; đang ghi mà có bản mới hơn thì chỉ ghi bản mới nhất
+    async function drainVaultWrites() {
+      if (vaultWriting) return;
+      vaultWriting = true;
+      try {
+        while (vaultNext) {
+          const rec = vaultNext;
+          vaultNext = null;
+          try {
+            await LocalBig.write({ vault: rec });
+            if (vaultInIdb) { try { localStorage.removeItem(LOCAL_VAULT_KEY); localStorage.setItem(VAULT_IN_IDB_KEY, '1'); } catch (_) {} }
+          } catch (e) {
+            console.error('Không lưu được vào IndexedDB:', e);
+            warnLocalNotSaved();
+          }
+        }
+      } finally { vaultWriting = false; }
+    }
+
     function saveLocalVault(dataObj) {
       if (getSharedInfo()) return;   // không ghi dữ liệu người khác đè lên dữ liệu của mình trên máy
-      try {
-        localStorage.setItem(LOCAL_VAULT_KEY, JSON.stringify(compactStoreForSave(dataObj)));
-      } catch (_) {}
+      localSeq = Math.max(localSeq + 1, Date.now());
+      storeSeq = localSeq;
+      if (vaultBlocked) return;
+      const json = JSON.stringify({ ...compactStoreForSave(dataObj), _seq: localSeq });
+      if (!vaultInIdb && json.length <= vaultLocalMax) {
+        try { localStorage.setItem(LOCAL_VAULT_KEY, json); return; } catch (_) {}
+      }
+      if (!vaultInIdb) {
+        vaultInIdb = true;
+        try { localStorage.setItem(VAULT_IN_IDB_KEY, '1'); } catch (_) {}
+        keepStorage();
+      }
+      vaultRaw = json;
+      vaultNext = { seq: localSeq, json };
+      drainVaultWrites();
+    }
+
+    function parseLocalVault(raw) {
+      const data = JSON.parse(raw);
+      const seq = Number(data._seq) || 0;
+      delete data._seq;
+      return { data, seq };
     }
 
     function loadLocalVaultOrSample() {
       try {
-        const raw = localStorage.getItem(LOCAL_VAULT_KEY);
+        const raw = vaultRaw || localStorage.getItem(LOCAL_VAULT_KEY);
         if (raw) {
-          return migrateStoreIfNeeded(JSON.parse(raw));
+          const { data, seq } = parseLocalVault(raw);
+          localSeq = Math.max(localSeq, seq);
+          storeSeq = seq;
+          return migrateStoreIfNeeded(data);
         }
       } catch (e) { console.error('Không đọc được dữ liệu trên máy:', e); }
+      storeSeq = 0;
       return createSampleStore();
+    }
+
+    // Lúc mở app: dữ liệu chính ở IndexedDB thì phải chờ đọc xong mới vẽ màn hình và kết nối Cloud
+    async function loadVaultFromIdb() {
+      try {
+        const rec = await LocalBig.get('vault');
+        let lsSeq = -1;
+        const ls = localStorage.getItem(LOCAL_VAULT_KEY);
+        if (ls) { try { lsSeq = parseLocalVault(ls).seq; } catch (_) {} }
+        vaultRaw = rec && rec.json && rec.seq >= lsSeq ? rec.json : ls;
+        localSeq = 0;
+        store = loadLocalVaultOrSample();
+      } catch (e) {
+        console.error('Không đọc được IndexedDB:', e);
+        vaultBlocked = true;
+        setTimeout(() => showToast('Không đọc được dữ liệu trên máy. Hãy đóng hẳn app rồi mở lại; đừng nhập gì cho tới khi thấy lại dữ liệu của bạn.', true), 1500);
+      }
+    }
+
+    // Xóa sạch dữ liệu trên máy (khi đăng xuất)
+    function clearLocalVault() {
+      vaultNext = null;
+      vaultRaw = null;
+      vaultInIdb = false;
+      vaultBlocked = false;
+      [LOCAL_VAULT_KEY, AUTO_BACKUP_KEY, LIVE_PRICE_CACHE_KEY].forEach((k) => { try { localStorage.removeItem(k); } catch (_) {} });
+      try { localStorage.setItem(VAULT_IN_IDB_KEY, '0'); } catch (_) {}
+      autoBackups = [];
+      return queueBackup(async () => { autoBackups = []; await LocalBig.clear(); });
     }
 
     // Lưu máy ngay lập tức, gộp nhiều thao tác liên tiếp thành 1 lần đẩy lên Cloud
@@ -3304,7 +3494,12 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         return;
       }
       saveLocalVault(store);
-      try { localStorage.setItem('myfin_sync_dirty_v1', '1'); } catch (_) {}
+      try { localStorage.setItem('myfin_sync_dirty_v1', '1'); } catch (_) {
+        vaultLocalMax = 0;       // localStorage đầy tới mức không ghi nổi cờ này: chuyển dữ liệu chính sang IndexedDB để lấy lại chỗ
+        saveLocalVault(store);
+        drainVaultWrites();
+        setTimeout(() => { try { if (cloudPushTimer || (window.myfinCloudHasUnsaved && window.myfinCloudHasUnsaved())) localStorage.setItem('myfin_sync_dirty_v1', '1'); } catch (_) {} }, 500);
+      }
       clearTimeout(cloudPushTimer);
       cloudPushTimer = setTimeout(() => {
         cloudPushTimer = null;
@@ -3450,7 +3645,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
     window.onMyFinSignedOut = function () {
       clearTimeout(cloudPushTimer);
       cloudPushTimer = null;
-      [LOCAL_VAULT_KEY, AUTO_BACKUP_KEY, LIVE_PRICE_CACHE_KEY].forEach((k) => { try { localStorage.removeItem(k); } catch (_) {} });
+      clearLocalVault();
       portfolioSessionUnlocked = false;
       store = migrateStoreIfNeeded(createSampleStore());
       applyTheme(store.theme || 'light');
@@ -11133,7 +11328,14 @@ BTC; 0.0035; 1650000000`;
     }
 
     // ==================== NẠP DỮ LIỆU TRÊN MÁY ====================
-    store = loadLocalVaultOrSample();
+    try {
+      vaultInIdb = localStorage.getItem(VAULT_IN_IDB_KEY) === '1';
+      // Giữ sẵn chỗ cho cờ này: sau này localStorage có đầy thì vẫn đổi '0' thành '1' được (không cần thêm chỗ)
+      if (!vaultInIdb) localStorage.setItem(VAULT_IN_IDB_KEY, '0');
+    } catch (_) {}
+    queueBackup(loadAutoBackupList);   // xếp trước mọi bản tự sao lưu tạo ra trong lúc nạp dữ liệu
+    if (vaultInIdb) window.myfinVaultReady = loadVaultFromIdb();
+    else store = loadLocalVaultOrSample();
 
     // Bàn phím Nhập nhanh dính ngay trên thanh tab dưới cùng
     function updateQaStickyOffset() {
@@ -11165,7 +11367,8 @@ BTC; 0.0035; 1650000000`;
       if (card) card.style.position = 'sticky';
     });
 
-    window.addEventListener('load', () => {
+    window.addEventListener('load', async () => {
+      if (window.myfinVaultReady) await window.myfinVaultReady;
       initApp();
       updateQaStickyOffset();
       setTimeout(runRecurringAndSave, 3000);   // chờ dữ liệu Cloud về trước (nếu có đăng nhập)
@@ -11202,6 +11405,8 @@ BTC; 0.0035; 1650000000`;
       getDoc,
       getDocs,
       collection,
+      query,
+      where,
       onSnapshot,
       runTransaction,
       writeBatch,
@@ -11255,6 +11460,11 @@ BTC; 0.0035; 1650000000`;
         let lastPushed = {};      // id -> serialized đã đồng bộ (đẩy lên hoặc nhận về)
         let remoteLoaded = false;
         let pendingState = null;  // chuỗi JSON cả kho đang chờ đẩy lên
+        let pendingSeq = 0;       // số thứ tự bản trên máy ứng với pendingState
+        let syncedSeq = 0;        // số thứ tự bản trên máy lần đồng bộ gần nhất (lưu kèm mốc đồng bộ)
+        const localSeqNow = () => (typeof window.myfinLocalSeq === 'function' ? window.myfinLocalSeq() : 0);
+        const storeSeqNow = () => (typeof window.myfinStoreSeq === 'function' ? window.myfinStoreSeq() : 0);
+        const setPending = (ser) => { pendingState = ser; pendingSeq = localSeqNow(); };
         let pushPromise = null;
         let retryTimer = null;
         let lastErrToastAt = 0;
@@ -11335,8 +11545,9 @@ BTC; 0.0035; 1650000000`;
         const saveBase = () => {
           try {
             if (!activeUser || shared) return;
-            localStorage.setItem(SYNC_BASE_KEY, JSON.stringify({ uid: activeUser.uid, at: base }));
-            if (!pendingState) localStorage.removeItem(DIRTY_KEY);
+            localStorage.setItem(SYNC_BASE_KEY, JSON.stringify({ uid: activeUser.uid, at: base, seq: syncedSeq }));
+            const waiting = typeof window.myfinHasPendingPush === 'function' && window.myfinHasPendingPush();
+            if (!pendingState && !waiting) localStorage.removeItem(DIRTY_KEY);
           } catch (_) {}
         };
 
@@ -11348,14 +11559,16 @@ BTC; 0.0035; 1650000000`;
           const data = assembleParts(remoteSerializedMap());
           if (reason === 'conflict' && typeof window.onMyFinCloudConflict === 'function') window.onMyFinCloudConflict(data);
           else if (typeof window.onMyFinCloudUpdate === 'function') window.onMyFinCloudUpdate(data, reason === 'foreign');
+          syncedSeq = localSeqNow();   // hai hàm trên vừa lưu bản này vào máy
           saveBase();
+          saveCloudCache();
           // Dữ liệu kiểu cũ (thu chi nằm trong main_state) -> tách theo năm ngay
           if (splitMode && !shared && remote[MAIN_ID]) {
             let legacyTx = false;
             try { legacyTx = (JSON.parse(remote[MAIN_ID].serialized).transactions || []).length > 0; } catch (_) {}
             if (legacyTx && typeof store !== 'undefined') {
               try { saveAutoBackup(compactStoreForSave(store), 'Trước khi tách Thu chi theo năm trên Cloud'); } catch (_) {}
-              pendingState = JSON.stringify(compactStoreForSave(store));
+              setPending(JSON.stringify(compactStoreForSave(store)));
               flushPending();
             }
           }
@@ -11366,6 +11579,7 @@ BTC; 0.0035; 1650000000`;
           if (!pendingState || !activeUser || !remoteLoaded) return Promise.resolve();
           if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve();
           const ser = pendingState;
+          const serSeq = pendingSeq;
           const user = vaultUser();
           pushPromise = (async () => {
             await Promise.resolve();   // để pushPromise được gán trước khi chạy (các nhánh return sớm không làm kẹt)
@@ -11381,7 +11595,7 @@ BTC; 0.0035; 1650000000`;
               const parts = splitParts(obj);
               if (splitMode) Object.keys(remote).forEach((id) => { if (id !== MAIN_ID && !(id in parts)) parts[id] = '[]'; });
               const changed = Object.keys(parts).filter((id) => parts[id] !== (id in lastPushed ? lastPushed[id] : (remote[id] && remote[id].serialized)));
-              if (!changed.length) { if (pendingState === ser) pendingState = null; saveBase(); return; }
+              if (!changed.length) { syncedSeq = serSeq; if (pendingState === ser) pendingState = null; saveBase(); return; }
               const tooBig = changed.find((id) => byteLen(parts[id]) + 200 >= CLOUD_DOC_LIMIT);
               if (tooBig) {
                 toast('Một phần dữ liệu đã vượt giới hạn 1 MB của Cloud nên KHÔNG lưu lên được. Hãy tải bản sao lưu trong Cài đặt.', true);
@@ -11392,7 +11606,8 @@ BTC; 0.0035; 1650000000`;
                 sizeWarned = true;
                 toast(`Một phần dữ liệu Cloud đã dùng ${Math.round(biggest / CLOUD_DOC_LIMIT * 100)}% giới hạn — nên tải bản sao lưu`, true);
               }
-              const newAt = new Date().toISOString();
+              // Mốc thời gian luôn mới hơn mọi mốc đã thấy, kể cả khi đồng hồ máy này chạy chậm
+              const newAt = new Date(Math.max(Date.now(), (Date.parse(maxAt(remote)) || 0) + 1)).toISOString();
               const res = await runTransaction(db, async (tx) => {
                 const curs = {};
                 for (const id of changed) {
@@ -11412,7 +11627,9 @@ BTC; 0.0035; 1650000000`;
               changed.forEach((id) => { base[id] = newAt; lastPushed[id] = parts[id]; remote[id] = { serialized: parts[id], updatedAt: newAt }; });
               if (pendingState === ser) pendingState = null;
               if (typeof window.myfinCloudWipeDone === 'function') window.myfinCloudWipeDone();
+              syncedSeq = serSeq;
               saveBase();
+              saveCloudCache();
             } catch (e) {
               if (shared && isPermErr(e)) {
                 pushPromise = null;
@@ -11472,6 +11689,10 @@ BTC; 0.0035; 1650000000`;
             let dirty = false;
             try { dirty = localStorage.getItem(DIRTY_KEY) === '1' || Boolean(pendingState); } catch (_) {}
             foreign = !b || b.uid !== user.uid;
+            // Bản trên máy cũ hơn lần đồng bộ gần nhất (lần lưu trước vào máy bị lỗi, vd. hết bộ nhớ):
+            // tuyệt đối không đẩy lên, giữ Cloud và sao lưu bản trên máy
+            if (!foreign && (Number(b.seq) || 0) > storeSeqNow()) { adoptRemote(dirty ? 'conflict' : 'update'); return; }
+            if (!foreign) syncedSeq = Number(b.seq) || 0;
             if (dirty && !foreign && typeof store !== 'undefined') {
               const localSer = pendingState || JSON.stringify(compactStoreForSave(store));
               const localData = JSON.parse(localSer);
@@ -11481,7 +11702,7 @@ BTC; 0.0035; 1650000000`;
                 const unchanged = ids.every((id) => (remote[id].updatedAt || null) === (at[id] || null));
                 if (unchanged) {   // Cloud chưa đổi từ lần đồng bộ trước -> đẩy bản trên máy lên
                   ids.forEach((id) => { base[id] = remote[id].updatedAt || null; lastPushed[id] = remote[id].serialized; });
-                  pendingState = localSer;
+                  setPending(localSer);
                   flushPending();
                 } else {
                   adoptRemote('conflict');   // cả hai bên cùng đổi -> giữ Cloud, sao lưu bản trên máy
@@ -11495,12 +11716,63 @@ BTC; 0.0035; 1650000000`;
           adoptRemote(foreign ? 'foreign' : 'update');
         };
 
-        const bindVaultListener = (user) => {
+        // ----- Chỉ tải phần có thay đổi -----
+        // Máy giữ bản sao từng phần trên Cloud (IndexedDB). Lần mở sau chỉ xin các phần có updatedAt mới hơn
+        // (mốc mới nhất đã thấy − 7 ngày); các năm cũ không đổi thì khỏi tải lại. 7 ngày để chịu được đồng hồ các máy lệch nhau.
+        // Mỗi 30 ngày, hoặc khi có gì không chắc chắn, tải lại toàn bộ một lần. Không áp dụng khi xem dữ liệu được chia sẻ.
+        const DELTA_MARGIN_MS = 7 * 86400000;
+        const FULL_EVERY_MS = 30 * 86400000;
+        const loadCloudCache = async (uid) => {
+          try {
+            const meta = await LocalBig.get('cloudMeta');
+            const now = Date.now();
+            if (!meta || meta.uid !== uid || !meta.seenAt || !meta.ids || !meta.ids[MAIN_ID]) return null;
+            if (!(meta.fullAt <= now && now - meta.fullAt < FULL_EVERY_MS)) return null;
+            const ids = Object.keys(meta.ids);
+            const recs = await LocalBig.getMany(ids.map((id) => 'cloud:' + id));
+            const parts = {};
+            for (let i = 0; i < ids.length; i++) {
+              if (!recs[i] || recs[i].updatedAt !== meta.ids[ids[i]] || typeof recs[i].serialized !== 'string') return null;
+              parts[ids[i]] = recs[i];
+            }
+            return { parts, seenAt: meta.seenAt, fullAt: meta.fullAt };
+          } catch (_) { return null; }
+        };
+        let cloudCacheIds = null;   // id -> updatedAt đã nằm trong bản sao trên máy (null: chưa biết, ghi lại hết)
+        let cloudSeenAt = '';       // mốc mới nhất máy chủ đã xác nhận (không tính lần ghi của chính máy này)
+        let cloudFullAt = 0;
+        const maxAt = (parts) => Object.keys(parts).reduce((m, id) => (String(parts[id].updatedAt || '') > m ? String(parts[id].updatedAt) : m), '');
+        const saveCloudCache = () => {
+          if (shared || !splitMode || !activeUser || !remoteLoaded || !cloudSeenAt || !cloudFullAt) return;
+          const ids = {};
+          const put = {};
+          for (const id of Object.keys(remote)) {
+            const r = remote[id];
+            if (!r.updatedAt) return;   // phần kiểu cũ không có mốc thời gian: chưa dùng được cách này
+            ids[id] = r.updatedAt;
+            if (!cloudCacheIds || cloudCacheIds[id] !== r.updatedAt) put['cloud:' + id] = { serialized: r.serialized, updatedAt: r.updatedAt };
+          }
+          put.cloudMeta = { uid: activeUser.uid, seenAt: cloudSeenAt, fullAt: cloudFullAt, ids };
+          cloudCacheIds = ids;
+          LocalBig.write(put).catch(() => { cloudCacheIds = null; });
+        };
+
+        let bindToken = 0;
+        const bindVaultListener = async (user, forceFull = false) => {
+          const token = ++bindToken;
           if (unsubscribeVault) { unsubscribeVault(); unsubscribeVault = null; }
           remoteLoaded = false;
           if (!user) return;
           if (boundUid !== user.uid) { boundUid = user.uid; remote = {}; base = {}; lastPushed = {}; splitMode = true; }
+          const cache = splitMode && !shared && !forceFull ? await loadCloudCache(user.uid) : null;
+          if (token !== bindToken) return;   // trong lúc đọc, người dùng đã đăng xuất / chuyển sang dữ liệu khác
+          if (!shared) {
+            cloudCacheIds = cache ? Object.keys(cache.parts).reduce((o, id) => { o[id] = cache.parts[id].updatedAt; return o; }, {}) : null;
+            cloudSeenAt = cache ? cache.seenAt : '';
+            cloudFullAt = cache ? cache.fullAt : 0;
+          }
           const handleErr = (err) => {
+            if (token !== bindToken) return;
             if (shared && isPermErr(err)) { leaveShared('Quyền xem dữ liệu được chia sẻ đã hết hạn hoặc bị thu hồi.'); return; }
             if (splitMode && isPermErr(err)) {
               console.warn('Cloud: không đọc được cả thư mục, quay về chế độ 1 document', err);
@@ -11509,17 +11781,38 @@ BTC; 0.0035; 1650000000`;
               return;
             }
             console.error('Cloud sync listener error:', err);
+            if (cache) bindVaultListener(user, true);   // không tải được kiểu "chỉ phần thay đổi" thì tải toàn bộ
           };
+          // fromCache: bản tạm lúc chưa nối được máy chủ (có thể trống) → bỏ qua, chờ bản thật.
+          // includeMetadataChanges: để vẫn được báo khi nối lại mà nội dung không đổi.
+          const skip = (snap) => token !== bindToken || Boolean(snap.metadata && (snap.metadata.hasPendingWrites || snap.metadata.fromCache));
+          const opts = { includeMetadataChanges: true };
           if (splitMode) {
-            unsubscribeVault = onSnapshot(vaultCol(user), (snap) => {
-              if (snap.metadata && snap.metadata.hasPendingWrites) return;   // chính máy này vừa ghi
-              const m = {};
-              snap.docs.forEach((d) => { const v = d.data(); if (isPartId(d.id) && v && typeof v.serialized === 'string') m[d.id] = { serialized: v.serialized, updatedAt: v.updatedAt || null }; });
-              onRemoteParts(user, m);
+            let src = vaultCol(user);
+            if (cache) {
+              const since = Math.min(Date.parse(cache.seenAt) || 0, Date.now()) - DELTA_MARGIN_MS;
+              src = query(src, where('updatedAt', '>', new Date(Math.max(0, since)).toISOString()));
+            }
+            let prevIds = [];
+            unsubscribeVault = onSnapshot(src, opts, (snap) => {
+              if (skip(snap)) return;
+              const got = {};
+              snap.docs.forEach((d) => { const v = d.data(); if (isPartId(d.id) && v && typeof v.serialized === 'string') got[d.id] = { serialized: v.serialized, updatedAt: v.updatedAt || null }; });
+              // Một phần tự nhiên biến khỏi kết quả (vd. máy có đồng hồ rất chậm vừa ghi) → tải lại toàn bộ cho chắc
+              if (cache && prevIds.some((id) => !(id in got))) { bindVaultListener(user, true); return; }
+              prevIds = Object.keys(got);
+              const all = cache ? { ...cache.parts, ...got } : got;
+              if (!shared) {
+                const top = maxAt(all);
+                if (top > cloudSeenAt) cloudSeenAt = top;
+                if (!cache && !cloudFullAt) cloudFullAt = Date.now();
+              }
+              onRemoteParts(user, all);
+              saveCloudCache();
             }, handleErr);
           } else {
-            unsubscribeVault = onSnapshot(partRef(user, MAIN_ID), (snap) => {
-              if (snap.metadata && snap.metadata.hasPendingWrites) return;
+            unsubscribeVault = onSnapshot(partRef(user, MAIN_ID), opts, (snap) => {
+              if (skip(snap)) return;
               const v = snap.exists() ? snap.data() : null;
               onRemoteParts(user, v && typeof v.serialized === 'string' ? { [MAIN_ID]: { serialized: v.serialized, updatedAt: v.updatedAt || null } } : {});
             }, handleErr);
@@ -11529,7 +11822,7 @@ BTC; 0.0035; 1650000000`;
         window.pushMyFinCloudVault = async (stateObj) => {
           if (!activeUser) return;
           if (shared && shared.role !== 'edit') return;
-          pendingState = JSON.stringify(stateObj);
+          setPending(JSON.stringify(stateObj));
           await flushPending();
         };
 
@@ -11638,7 +11931,7 @@ BTC; 0.0035; 1650000000`;
             activeUser = cred.user;
           }
           // Tài khoản mới chưa có gì trên Cloud: dữ liệu đang có trên máy được đẩy lên khi nhận bản Cloud đầu tiên (trống)
-          if (typeof store !== 'undefined' && storeHasUserEntries(store)) pendingState = JSON.stringify(compactStoreForSave(store));
+          if (typeof store !== 'undefined' && storeHasUserEntries(store)) setPending(JSON.stringify(compactStoreForSave(store)));
         };
 
         // Đăng xuất: đẩy nốt thay đổi lên Cloud, rồi xóa dữ liệu trên máy (máy dùng chung không lộ dữ liệu)
@@ -11650,6 +11943,8 @@ BTC; 0.0035; 1650000000`;
             return false;
           }
           if (unsubscribeVault) { unsubscribeVault(); unsubscribeVault = null; }
+          bindToken++;
+          cloudCacheIds = null;
           await signOut(auth);
           activeUser = null;
           remote = {}; base = {}; lastPushed = {};
@@ -11688,6 +11983,8 @@ BTC; 0.0035; 1650000000`;
               console.error('Initial auth error:', e);
             }
           }
+
+          if (window.myfinVaultReady) await window.myfinVaultReady;   // dữ liệu trên máy đọc xong mới so với Cloud
 
           onAuthStateChanged(auth, (user) => {
             activeUser = user;
