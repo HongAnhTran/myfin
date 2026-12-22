@@ -259,6 +259,56 @@
     /* Thanh tab dưới cùng: tab đang mở tô màu nhấn, có vạch ở trên */
     nav.fixed .btn-primary{background:transparent;color:var(--accent);box-shadow:inset 0 3px 0 var(--accent);border-radius:0}
     /* Biểu tượng nhóm có nền màu của nhóm */
+    /* ===== Trang Nhập nhanh (v47): số tiền to trên nền nhạt như thẻ tổng, chỉ nút Lưu tô đậm, bớt viền ===== */
+    #tab-quick_add{display:flex;flex-direction:column;gap:10px}
+    #tab-quick_add.hidden{display:none}
+    #tab-quick_add>*{margin-top:0;margin-bottom:0}
+    #tab-quick_add>.surface-card{border-color:transparent}
+    #qaDateRow button,#qaDateRow input,#qaDateRow select{height:32px;font-size:12px;border-color:transparent;background:var(--bg-surface);color:var(--text-dim)}
+    #qaDateRow input.input-error{border-color:var(--negative)}
+    #qaDateRow button.btn-primary{background:var(--accent-soft);color:var(--accent)}
+    #qaAmountCard{background:var(--hero-bg);color:var(--hero-ink);border-radius:20px;padding:14px 16px}
+    #qaTypeSeg{display:flex;gap:2px;padding:3px;border-radius:12px;background:var(--hero-chip)}
+    #qaTypeSeg button{flex:1;padding:7px 0;font-size:12.5px;border-radius:9px;background:none;color:var(--hero-chip-ink)}
+    #qaTypeSeg button.btn-primary{background:var(--bg-surface);color:var(--hero-ink)}
+    #qaAmountRow{display:flex;align-items:baseline;justify-content:center;gap:6px;margin:10px 0 8px;height:46px;line-height:46px;cursor:text}
+    #qaAmountInput{font-size:38px;height:46px;line-height:46px;letter-spacing:-.02em;text-align:center;color:var(--hero-ink);width:1.2ch;padding:0}
+    #qaAmountInput::placeholder{color:var(--hero-dim);opacity:.7}
+    #qaAmountRow span{font-size:22px;font-weight:700;color:var(--hero-dim)}
+    #qaDenomGrid button{background:var(--hero-chip);color:var(--hero-chip-ink);border-color:transparent;padding:7px 11px}
+    #qaCategoryGrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;border-radius:18px;padding:11px 6px 8px}
+    .qa-cat{display:flex;flex-direction:column;align-items:center;gap:6px;padding:2px 0;font-size:10.5px;line-height:1.2;font-weight:500;text-align:center;color:var(--text-dim)}
+    .qa-cat .cat-ic{width:38px;height:38px;border-radius:12px}
+    .qa-cat.on{color:var(--text-main);font-weight:700}
+    .qa-cat.on .cat-ic{box-shadow:0 0 0 2px var(--bg-surface),0 0 0 4px var(--accent)}
+    #qaTagCard{padding:11px 14px 12px}
+    #qaTagCard .qa-tag-tools button{background:none;border-color:transparent;color:var(--accent);padding:3px 5px}
+    #qaTagCard .qa-tag-tools button.text-negative{color:var(--negative)}
+    #qaChipList .btn-ghost{border-color:transparent}
+    #qaChipList .btn-primary{background:var(--accent-soft);color:var(--accent)}
+    #qaNoteInput{height:36px;font-size:13px}
+    #qaKeypadCard .btn-ghost{height:42px;border-color:transparent;background:var(--bg-elevated);font-size:19px;font-weight:600}
+    #qaKeypadCard .btn-ghost.text-xs{font-size:14px}
+    #qaKeypadCard .btn-ghost:active{background:var(--btn-ghost-hover)}
+    #qaSaveBtn{height:42px;font-size:14px}
+    /* Màn hình thấp (trình duyệt có thanh địa chỉ, máy nhỏ): thu gọn để phím số không che phần ghi chú */
+    @media (max-height:760px){
+      #tab-quick_add{gap:7px}
+      #qaDateRow button,#qaDateRow input,#qaDateRow select{height:28px}
+      #qaAmountCard{padding:9px 14px}
+      #qaTypeSeg button{padding:4px 0}
+      #qaAmountRow{margin:4px 0;height:38px;line-height:38px}
+      #qaAmountInput{font-size:31px;height:38px;line-height:38px}
+      #qaDenomGrid button{padding:4px 10px}
+      #qaCategoryGrid{padding:7px 6px 5px}
+      .qa-cat{gap:4px}.qa-cat .cat-ic{width:32px;height:32px;border-radius:10px}
+      #qaTagCard{padding:6px 12px 8px}
+      #qaNoteInput{height:32px}
+      #qaKeypadCard .btn-ghost,#qaSaveBtn{height:36px}
+    }
+
+    @media (max-width:359px){#qaDateRow{gap:4px}#qaDateRow>div{gap:4px}#qaDateRow button{padding-left:8px;padding-right:8px}#qaDateRow input{width:82px;padding:0 4px}#qaDateRow select{padding:0 4px}}
+
     .cat-ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none;color:#fff}
     .cat-ic svg{width:17px;height:17px}
     .cat-ic.sm{width:26px;height:26px;border-radius:8px}.cat-ic.sm svg{width:14px;height:14px}
@@ -468,10 +518,10 @@ function LUNAR(){
       <!-- =====================================================================
            TAB 1: QUICK ADD (EXPENSE & INCOME)
            ===================================================================== -->
-      <section id="tab-quick_add" class="space-y-2 fade-in">
+      <section id="tab-quick_add" class="fade-in">
 
         <!-- Date (dd/mm/yyyy) & Hour-only Selector -->
-        <div class="surface-card rounded-2xl p-2 flex items-center justify-between gap-2 flex-wrap">
+        <div id="qaDateRow" class="flex items-center justify-between gap-2 flex-wrap">
           <div class="flex items-center gap-1.5">
             <button type="button" id="qaBtnToday" onclick="setQaQuickDate('today')" class="px-2.5 py-1 rounded-xl text-[11px] font-semibold btn-primary">
               Hôm nay
@@ -493,34 +543,29 @@ function LUNAR(){
         </div>
 
         <!-- Amount Display + Quick Denominations -->
-        <div class="surface-card rounded-2xl p-3 space-y-2">
-          <div class="flex items-center justify-between gap-2 text-[11px]">
-            <div class="surface-elevated p-0.5 rounded-xl flex items-center gap-0.5">
-              <button type="button" id="qaModeExpense" onclick="setQaType('expense')">Chi tiêu</button>
-              <button type="button" id="qaModeIncome" onclick="setQaType('income')">Thu nhập</button>
-            </div>
-            <span id="qaContextLabel" class="hidden"></span>
-            <span id="qaActiveCatBadge" class="font-bold truncate">Ăn uống</span>
+        <div id="qaAmountCard">
+          <div id="qaTypeSeg">
+            <button type="button" id="qaModeExpense" onclick="setQaType('expense')">Chi tiêu</button>
+            <button type="button" id="qaModeIncome" onclick="setQaType('income')">Thu nhập</button>
+          </div>
+          <span id="qaContextLabel" class="hidden"></span>
+
+          <div id="qaAmountRow" onclick="document.getElementById('qaAmountInput').focus()">
+            <input type="text" id="qaAmountInput" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="Số tiền" class="bg-transparent font-extrabold tabular-nums outline-none" />
+            <span>₫</span>
           </div>
 
-          <div class="flex items-center justify-between gap-2">
-            <input type="text" id="qaAmountInput" inputmode="decimal" placeholder="0" autocomplete="off" class="w-full bg-transparent text-2xl font-extrabold tracking-tight tabular-nums outline-none" />
-            <span class="text-base font-bold text-muted-label shrink-0">₫</span>
-          </div>
-
-          <div class="pt-2 hairline-t">
-            <div id="qaDenomGrid" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-fade" title="Số tiền nhanh — chạm để cộng dồn, vuốt ngang để xem thêm"></div>
-          </div>
+          <div id="qaDenomGrid" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-fade" title="Số tiền nhanh — chạm để cộng dồn, vuốt ngang để xem thêm"></div>
         </div>
 
         <!-- 6 Categories Grid -->
-        <div id="qaCategoryGrid" class="grid grid-cols-3 gap-1.5"></div>
+        <div id="qaCategoryGrid" class="surface-card"></div>
 
         <!-- Smart Chips (Sorted by Usage, Add & Delete) + Mandatory Note -->
-        <div class="surface-card rounded-2xl p-2.5 space-y-2">
+        <div id="qaTagCard" class="surface-card rounded-2xl space-y-2">
           <div class="flex items-center justify-between gap-2">
             <span class="text-[11px] font-semibold text-muted-label">Tag hay dùng</span>
-            <div class="flex items-center gap-1.5">
+            <div class="qa-tag-tools flex items-center gap-1.5">
               <button type="button" onclick="toggleAddChipForm()" class="btn-ghost px-2 py-0.5 rounded-lg text-[11px] font-semibold">
                 + Thêm tag
               </button>
@@ -555,7 +600,7 @@ function LUNAR(){
             <button type="button" onclick="qaKeypad('1')" class="btn-ghost h-9 rounded-xl text-base font-bold">1</button>
             <button type="button" onclick="qaKeypad('2')" class="btn-ghost h-9 rounded-xl text-base font-bold">2</button>
             <button type="button" onclick="qaKeypad('3')" class="btn-ghost h-9 rounded-xl text-base font-bold">3</button>
-            <button type="button" onclick="qaKeypad('BACKSPACE')" class="btn-ghost h-9 rounded-xl flex items-center justify-center text-negative" title="Backspace">
+            <button type="button" onclick="qaKeypad('BACKSPACE')" class="btn-ghost h-9 rounded-xl flex items-center justify-center text-dim" title="Xóa một số" aria-label="Xóa một số">
               <span id="backspaceIconSlot"></span>
             </button>
 
@@ -4274,6 +4319,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       const next = roundMoney(current + amount, 2);
       if (next <= 99999999999) {
         inp.value = formatNumberEN(next, 2);
+        fitQaAmount();
       }
     }
 
@@ -4334,6 +4380,26 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       renderQuickAddChips();
     }
 
+    // Ô số tiền rộng vừa đúng con số (để ₫ đứng sát bên), số quá dài thì tự nhỏ chữ lại cho vừa màn hình
+    let qaMeasureCtx = null;
+    function fitQaAmount() {
+      const inp = document.getElementById('qaAmountInput');
+      const room = document.getElementById('qaAmountRow').clientWidth - 34;
+      if (room <= 0) return;
+      inp.style.fontSize = '';
+      const cs = getComputedStyle(inp);
+      const base = parseFloat(cs.fontSize);
+      qaMeasureCtx = qaMeasureCtx || document.createElement('canvas').getContext('2d');
+      qaMeasureCtx.font = `${cs.fontWeight} ${base}px ${cs.fontFamily}`;
+      const text = (inp.value || '0').replace(/\d/g, '0');   // chữ số rộng bằng nhau (tabular-nums)
+      const need = qaMeasureCtx.measureText(text).width + (parseFloat(cs.letterSpacing) || 0) * text.length + 4;
+      const k = Math.min(1, room / need);
+      if (k < 1) inp.style.fontSize = `${Math.floor(base * k * 10) / 10}px`;
+      inp.style.width = `${Math.ceil(Math.min(need, room))}px`;
+    }
+    window.addEventListener('resize', fitQaAmount);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitQaAmount);
+
     function qaKeypad(key) {
       const inp = document.getElementById('qaAmountInput');
       const raw = String(inp.value || '').replace(/,/g, '');
@@ -4361,6 +4427,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         }
       }
       inp.value = formatMoneyRawString(nextStr, false, 2);
+      fitQaAmount();
     }
 
     // ==================== CHIA SẺ DỮ LIỆU (giao diện) ====================
@@ -4755,9 +4822,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       }
       document.getElementById('qaHourSelect').value = qaHour;
 
-      const activeCat = getCategoryMeta(qaType, qaCategoryId);
       document.getElementById('qaContextLabel').textContent = `${isExp ? 'Chi tiêu' : 'Thu nhập'} • ${formatDateDMY(qaDate)}${qaHour ? ' • ' + qaHour : ''}`;
-      document.getElementById('qaActiveCatBadge').textContent = activeCat.name;
 
       const denoms = isExp ? EXPENSE_DENOMS : INCOME_DENOMS;
       document.getElementById('qaDenomGrid').innerHTML = denoms.map((d) =>
@@ -4767,16 +4832,11 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       const cats = getActiveCategoryList();
       document.getElementById('qaCategoryGrid').innerHTML = cats.map((c) => {
         const selected = c.id === qaCategoryId;
-        const iconSvg = ICONS[c.icon] || ICONS.cat_khac;
-        return `
-          <button type="button" onclick="selectQaCategory('${c.id}')" class="${selected ? 'btn-primary font-bold' : 'surface-card text-dim hover:opacity-90'} px-2.5 py-2 rounded-2xl text-xs flex items-center gap-2 transition">
-            <span class="shrink-0">${iconSvg}</span>
-            <span class="truncate">${escapeHtml(c.name)}</span>
-          </button>
-        `;
+        return `<button type="button" onclick="selectQaCategory('${c.id}')" aria-pressed="${selected}" class="qa-cat${selected ? ' on' : ''}">${catIconHtml(c)}<span>${escapeHtml(c.name)}</span></button>`;
       }).join('');
 
       renderQuickAddChips();
+      fitQaAmount();
       document.getElementById('qaSaveBtnText').textContent = isExp ? 'Lưu khoản chi' : 'Lưu khoản thu';
 
       document.getElementById('qaRecentTitle').textContent = `Giao dịch • ${formatDateDMY(qaDate)}`;
@@ -11124,7 +11184,7 @@ BTC; 0.0035; 1650000000`;
       initWealthChartInteractions();
 
       const qaAmt = document.getElementById('qaAmountInput');
-      qaAmt.addEventListener('input', (e) => formatMoneyInput(qaAmt, false, 2, e));
+      qaAmt.addEventListener('input', (e) => { formatMoneyInput(qaAmt, false, 2, e); fitQaAmount(); });
 
       const qaNote = document.getElementById('qaNoteInput');
       qaNote.addEventListener('input', () => {
