@@ -55,7 +55,7 @@
       --btn-primary-text: #FAFAFA;
       --btn-ghost-bg: #F4F4F5;
       --btn-ghost-hover: #E4E4E7;
-      --positive: #059669;
+      --positive: #047857;
       --negative: #DC2626;
     }
 
@@ -346,6 +346,13 @@ function LUNAR(){
       <div class="flex flex-wrap gap-1.5 mt-2">
         <button type="button" id="sampleStartBtn" onclick="startWithOwnData()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold" style="background:#0C4A6E;color:#fff">Bắt đầu với dữ liệu của tôi</button>
         <button type="button" id="sampleLoginBtn" onclick="openAuthModal()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold" style="background:#fff;color:#0C4A6E;border:1px solid #7DD3FC">Đăng nhập</button>
+      </div>
+    </div>
+    <div id="backupHint" class="hidden mt-2 rounded-xl px-3 py-2.5 text-[11px] leading-snug" style="background-color:#E0F2FE;color:#0C4A6E;margin-left:14px;margin-right:14px">
+      <div id="backupHintText"></div>
+      <div class="flex flex-wrap gap-1.5 mt-2">
+        <button type="button" id="backupHintBtn" onclick="exportBackupJSON()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold" style="background:#0C4A6E;color:#fff">Tải bản sao lưu</button>
+        <button type="button" onclick="snoozeBackupHint()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold" style="background:#fff;color:#0C4A6E;border:1px solid #7DD3FC">Để sau</button>
       </div>
     </div>
     <main class="flex-1 overflow-y-auto px-3.5 pt-2 pb-24">
@@ -1053,6 +1060,8 @@ function LUNAR(){
             <label class="text-[11px] text-muted-label block mb-1">Ghi chú <span class="text-negative">*</span></label>
             <input type="text" id="editTxNote" required class="input-minimal w-full h-9 px-3 rounded-xl text-xs" />
           </div>
+
+          <button type="button" id="editTxRepeatBtn" onclick="repeatEditingTx()" class="btn-ghost w-full h-10 rounded-xl text-xs font-bold">&#8635; Ghi lại cho hôm nay</button>
 
           <div class="flex gap-2 pt-1">
             <button type="button" onclick="deleteEditingTx()" class="btn-ghost px-3.5 h-10 rounded-xl text-xs font-bold text-negative">Xóa</button>
@@ -3701,7 +3710,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         <div class="surface-card px-3.5 py-2 rounded-2xl shadow-xl text-xs font-bold flex items-center gap-2 fade-in" style="border-color: ${isError ? 'var(--negative)' : 'var(--border-strong)'}${toastAction ? ';pointer-events:auto' : ''}">
           <span class="${isError ? 'text-negative' : 'text-positive'}">${ICONS.check}</span>
           <span>${escapeHtml(msg)}</span>
-          ${toastAction ? `<button type="button" id="toastActionBtn" onclick="runToastAction()" class="px-2.5 py-1 rounded-lg btn-primary text-[11px] font-bold" style="margin-left:4px">${escapeHtml(toastAction.label)}</button>` : ''}
+          ${toastAction ? `<button type="button" id="toastActionBtn" onclick="runToastAction()" class="px-2.5 py-1 rounded-lg btn-primary text-[11px] font-bold" style="margin-left:4px;white-space:nowrap">${escapeHtml(toastAction.label)}</button>` : ''}
         </div>
       `;
       clearTimeout(toastTimer);
@@ -5416,6 +5425,8 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       syncDateDisplay('editTxDateInput', 'editTxDateDisplay');
       populateHourSelect('editTxHour', normalizeHourOnly(tx.hour));
       document.getElementById('editTxNote').value = tx.note || '';
+      // Khoản nhóm Đầu tư (cổ tức, chốt lời, lãi sổ) gắn với tài sản nên không cho ghi lại ở đây
+      document.getElementById('editTxRepeatBtn').classList.toggle('hidden', tx.category === 'dau_tu' || getSharedInfo()?.role === 'view');
       openModal('editTxModal');
     }
 
@@ -5445,6 +5456,29 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       }
       const flipped = -current;
       inp.value = (flipped < 0 ? '-' : '') + formatNumberEN(Math.abs(flipped), 2);
+    }
+
+    // "Ghi lại cho hôm nay": thêm một khoản mới theo số tiền / nhóm / ghi chú đang hiện trong form, ngày giờ hiện tại.
+    // Khoản cũ giữ nguyên.
+    function repeatEditingTx() {
+      const amount = parseSignedMoney(document.getElementById('editTxAmount').value);
+      const noteEl = document.getElementById('editTxNote');
+      const note = noteEl.value.trim();
+      if (!(amount > 0)) { showToast('Hãy nhập số tiền lớn hơn 0 ₫', true); return; }
+      if (!note) { noteEl.focus(); showToast('Hãy nhập ghi chú', true); return; }
+      const type = editTxTypeState;
+      const category = document.getElementById('editTxCategory').value;
+      const date = getRealTodayISO();
+      const snap = takeUndoSnapshot();
+      const cashDelta = store.autoSyncCash ? (type === 'income' ? amount : -amount) : 0;
+      if (cashDelta !== 0) applyCashDelta(cashDelta);
+      store.chipUsage[note] = (store.chipUsage[note] || 0) + 1;
+      store.transactions.unshift({ id: makeId('tx'), date, hour: getCurrentHourLabel(), type, category, amount, note, cashSyncedEffect: cashDelta });
+      closeModal('editTxModal');
+      persistStore();
+      renderAll();
+      const warn = type === 'expense' ? getCategoryBudgetWarning(category, date) : '';
+      toastDeletedWithUndo(`Đã ghi hôm nay: ${note} (${formatVND(amount, type === 'income')})${warn ? '. ' + warn : ''}`, snap);
     }
 
     function deleteEditingTx() {
@@ -10605,7 +10639,59 @@ BTC; 0.0035; 1650000000`;
       showToast(`Đã xuất ${count} khoản ra Excel`);
     }
 
+    // ----- Nhắc tải bản sao lưu 6 tháng một lần -----
+    // store.lastBackupAt = ngày xuất file gần nhất (đồng bộ, nên xuất ở máy nào cũng tính). "Để sau" chỉ lưu trên máy này.
+    const BACKUP_REMIND_DAYS = 182;
+    const BACKUP_SNOOZE_DAYS = 30;
+    const BACKUP_MIN_ITEMS = 50;          // ít dữ liệu thì chưa nhắc
+    const BACKUP_SNOOZE_KEY = 'myfin_backup_snooze_v1';
+
+    function getBackupReminder() {
+      if (getSharedInfo() || !storeHasUserEntries(store)) return null;
+      const today = getRealTodayISO();
+      const ids = [...(store.transactions || []).map((t) => t.id)];
+      (store.assets || []).forEach((a) => (a.lots || []).forEach((l) => ids.push(l.id)));
+      if (ids.length < BACKUP_MIN_ITEMS) return null;
+      try { if (today < (localStorage.getItem(BACKUP_SNOOZE_KEY) || '')) return null; } catch (_) {}
+      const last = String(store.lastBackupAt || '').slice(0, 10);
+      let from = last;
+      if (!from) {
+        // Chưa xuất lần nào: tính từ lúc nhập khoản đầu tiên (thời điểm nằm trong id), không theo ngày giao dịch
+        // vì người mới có thể nhập lệnh mua từ nhiều năm trước
+        let first = Infinity;
+        ids.forEach((id) => { const m = /_(\d{13})_/.exec(String(id)); if (m) first = Math.min(first, Number(m[1])); });
+        if (!isFinite(first)) return null;
+        const d = new Date(first);
+        from = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+      const days = daysBetweenISO(from, today);
+      return days >= BACKUP_REMIND_DAYS ? { days, never: !last } : null;
+    }
+
+    function renderBackupHint() {
+      const box = document.getElementById('backupHint');
+      if (!box) return;
+      const r = getBackupReminder();
+      box.classList.toggle('hidden', !r);
+      if (r) document.getElementById('backupHintText').innerHTML = r.never
+        ? '<strong>Bạn chưa tải bản sao lưu nào.</strong> Giữ một file riêng để không phụ thuộc vào tài khoản hay điện thoại.'
+        : `<strong>Đã ${Math.floor(r.days / 30.4)} tháng</strong> kể từ bản sao lưu gần nhất. Tải bản mới để giữ riêng.`;
+    }
+
+    function snoozeBackupHint() {
+      const d = new Date(getRealTodayISO() + 'T00:00:00');
+      d.setDate(d.getDate() + BACKUP_SNOOZE_DAYS);
+      try { localStorage.setItem(BACKUP_SNOOZE_KEY, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); } catch (_) {}
+      renderBackupHint();
+      showToast('Sẽ nhắc lại sau 1 tháng');
+    }
+
     function exportBackupJSON() {
+      if (!getSharedInfo() && storeHasUserEntries(store) && store.lastBackupAt !== getRealTodayISO()) {
+        store.lastBackupAt = getRealTodayISO();
+        persistStore();
+        renderBackupHint();
+      }
       const payload = JSON.stringify({ app: 'MyFin', exportedAt: new Date().toISOString(), data: store }, null, 2);
       const blob = new Blob([payload], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -10785,6 +10871,7 @@ BTC; 0.0035; 1650000000`;
     function renderAll() {
       renderHideAmountsButton();
       renderSampleBanner();
+      renderBackupHint();
       renderQuickAddTab();
       if (activeTab === 'cashflow') renderCashflowTab();
       if (activeTab === 'portfolio') renderPortfolioTab();
