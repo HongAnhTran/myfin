@@ -9,7 +9,7 @@ const root = path.join(__dirname, '..');
 // tên ảnh: [chuẩn bị (chạy trong app), phần tử bắt đầu, phần tử kết thúc, chừa mép (px)]
 const SHOTS = {
   mau: [() => switchTab('quick_add'), '#sampleBanner', '#sampleBanner', 6],
-  'so-tien': [() => { hideSample(); switchTab('quick_add'); document.getElementById('qaAmountInput').value = '55,000'; }, '#qaAmountInput@card', '#qaCategoryGrid', 6],
+  'so-tien': [() => { hideSample(); switchTab('quick_add'); document.getElementById('qaAmountInput').value = '55,000'; fitQaAmount(); }, '#qaAmountCard', '#qaCategoryGrid', 6],
   'ban-phim': [() => {}, '#qaKeypadCard', '#qaKeypadCard', 6],
   thang: [() => switchTab('cashflow'), '#cfPeriodToggle@card', '.hero:has(#cfNetCashflow)', 6],
   'gan-day': [() => {}, '#cfRecentCard', '#cfRecentCard', 6],

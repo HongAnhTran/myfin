@@ -2538,3 +2538,38 @@ test.describe('v46: câu lệnh AI cho Crypto, thẻ tổng Thu chi', () => {
     expect(r.qa).toBe(true);
   });
 });
+
+test.describe('v47: trang Nhập nhanh', () => {
+  test('Số tiền dài tự nhỏ chữ, không bị cắt; máy thấp thì phím số không che ô ghi chú; lưu xong ô số trống', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await openApp(page);
+    const r = await page.evaluate(async () => {
+      document.getElementById('sampleBanner').style.setProperty('display', 'none', 'important');
+      switchTab('quick_add'); window.scrollTo(0, 0);
+      await document.fonts.ready;
+      const inp = document.getElementById('qaAmountInput');
+      const row = document.getElementById('qaAmountRow');
+      const state = () => ({ v: inp.value, cut: inp.scrollWidth > inp.clientWidth + 1, fits: row.scrollWidth <= row.clientWidth, size: parseFloat(getComputedStyle(inp).fontSize), w: inp.clientWidth });
+      qaKeypad('5'); const one = state();
+      qaKeypad('CLEAR'); for (const d of '999999999999') qaKeypad(d);
+      const long = state();
+      qaKeypad('CLEAR'); tapDenom(50000); const denom = state();
+      const box = (id) => document.getElementById(id).getBoundingClientRect();
+      const covered = box('qaNoteInput').bottom > box('qaKeypadCard').top;
+      const n = store.transactions.length;
+      selectQaCategory('an_uong');
+      const on = [...document.querySelectorAll('.qa-cat')].map((b) => b.getAttribute('aria-pressed'));
+      document.getElementById('qaNoteInput').value = 'Ăn trưa'; saveQuickAdd();
+      return { one, long, denom, covered, on, added: store.transactions.length - n, tx: [store.transactions[0].amount, store.transactions[0].category], after: inp.value };
+    });
+    for (const s of [r.one, r.long, r.denom]) { expect(s.cut).toBe(false); expect(s.fits).toBe(true); }
+    expect(r.long.v).toBe('999,999,999,999');
+    expect(r.long.size).toBeLessThanOrEqual(r.one.size);
+    expect(r.long.w).toBeGreaterThan(r.denom.w);
+    expect(r.denom.v).toBe('50,000');
+    expect(r.covered).toBe(false);
+    expect(r.on.filter((x) => x === 'true').length).toBe(1);
+    expect(r.on.length).toBe(6);
+    expect([r.added, ...r.tx, r.after]).toEqual([1, 50000, 'an_uong', '']);
+  });
+});
