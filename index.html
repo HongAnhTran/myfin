@@ -2334,12 +2334,12 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
     ];
 
     const ASSET_CHANNELS = [
-      { id: 'vang', name: 'Vàng', defaultUnit: 'chỉ', color: '#D97706' },
-      { id: 'co_phieu', name: 'Cổ phiếu', defaultUnit: 'cổ phiếu', color: '#059669' },
-      { id: 'tiet_kiem', name: 'Tiết kiệm', defaultUnit: 'sổ', color: '#2563EB' },
-      { id: 'quy_dau_tu', name: 'Quỹ đầu tư', defaultUnit: 'CCQ', color: '#7C3AED' },
-      { id: 'crypto', name: 'Crypto', defaultUnit: 'USDT', color: '#EA580C' },
-      { id: 'bat_dong_san', name: 'Bất động sản', defaultUnit: 'm²', color: '#52525B' }
+      { id: 'vang', name: 'Vàng', defaultUnit: 'chỉ', color: '#D4A03C' },
+      { id: 'co_phieu', name: 'Cổ phiếu', defaultUnit: 'cổ phiếu', color: '#3F9C7E' },
+      { id: 'tiet_kiem', name: 'Tiết kiệm', defaultUnit: 'sổ', color: '#4C82C3' },
+      { id: 'quy_dau_tu', name: 'Quỹ đầu tư', defaultUnit: 'CCQ', color: '#8569C4' },
+      { id: 'crypto', name: 'Crypto', defaultUnit: 'USDT', color: '#DB7A45' },
+      { id: 'bat_dong_san', name: 'Bất động sản', defaultUnit: 'm²', color: '#7A7F87' }
     ];
     const noMarketPrice = (ch) => ch === 'tiet_kiem';
 
@@ -4933,8 +4933,14 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       renderCashflowTab();
     }
 
-    // Màu nhóm: dữ liệu cũ để nhóm "Nhà" màu xám, hiện thành xanh cho dễ phân biệt (chỉ hiển thị, không sửa dữ liệu)
-    const catColor = (c) => (c && c.id === 'nha' && c.color === '#52525B' ? '#0E7490' : ((c && c.color) || '#71717A'));
+    // Màu nhóm thu chi: màu gốc nằm trong dữ liệu người dùng khá gắt, khi hiển thị đổi sang bộ màu dịu (không sửa dữ liệu).
+    // Nhóm "Nhà" gốc màu xám, hiện thành xanh cho dễ phân biệt. Màu không có trong bảng thì giữ nguyên.
+    const SOFT_COLORS = { '#EA580C': '#DB7A45', '#2563EB': '#4C82C3', '#059669': '#3F9C7E', '#7C3AED': '#8569C4', '#D97706': '#C99537', '#DB2777': '#C4648F' };
+    const catColor = (c) => {
+      if (!c || !c.color) return '#71717A';
+      if (c.id === 'nha' && c.color === '#52525B') return '#2F7F95';
+      return SOFT_COLORS[String(c.color).toUpperCase()] || c.color;
+    };
     const catIconHtml = (c, small = false) => `<span class="cat-ic${small ? ' sm' : ''}" style="background-color:${catColor(c)}" aria-hidden="true">${ICONS[c.icon] || ICONS.cat_khac}</span>`;
 
     // 3 khoản gần nhất tính tới hôm nay. Chỉ hiện khi đang xem kỳ có tháng này và không lọc / tìm kiếm.
@@ -5406,7 +5412,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
               </span>
             </div>
             <div class="w-full h-1.5 rounded-full overflow-hidden" style="background-color: var(--bg-input);">
-              <div class="h-full rounded-full" style="width: ${Math.min(100, pct)}%; background-color: ${p.saved ? '#D97706' : 'var(--text-dim)'};"></div>
+              <div class="h-full rounded-full" style="width: ${Math.min(100, pct)}%; background-color: ${p.saved ? '#C99537' : 'var(--text-dim)'};"></div>
             </div>
           </div>`;
       }).join('');
@@ -6381,7 +6387,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
 
       const activeChannels = Object.values(chTotals).filter((c) => c.val > 0);
       if (includeCash && positiveCashForChart > 0) {
-        activeChannels.push({ id: 'cash', name: 'Tiền mặt', color: '#0891B2', val: positiveCashForChart });
+        activeChannels.push({ id: 'cash', name: 'Tiền mặt', color: '#3E9DB5', val: positiveCashForChart });
       }
       activeChannels.sort((a, b) => b.val - a.val);
       const allocDenominator = totalValAll + (includeCash ? positiveCashForChart : 0);
