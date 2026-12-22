@@ -898,6 +898,16 @@ test.describe('Trang trí theo mùa (lịch âm tự tính)', () => {
     });
   }
 
+  test('ngày thường: cảnh nền theo giờ (sáng / trưa chiều / tối); dịp lễ thì không hiện cảnh theo giờ', async ({ page }) => {
+    await openApp(page);
+    expect(await page.evaluate(() => Array.from({ length: 24 }, (_, g) => window.__pickGio(g).slice(4)).join(' '))).toBe([...Array(5).fill('toi'), ...Array(6).fill('sang'), ...Array(7).fill('trua'), ...Array(6).fill('toi')].join(' '));
+    const cls = async (iso) => { await page.clock.setFixedTime(new Date(iso)); await page.reload(); return page.evaluate(() => [...document.documentElement.classList].filter((c) => /^(gio|mua)/.test(c))); };
+    expect(await cls('2026-06-10T07:00:00+07:00')).toEqual(['gio', 'gio-sang']);
+    expect(await cls('2026-06-10T14:00:00+07:00')).toEqual(['gio', 'gio-trua']);
+    expect(await cls('2026-06-10T23:00:00+07:00')).toEqual(['gio', 'gio-toi']);
+    expect(await cls('2026-12-24T23:00:00+07:00')).toEqual(['mua']);
+  });
+
   test('lời chúc Tết có đúng tên năm Can Chi', async ({ page }) => {
     await page.clock.setFixedTime(new Date('2027-02-06T09:00:00+07:00'));
     await openApp(page);
