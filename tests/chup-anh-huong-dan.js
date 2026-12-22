@@ -12,7 +12,6 @@ const SHOTS = {
   'so-tien': [() => { hideSample(); switchTab('quick_add'); document.getElementById('qaAmountInput').value = '55,000'; fitQaAmount(); }, '#qaAmountCard', '#qaCategoryGrid', 6],
   'ban-phim': [() => {}, '#qaKeypadCard', '#qaKeypadCard', 6],
   thang: [() => switchTab('cashflow'), '#cfPeriodToggle@card', '.hero:has(#cfNetCashflow)', 6],
-  'gan-day': [() => {}, '#cfRecentCard', '#cfRecentCard', 6],
   'muc-dich': [() => setCfBreakdownTab('purpose'), '#cfBdTabCat@card', '#cfPurposeBreakdown [data-cf-purpose="1"]', 6],
   'tao-loc': [() => {}, '#cfPurposeBreakdown [data-cf-purpose="3"]', '#cfCreateFilterBtn', 8],
   'dang-loc': [() => { const i = cfRenderedPurposes.findIndex((p) => p.label === 'Cà phê'); document.querySelector(`#cfPurposeBreakdown [data-cf-purpose="${i}"]`).click(); }, '#cfSortBtn', '#cfFilterSummary', 8],
@@ -25,7 +24,8 @@ const SHOTS = {
   'hieu-qua': [() => setPortfolioSubView('performance'), '#invWealthChartBox', '#invWealthChartBox', 6],
   'nhieu-ma': [() => { setPortfolioSubView('assets'); openBulkImportModal(); document.getElementById('biChannel').value = 'co_phieu'; biOnChannelChange(); }, '#biText', '#biText', 8],
   'doi-chieu': [() => { closeModal('bulkImportModal'); openReconcileModal(); document.getElementById('rcChannel').value = 'co_phieu'; rcOnChannelChange(); document.getElementById('rcText').value = 'FPT 1100 90909\nMWG 100 55500'; rcRender(); }, '#rcPreview', '#rcPreview', 8],
-  'hoan-tac': [() => { closeModal('reconcileModal'); switchTab('cashflow'); window.scrollTo(0, 0); showToast('Đã xóa giao dịch', false, { label: 'Hoàn tác', fn() {} }); }, '#toastSlot > div', '#toastSlot > div', 10]
+  'hoan-tac': [() => { closeModal('reconcileModal'); switchTab('cashflow'); window.scrollTo(0, 0); showToast('Đã xóa giao dịch', false, { label: 'Hoàn tác', fn() {} }); }, '#toastSlot > div', '#toastSlot > div', 10],
+  'ghi-nhanh': [() => { document.getElementById('toastSlot').innerHTML = ''; [['an_uong', 'Cà phê', 35000, 6], ['di_chuyen', 'Gửi xe', 5000, 5], ['an_uong', 'Ăn trưa', 45000, 4]].forEach(([category, note, amount, n]) => { for (let i = 0; i < n; i++) store.transactions.push({ id: `mau_${note}_${i}`, date: getRealTodayISO(), hour: '08h', type: 'expense', category, amount, note }); }); switchTab('quick_add'); useQaQuick(0); }, '#qaQuickRow', '#qaAmountCard', 8]
 };
 
 (async () => {

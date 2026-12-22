@@ -264,6 +264,20 @@
     #tab-quick_add.hidden{display:none}
     #tab-quick_add>*{margin-top:0;margin-bottom:0}
     #tab-quick_add>.surface-card{border-color:transparent}
+    /* Dải Ghi nhanh: có dải này (.co-ghi-nhanh) thì các phần dưới thu bớt để ô ghi chú vẫn thấy được */
+    #qaQuickRow{display:flex;align-items:center;gap:8px}
+    #qaQuickRow.hidden{display:none}
+    #qaQuickRow>span{flex:none;font-size:11.5px;font-weight:700}
+    #qaQuickList{display:flex;gap:6px;overflow-x:auto;min-width:0;flex:1}
+    #qaQuickList button{flex:none;display:flex;align-items:center;gap:6px;height:34px;padding:0 11px 0 5px;border-radius:11px;background:var(--bg-surface);border:1.5px solid transparent;font-size:12px;font-weight:600}
+    #qaQuickList button.on{border-color:var(--accent);background:var(--accent-soft)}
+    #qaQuickList b{font-variant-numeric:tabular-nums}
+    #qaQuickList .cat-ic{width:24px;height:24px;border-radius:7px}#qaQuickList .cat-ic svg{width:13px;height:13px}
+    #qaQuickList .ten{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .co-ghi-nhanh #qaAmountCard{padding:11px 16px}
+    .co-ghi-nhanh #qaAmountRow{margin:5px 0}
+    .co-ghi-nhanh #qaCategoryGrid{padding:9px 6px 6px}
+    .co-ghi-nhanh #qaTagCard{padding:8px 14px 10px}
     #qaDateRow button,#qaDateRow input,#qaDateRow select{height:32px;font-size:12px;border-color:transparent;background:var(--bg-surface);color:var(--text-dim)}
     #qaDateRow input.input-error{border-color:var(--negative)}
     #qaDateRow button.btn-primary{background:var(--accent-soft);color:var(--accent)}
@@ -292,7 +306,7 @@
     #qaKeypadCard .btn-ghost:active{background:var(--btn-ghost-hover)}
     #qaSaveBtn{height:42px;font-size:14px}
     /* Màn hình thấp (trình duyệt có thanh địa chỉ, máy nhỏ): thu gọn để phím số không che phần ghi chú */
-    @media (max-height:760px){
+    @media (max-height:790px){
       #tab-quick_add{gap:7px}
       #qaDateRow button,#qaDateRow input,#qaDateRow select{height:28px}
       #qaAmountCard{padding:9px 14px}
@@ -305,6 +319,14 @@
       #qaTagCard{padding:6px 12px 8px}
       #qaNoteInput{height:32px}
       #qaKeypadCard .btn-ghost,#qaSaveBtn{height:36px}
+      #qaQuickList button{height:28px;border-radius:9px;padding-right:9px}
+      #qaQuickList .cat-ic{width:20px;height:20px;border-radius:6px}
+      .co-ghi-nhanh{gap:5px!important}
+      .co-ghi-nhanh #qaKeypadCard .btn-ghost,.co-ghi-nhanh #qaSaveBtn{height:34px}
+      .co-ghi-nhanh #qaAmountCard{padding:6px 14px}
+      .co-ghi-nhanh #qaAmountRow{margin:1px 0}
+      .co-ghi-nhanh #qaCategoryGrid{padding:6px 6px 3px}
+      .co-ghi-nhanh #qaTagCard{padding:3px 12px 7px}
     }
 
     @media (max-width:359px){#qaDateRow{gap:4px}#qaDateRow>div{gap:4px}#qaDateRow button{padding-left:8px;padding-right:8px}#qaDateRow input{width:82px;padding:0 4px}#qaDateRow select{padding:0 4px}}
@@ -527,6 +549,12 @@ function LUNAR(){
            ===================================================================== -->
       <section id="tab-quick_add" class="fade-in">
 
+        <!-- Ghi nhanh: các khoản hay lặp lại (renderQaQuick). Chạm = điền sẵn, bấm Lưu mới ghi -->
+        <div id="qaQuickRow" class="hidden">
+          <span>Ghi nhanh</span>
+          <div id="qaQuickList" class="no-scrollbar scroll-fade"></div>
+        </div>
+
         <!-- Date (dd/mm/yyyy) & Hour-only Selector -->
         <div id="qaDateRow" class="flex items-center justify-between gap-2 flex-wrap">
           <div class="flex items-center gap-1.5">
@@ -727,7 +755,7 @@ function LUNAR(){
           </div>
         </div>
 
-        <!-- 3 khoản gần nhất, có nút ghi lại cho hôm nay (renderCfRecent) -->
+        <!-- 3 khoản gần nhất, chạm để sửa (renderCfRecent) -->
         <div id="cfRecentCard" class="hidden surface-card rounded-2xl" style="padding:14px 16px 6px">
           <div class="flex items-center justify-between gap-2">
             <h2 class="text-xs font-bold">Gần đây</h2>
@@ -1233,7 +1261,7 @@ function LUNAR(){
             <input type="text" id="editTxNote" required class="input-minimal w-full h-9 px-3 rounded-xl text-xs" />
           </div>
 
-          <button type="button" id="editTxRepeatBtn" onclick="repeatEditingTx()" class="btn-ghost w-full h-10 rounded-xl text-xs font-bold">&#8635; Ghi lại cho hôm nay</button>
+          <button type="button" id="editTxRepeatBtn" onclick="repeatEditingTx()" class="btn-ghost w-full h-10 rounded-xl text-xs font-bold">+ Ghi thêm một khoản giống vậy cho hôm nay</button>
 
           <div class="flex gap-2 pt-1">
             <button type="button" onclick="deleteEditingTx()" class="btn-ghost px-3.5 h-10 rounded-xl text-xs font-bold text-negative">Xóa</button>
@@ -4326,6 +4354,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       const next = roundMoney(current + amount, 2);
       if (next <= 99999999999) {
         inp.value = formatNumberEN(next, 2);
+        qaAmountPrefilled = false;
         fitQaAmount();
       }
     }
@@ -4407,9 +4436,70 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
     window.addEventListener('resize', fitQaAmount);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitQaAmount);
 
+    // ----- Ghi nhanh: các khoản hay lặp lại -----
+    // Gộp theo loại + nhóm + ghi chú trong 60 ngày gần đây, từ 2 lần trở lên, nhiều lần nhất đứng trước.
+    // Số tiền = số hay gặp nhất (bằng nhau thì lấy lần mới hơn). Bỏ khoản Đầu tư và khoản định kỳ (app đã tự ghi).
+    const QA_QUICK_DAYS = 60;
+    const QA_QUICK_MIN = 2;
+    const QA_QUICK_MAX = 8;
+    let qaQuickItems = [];
+    let qaAmountPrefilled = false;   // số tiền vừa được điền sẵn: bấm số thì thay số mới, không nối thêm vào sau
+
+    function getQuickItems(type) {
+      const today = getRealTodayISO();
+      const d = new Date(today + 'T00:00:00');
+      d.setDate(d.getDate() - QA_QUICK_DAYS);
+      const from = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const groups = new Map();
+      store.transactions.forEach((t) => {
+        if (t.type !== type || !t.note || !(Number(t.amount) > 0) || t.category === 'dau_tu') return;
+        if (!t.date || t.date < from || t.date > today || String(t.id).startsWith('tx_rec_')) return;
+        const key = `${t.category}|${normText(t.note)}`;
+        const at = `${t.date} ${t.hour || ''}`;
+        const g = groups.get(key) || { type, category: t.category, note: t.note, n: 0, at: '', sums: new Map() };
+        g.n++;
+        if (at > g.at) { g.at = at; g.note = t.note; }
+        const m = g.sums.get(Number(t.amount)) || { n: 0, at: '' };
+        g.sums.set(Number(t.amount), { n: m.n + 1, at: at > m.at ? at : m.at });
+        groups.set(key, g);
+      });
+      return [...groups.values()].filter((g) => g.n >= QA_QUICK_MIN)
+        .sort((a, b) => b.n - a.n || b.at.localeCompare(a.at)).slice(0, QA_QUICK_MAX)
+        .map((g) => ({ type, category: g.category, note: g.note, n: g.n,
+          amount: [...g.sums].sort((a, b) => b[1].n - a[1].n || b[1].at.localeCompare(a[1].at))[0][0] }));
+    }
+
+    function renderQaQuick() {
+      qaQuickItems = getSharedInfo()?.role === 'view' ? [] : getQuickItems(qaType);
+      document.getElementById('qaQuickRow').classList.toggle('hidden', !qaQuickItems.length);
+      document.getElementById('tab-quick_add').classList.toggle('co-ghi-nhanh', qaQuickItems.length > 0);
+      const note = document.getElementById('qaNoteInput').value.trim();
+      document.getElementById('qaQuickList').innerHTML = qaQuickItems.map((x, i) =>
+        `<button type="button" onclick="useQaQuick(${i})" class="${x.category === qaCategoryId && x.note === note ? 'on' : ''}">${catIconHtml(getCategoryMeta(x.type, x.category))}<span class="ten">${escapeHtml(x.note)}</span><b>${formatVND(x.amount).replace(/\s*₫/, '')}</b></button>`
+      ).join('');
+    }
+
+    // Điền sẵn số tiền, nhóm, ghi chú. Ngày giờ giữ theo lựa chọn đang có. Chưa ghi gì cho tới khi bấm Lưu.
+    function useQaQuick(i) {
+      const x = qaQuickItems[i];
+      if (!x) return;
+      const left = document.getElementById('qaQuickList').scrollLeft;
+      qaCategoryId = x.category;
+      qaDeleteChipMode = false;
+      document.getElementById('qaAmountInput').value = formatNumberEN(x.amount, 2);
+      const noteEl = document.getElementById('qaNoteInput');
+      noteEl.value = x.note;
+      noteEl.classList.remove('input-error');
+      document.getElementById('qaNoteError').classList.add('hidden');
+      qaAmountPrefilled = true;
+      renderQuickAddTab();
+      document.getElementById('qaQuickList').scrollLeft = left;
+    }
+
     function qaKeypad(key) {
       const inp = document.getElementById('qaAmountInput');
-      const raw = String(inp.value || '').replace(/,/g, '');
+      const raw = qaAmountPrefilled && /^[\d.]$/.test(key) ? '' : String(inp.value || '').replace(/,/g, '');
+      qaAmountPrefilled = false;
       let nextStr = raw;
       if (key === 'CLEAR') {
         nextStr = '';
@@ -4771,6 +4861,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       };
       store.transactions.unshift(newTx);
       document.getElementById('qaAmountInput').value = '';
+      qaAmountPrefilled = false;
       noteEl.value = '';
       if (qaDate === getRealTodayISO()) {
         qaHour = getCurrentHourLabel();
@@ -4842,6 +4933,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         return `<button type="button" onclick="selectQaCategory('${c.id}')" aria-pressed="${selected}" class="qa-cat${selected ? ' on' : ''}">${catIconHtml(c)}<span>${escapeHtml(c.name)}</span></button>`;
       }).join('');
 
+      renderQaQuick();
       renderQuickAddChips();
       fitQaAmount();
       document.getElementById('qaSaveBtnText').textContent = isExp ? 'Lưu khoản chi' : 'Lưu khoản thu';
@@ -5064,7 +5156,6 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
           .sort((a, b) => b.t.date.localeCompare(a.t.date) || String(b.t.hour || '').localeCompare(String(a.t.hour || '')) || a.i - b.i).slice(0, 3).map((x) => x.t)
         : [];
       card.classList.toggle('hidden', !list.length);
-      const canRepeat = getSharedInfo()?.role !== 'view';
       document.getElementById('cfRecentList').innerHTML = list.map((t, i) => {
         const meta = getCategoryMeta(t.type, t.category);
         return `
@@ -5077,7 +5168,6 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
               </span>
               <span class="text-xs font-bold tabular-nums shrink-0 ${getTxAmountColorClass(t)}">${formatTxSignedVND(t)}</span>
             </button>
-            ${canRepeat && t.category !== 'dau_tu' ? `<button type="button" onclick="repeatTx('${t.id}')" data-cf-repeat="${t.id}" class="shrink-0 rounded-xl" style="width:34px;height:34px;font-size:17px;background:var(--accent-soft);color:var(--accent)" title="Ghi lại cho hôm nay" aria-label="Ghi lại ${escapeHtml(t.note)} cho hôm nay">&#8635;</button>` : '<span class="shrink-0" style="width:34px"></span>'}
           </div>`;
       }).join('');
     }
@@ -5697,7 +5787,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       inp.value = (flipped < 0 ? '-' : '') + formatNumberEN(Math.abs(flipped), 2);
     }
 
-    // "Ghi lại cho hôm nay": thêm một khoản mới theo số tiền / nhóm / ghi chú đang hiện trong form, ngày giờ hiện tại.
+    // "Ghi thêm một khoản giống vậy cho hôm nay": thêm một khoản mới theo số tiền / nhóm / ghi chú đang hiện trong form, ngày giờ hiện tại.
     // Khoản cũ giữ nguyên.
     function repeatEditingTx() {
       const amount = parseSignedMoney(document.getElementById('editTxAmount').value);
@@ -5707,13 +5797,6 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       if (!note) { noteEl.focus(); showToast('Hãy nhập ghi chú', true); return; }
       closeModal('editTxModal');
       addTxForToday({ type: editTxTypeState, category: document.getElementById('editTxCategory').value, amount, note });
-    }
-
-    // Nút ↻ ở khung "Gần đây": ghi lại ngay một khoản cũ
-    function repeatTx(id) {
-      const t = store.transactions.find((x) => x.id === id);
-      if (!t || t.category === 'dau_tu' || !(Number(t.amount) > 0)) return;
-      addTxForToday({ type: t.type, category: t.category, amount: Number(t.amount), note: t.note });
     }
 
     function addTxForToday({ type, category, amount, note }) {
@@ -11224,7 +11307,7 @@ BTC; 0.0035; 1650000000`;
       initWealthChartInteractions();
 
       const qaAmt = document.getElementById('qaAmountInput');
-      qaAmt.addEventListener('input', (e) => { formatMoneyInput(qaAmt, false, 2, e); fitQaAmount(); });
+      qaAmt.addEventListener('input', (e) => { qaAmountPrefilled = false; formatMoneyInput(qaAmt, false, 2, e); fitQaAmount(); });
 
       const qaNote = document.getElementById('qaNoteInput');
       qaNote.addEventListener('input', () => {
