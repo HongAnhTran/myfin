@@ -11941,7 +11941,7 @@ BTC; 0.0035; 1650000000`;
       try {
         const app = initializeApp(rawConfig);
         // App Check (Fraud Defense / reCAPTCHA Enterprise): xác nhận request đến từ chính app MyFin.
-        // Khóa site là công khai. Chỉ bật trên tên miền đã đăng ký; Firebase đang ở chế độ THEO DÕI (chưa chặn).
+        // Khóa site là công khai. Chỉ bật trên tên miền đã đăng ký; Firestore có thể đang bật Enforce: thiếu bước này thì mọi yêu cầu bị từ chối.
         if (isSelfHostedProject && location.hostname === 'honganhtran.github.io') {
           try {
             initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider('6LfLJ0EuAAAAAM6bg9HZmDb3qHCl2DqVqTGqsC_2'), isTokenAutoRefreshEnabled: true });
@@ -12146,6 +12146,11 @@ BTC; 0.0035; 1650000000`;
                 leaveShared('Không lưu được: quyền sửa đã hết hạn hoặc bị thu hồi.');
                 return;
               }
+              if (isPermErr(e) && (!splitMode || knowsSplit())) {
+                console.warn('Cloud từ chối lưu, sẽ thử lại', e);
+                onDenied();
+                return;
+              }
               if (splitMode && isPermErr(e)) {
                 // Rules chỉ cho phép main_state -> quay về lưu 1 document, thử lại ngay
                 console.warn('Cloud: quay về chế độ 1 document', e);
@@ -12168,11 +12173,13 @@ BTC; 0.0035; 1650000000`;
           })();
           return pushPromise;
         };
-        window.addEventListener('online', () => { flushPending(); });
+        window.addEventListener('online', () => { if (denied) retryDenied(); else flushPending(); });
+        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') retryDenied(); });
 
         // Nhận bản Cloud (lần đầu hoặc khi thiết bị khác lưu)
         const onRemoteParts = (user, newRemote) => {
           const firstLoad = !remoteLoaded;
+          if (denied) setDenied(false);
           remoteLoaded = true;
           remote = newRemote;
           const ids = Object.keys(remote);
@@ -12266,12 +12273,46 @@ BTC; 0.0035; 1650000000`;
           LocalBig.write(put).catch(() => { cloudCacheIds = null; });
         };
 
+        // ----- Cloud từ chối kết nối (App Check chưa xác minh được, mạng / trình chặn quảng cáo...) -----
+        // Lỗi này trông giống hệt "Rules chỉ cho phép main_state". Đã biết dữ liệu được tách theo năm thì KHÔNG quay về
+        // chế độ 1 document (sẽ thấy thiếu Thu chi), mà báo cho người dùng, giữ dữ liệu trên máy và thử lại.
+        const DENY_RETRY_MS = 20000;
+        let denyTimer = null;
+        let denied = false;
+        let lastDenyToastAt = 0;
+        const isSplitMain = (ser) => { try { return JSON.parse(ser).txSplit === 1; } catch (_) { return false; } };
+        const knowsSplit = () => {
+          const b = shared ? null : readBase();
+          const ids = [remote, base, cloudCacheIds, b && activeUser && b.uid === activeUser.uid ? b.at : null].flatMap((o) => Object.keys(o || {}));
+          return ids.some((id) => id !== MAIN_ID) || Boolean(remote[MAIN_ID] && isSplitMain(remote[MAIN_ID].serialized));
+        };
+        const setDenied = (on) => {
+          denied = on;
+          clearTimeout(denyTimer);
+          const dot = document.getElementById('accountDot');
+          if (!dot || !activeUser || !activeUser.email) return;
+          dot.style.backgroundColor = on ? '#E0A23B' : 'var(--positive)';
+          dot.title = on ? 'Chưa đồng bộ được lên Cloud' : '';
+        };
+        const retryDenied = () => { if (denied && activeUser) bindVaultListener(vaultUser()); };
+        const onDenied = () => {
+          remoteLoaded = false;
+          splitMode = true;
+          setDenied(true);
+          if (Date.now() - lastDenyToastAt > 300000) {
+            lastDenyToastAt = Date.now();
+            toast('Chưa kết nối được Cloud — dữ liệu vẫn nằm trên máy, app sẽ tự thử lại', true);
+          }
+          denyTimer = setTimeout(retryDenied, DENY_RETRY_MS);
+        };
+
         let bindToken = 0;
         const bindVaultListener = async (user, forceFull = false) => {
           const token = ++bindToken;
           if (unsubscribeVault) { unsubscribeVault(); unsubscribeVault = null; }
+          clearTimeout(denyTimer);
           remoteLoaded = false;
-          if (!user) return;
+          if (!user) { denied = false; return; }
           if (boundUid !== user.uid) { boundUid = user.uid; remote = {}; base = {}; lastPushed = {}; splitMode = true; }
           const cache = splitMode && !shared && !forceFull ? await loadCloudCache(user.uid) : null;
           if (token !== bindToken) return;   // trong lúc đọc, người dùng đã đăng xuất / chuyển sang dữ liệu khác
@@ -12283,6 +12324,7 @@ BTC; 0.0035; 1650000000`;
           const handleErr = (err) => {
             if (token !== bindToken) return;
             if (shared && isPermErr(err)) { leaveShared('Quyền xem dữ liệu được chia sẻ đã hết hạn hoặc bị thu hồi.'); return; }
+            if (isPermErr(err) && (!splitMode || knowsSplit())) { console.warn('Cloud từ chối kết nối, sẽ thử lại', err); onDenied(); return; }
             if (splitMode && isPermErr(err)) {
               console.warn('Cloud: không đọc được cả thư mục, quay về chế độ 1 document', err);
               splitMode = false;
@@ -12323,6 +12365,8 @@ BTC; 0.0035; 1650000000`;
             unsubscribeVault = onSnapshot(partRef(user, MAIN_ID), opts, (snap) => {
               if (skip(snap)) return;
               const v = snap.exists() ? snap.data() : null;
+              // main_state đã tách theo năm thì lần từ chối vừa rồi không phải do Rules kiểu cũ: thử lại cả thư mục
+              if (v && typeof v.serialized === 'string' && isSplitMain(v.serialized)) { if (unsubscribeVault) { unsubscribeVault(); unsubscribeVault = null; } onDenied(); return; }
               onRemoteParts(user, v && typeof v.serialized === 'string' ? { [MAIN_ID]: { serialized: v.serialized, updatedAt: v.updatedAt || null } } : {});
             }, handleErr);
           }

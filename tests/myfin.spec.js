@@ -974,7 +974,7 @@ const FAKE_FB = {
       const sh = srv.paths['artifacts/myfin-cloud-app/users/' + uid + '/shares/' + em];
       return Boolean(me().emailVerified && sh && sh.expiresAt.toMillis() > Date.now() && (!write || sh.role === 'edit'));
     };
-    const deny = (path, write) => { const v = parseVault(path); if (v) return !canVault(v.uid, write) || (srv.mainOnly && v.id && v.id !== 'main_state'); return false; };
+    const deny = (path, write) => { if (srv.denyAll) return true; const v = parseVault(path); if (v) return !canVault(v.uid, write) || (srv.mainOnly && v.id && v.id !== 'main_state'); return false; };
     const permErr = () => Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
     const docSnap = (path) => { const d = getRaw(path); return { id: path.split('/').pop(), exists: () => !!d, data: () => d && { ...d }, metadata: { hasPendingWrites: false } }; };
     const colSnap = (path, w) => {
@@ -1005,7 +1005,7 @@ const FAKE_FB = {
     export function onSnapshot(r, a1, a2, a3){
       const [cb, errCb] = typeof a1 === 'function' ? [a1, a2] : [a2, a3];
       if (srv.tempEmpty && r.col) setTimeout(() => cb({ metadata: { hasPendingWrites: false, fromCache: true }, docs: [] }), 0);
-      if (r.col && srv.mainOnly && parseVault(r.path)) { setTimeout(() => errCb && errCb(permErr()), 0); return () => {}; }
+      if (parseVault(r.path) && ((r.col && srv.mainOnly) || srv.denyAll || (r.col && srv.denyColOnce))) { srv.denyColOnce = false; srv.denied = (srv.denied || 0) + 1; setTimeout(() => errCb && errCb(permErr()), 0); return () => {}; }
       const l = { col: !!r.col, path: r.path, where: r.where, cb, err: errCb };
       srv.listeners.push(l); setTimeout(() => fire(l), srv.tempEmpty ? 1500 : 0);
       return () => { srv.listeners = srv.listeners.filter((x) => x !== l); };
@@ -2756,6 +2756,65 @@ test.describe('v52: Nhập nhanh nhiều mã — lệnh trùng', () => {
     });
     expect(r.sold).toEqual([['saved', true, ''], ['saved', true, '']]);
     expect(r.crypto).toEqual([['saved', true, ''], ['saved', true, ''], ['', false, '']]);
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe('v53: Cloud từ chối kết nối (App Check, mạng chặn)', () => {
+  const AT = '2026-12-01T00:00:00.000Z';
+  const splitDocs = () => ({
+    main_state: { serialized: JSON.stringify({ ...FLAGS, assets: [], salesHistory: [], transactions: [], txSplit: 1 }), updatedAt: AT },
+    tx_2026: { serialized: JSON.stringify([mkTx('cloud')]), updatedAt: AT }
+  });
+  const reopen = async (page, flags) => {
+    await page.addInitScript((f) => { window.__fakeUser = { uid: 'u1', email: 'a@b.c', isAnonymous: false }; window.__cloud = { docs: JSON.parse(sessionStorage.getItem('docs') || '{}'), writes: 0, ...f }; }, flags);
+    await page.evaluate(() => sessionStorage.setItem('docs', JSON.stringify(window.__cloud.docs)));
+    await page.reload();
+    await page.waitForFunction(() => typeof store === 'object' && typeof window.pushMyFinCloudVault === 'function');
+  };
+  const online = (page) => page.evaluate(() => window.dispatchEvent(new Event('online')));
+
+  for (const known of [true, false]) {
+    test(`bị từ chối một lần lúc mở app (${known ? 'máy đã từng đồng bộ' : 'máy mới'}): không được hiểu nhầm là kiểu 1 document rồi mất Thu chi`, async ({ page }) => {
+      const errors = await openAppWithCloud(page, { cloudDocs: splitDocs() });
+      await page.waitForFunction(() => store.transactions.some((x) => x.note === 'cloud'));
+      if (!known) await page.evaluate(async () => { localStorage.clear(); await new Promise((ok) => { const q = indexedDB.databases ? indexedDB.databases() : Promise.resolve([]); q.then((l) => { l.forEach((d) => indexedDB.deleteDatabase(d.name)); setTimeout(ok, 200); }); }); });
+      await reopen(page, { denyColOnce: true });
+      await page.waitForFunction(() => window.__cloud.denied === 1);
+      await page.waitForTimeout(600);
+      if (known) expect(await page.evaluate(() => store.transactions.map((x) => x.note))).toEqual(['cloud']);
+      await online(page);
+      await page.waitForFunction(() => store.transactions.length === 1 && store.transactions[0].note === 'cloud');
+      expect(await page.evaluate(() => JSON.parse(window.__cloud.docs.main_state.serialized).txSplit)).toBe(1);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('bị từ chối hoàn toàn: có báo, giữ khoản vừa ghi trên máy, hết bị chặn thì tự đưa lên đủ', async ({ page }) => {
+    const errors = await openAppWithCloud(page, { cloudDocs: splitDocs() });
+    await page.waitForFunction(() => store.transactions.some((x) => x.note === 'cloud'));
+    await reopen(page, { denyAll: true });
+    await expect(page.locator('#toastSlot')).toContainText('Chưa kết nối được Cloud');
+    expect(await page.evaluate(() => document.getElementById('accountDot').title)).toContain('Chưa đồng bộ');
+    await page.evaluate(() => { store.transactions.unshift({ id: 'tx_1796000000009_zz', date: '2026-12-23', type: 'expense', category: 'khac', amount: 1000, note: 'thử' }); persistStore(); flushCloudPush(); });
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => [store.transactions.length, JSON.parse(window.__cloud.docs.tx_2026.serialized).length])).toEqual([2, 1]);
+    await page.evaluate(() => { window.__cloud.denyAll = false; });
+    await online(page);
+    await expect.poll(() => page.evaluate(() => JSON.parse(window.__cloud.docs.tx_2026.serialized).map((x) => x.note).sort())).toEqual(['cloud', 'thử']);
+    expect(await page.evaluate(() => [store.transactions.length, JSON.parse(window.__cloud.docs.main_state.serialized).transactions.length, document.getElementById('accountDot').title])).toEqual([2, 0, '']);
+    expect(errors).toEqual([]);
+  });
+
+  test('đang dùng thì bị từ chối: không gộp Thu chi vào main_state, hết chặn thì lưu tiếp', async ({ page }) => {
+    const errors = await openAppWithCloud(page, { cloudDocs: splitDocs() });
+    await page.waitForFunction(() => store.transactions.some((x) => x.note === 'cloud'));
+    await page.evaluate(() => { window.__cloud.denyAll = true; store.transactions[0].note = 'sửa'; persistStore(); flushCloudPush(); });
+    await page.waitForTimeout(400);
+    await page.evaluate(() => { window.__cloud.denyAll = false; });
+    await online(page);
+    await waitCloudNote(page, 'sửa');
+    expect(await page.evaluate(() => JSON.parse(window.__cloud.docs.main_state.serialized).transactions)).toEqual([]);
     expect(errors).toEqual([]);
   });
 });
