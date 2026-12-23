@@ -126,8 +126,9 @@ Ba tab: **Nhập nhanh** (bàn phím số ghi thu chi), **Thu chi**, **Đầu t�
 - **Đăng xuất** (`handleEmailSignOut` → `signOutMyFinEmail`): đẩy nốt thay đổi lên Cloud; nếu chưa lưu được thì **không cho đăng xuất**. Sau đó `onMyFinSignedOut` xóa dữ liệu trên máy (vault, bản tự sao lưu, cache giá, mốc đồng bộ) để máy dùng chung không lộ dữ liệu, rồi hiện dữ liệu mẫu.
 - **App Check** (Fraud Defense, tức reCAPTCHA Enterprise):
   - Khóa site công khai `6LfLJ0EuAAAAAM6bg9HZmDb3qHCl2DqVqTGqsC_2`, chỉ cho tên miền `honganhtran.github.io` (tạo ở Google Cloud › Security › Fraud Defense, dự án `myfin-7e050`).
-  - App chỉ khởi tạo App Check trên đúng tên miền đó. Firestore và Authentication đang **Unenforced** (chỉ theo dõi).
-  - **Trước khi bật Enforce:** xem Firebase › App Check › APIs. Chỉ bật khi gần 100% request là "Verified". Nếu bật khi app chưa gửi token, app sẽ mất đồng bộ.
+  - App chỉ khởi tạo App Check trên đúng tên miền đó. **Cloud Firestore: chủ app đã bật Enforce ngày 23/12/2026** (30 ngày trước đó 101/104 request hợp lệ, từ 10/12 là 100%). Authentication vẫn để Monitoring (Firebase còn ghi Preview).
+  - **Hệ quả khi đã Enforce:** request Firestore không có token hợp lệ bị từ chối. Đừng gỡ đoạn `initializeAppCheck`, đừng đổi khóa site; bản chạy ở tên miền khác hoặc localhost sẽ không đọc / ghi được Firestore thật.
+  - **Có người báo không đồng bộ được:** nghĩ tới App Check trước (trình chặn quảng cáo chặn reCAPTCHA, mạng công ty). Xem Firebase › App Check › APIs › Cloud Firestore; cần thì nhờ chủ app bấm **Unenforce** (có thể mất tới 15 phút). Trong lúc đó dặn người dùng đừng gỡ app hay xóa dữ liệu trình duyệt.
   - Đổi tên miền, ví dụ sang tên miền riêng: thêm tên miền mới vào khóa trước.
   - Test giả lập module `firebase-app-check.js` trong `FAKE_FB`.
 - Mã PIN khóa tab Đầu tư chỉ là **khóa màn hình** (hash đơn giản, dữ liệu không mã hóa); bảo mật thật nằm ở Firestore Rules (`firebase/firestore.rules`): chỉ chủ `uid` đọc/ghi được `artifacts/{appId}/users/{uid}/**`, cộng với quyền chia sẻ có thời hạn ở trên. **Sửa Rules thì sửa cả file này** cho khớp.
@@ -354,7 +355,7 @@ Cập nhật lại danh sách này mỗi khi làm xong hoặc phát sinh việc 
    - **Còn lại:** so sánh năm với năm; nén dữ liệu các năm cũ trên Cloud.
    - Đã bỏ: nâng cỡ chữ toàn app (người dùng trẻ, bố cục đang gọn).
 2. **Tự nhắc cổ tức (đã thống nhất làm sau Đối chiếu):** script lấy giá lấy thêm lịch chia cổ tức của các mã đang giữ; tới ngày thì app hỏi "FPT trả … đ/cp, bạn giữ … cp vào ngày chốt, dự kiến nhận … Ghi vào app?". Phần tính đã có (`getQtyHeldOnDate`, ghi cổ tức như Nhập nhanh). Còn thiếu **nguồn dữ liệu cổ tức** ổn định (xem ghi chú ở đây khi đã chọn nguồn); mọi nguồn đọc từ trang ngoài đều dễ hỏng như giá vàng. Không đọc email / hộp thư người dùng.
-3. **App Check:** khoảng cuối tháng 12/2026, xem Firebase › App Check › APIs. Nếu tỷ lệ "Verified" gần 100% thì đề xuất bật Enforce cho Firestore. Phải hỏi chủ app trước khi bật.
+3. **App Check:** Firestore đã Enforce (23/12/2026). Còn chờ chủ app xác nhận đồng bộ chạy tốt trên máy thật và trên máy người dùng khác; sau vài tuần xem lại số request bị từ chối.
 4. **Cần chủ app kiểm tra thực tế:**
    - Chia sẻ dữ liệu với một tài khoản thật (mới test trên bản giả lập).
    - Tài khoản thứ hai trên Firebase vẫn lưu kiểu cũ (`main_state` một document); khi người đó mở bản mới, app sẽ tự tách thu chi theo năm.
