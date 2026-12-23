@@ -2818,3 +2818,37 @@ test.describe('v53: Cloud từ chối kết nối (App Check, mạng chặn)', (
     expect(errors).toEqual([]);
   });
 });
+
+test('v54: mỗi dịp lễ có cảnh màn hình chờ riêng, đúng lời chào, chữ không bị cắt trên máy nhỏ, chỉ giữ cảnh đang dùng', async ({ page }) => {
+  test.setTimeout(90000);
+  const CASES = [['2026-12-20', 'Merry Christmas'], ['2026-12-31', 'Happy New Year', '2027'], ['2028-01-02', 'Happy New Year', '2028'], ['2027-02-05', 'Chào xuân Đinh Mùi 2027'],
+    ['2026-02-13', "Happy Valentine's Day"], ['2027-04-10', 'Happy Birthday Month'], ['2026-07-10', 'Happy Birthday Month'], ['2026-09-25', 'Trung thu vui vẻ'], ['2026-10-28', 'Happy Halloween'], ['2026-11-19', "Happy Men's Day"]];
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  await page.route('**/*', (r) => (r.request().url().startsWith('http://localhost:8765/') ? r.continue() : r.abort()));
+  await page.addInitScript(() => {
+    new MutationObserver((_, ob) => {
+      const sp = document.getElementById('appSplash');
+      if (!sp || !document.getElementById('appShell')) return;
+      ob.disconnect();
+      const box = [...sp.querySelectorAll('text')].map((e) => e.getBoundingClientRect());
+      const c = document.getElementById('seasonGreet');
+      window.__sp = { chao: c && c.textContent, nam: (sp.querySelector('[data-nam]') || {}).textContent, fits: box.every((r) => r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight),
+        scenes: sp.querySelectorAll('svg.le').length, html: sp.innerHTML.length, tpl: document.querySelectorAll('template[id^="le-"]').length, mark: Boolean(sp.querySelector('.mark')) };
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.setViewportSize({ width: 320, height: 568 });
+  const seen = new Set();
+  for (const [d, chao, nam] of CASES) {
+    await page.clock.setFixedTime(new Date(d + 'T09:00:00+07:00'));
+    await page.goto('/index.html');
+    const r = await page.evaluate(() => window.__sp);
+    expect([d, r.chao, r.nam, r.fits, r.scenes, r.tpl]).toEqual([d, chao, nam, true, 1, 0]);
+    seen.add(r.html);
+  }
+  expect(seen.size).toBe(9);
+  await page.clock.setFixedTime(new Date('2026-06-10T09:00:00+07:00'));
+  await page.goto('/index.html');
+  const n = await page.evaluate(() => window.__sp);
+  expect([n.chao, n.scenes, n.tpl, n.mark]).toEqual([null, 0, 0, true]);
+  expect(errors).toEqual([]);
+});

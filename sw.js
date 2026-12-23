@@ -2,7 +2,7 @@
 // - File của app (index.html, icon, manifest, font): "network-first" -> lấy bản mới nhất khi có mạng;
 //   mất mạng, hoặc mạng yếu quá 3 giây, thì mở bằng bản đã lưu => app mở nhanh & vẫn chạy offline.
 // - Firebase, API giá vàng / cổ phiếu / quỹ / crypto: KHÔNG cache, luôn đi thẳng ra mạng để dữ liệu luôn mới.
-const CACHE_NAME = 'myfin-shell-v53';
+const CACHE_NAME = 'myfin-shell-v54';
 const NET_WAIT_MS = 3000;
 const SHELL_FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './huong-dan.html'];
 
