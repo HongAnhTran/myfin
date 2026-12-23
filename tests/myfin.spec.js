@@ -2852,3 +2852,25 @@ test('v54: mỗi dịp lễ có cảnh màn hình chờ riêng, đúng lời ch�
   expect([n.chao, n.scenes, n.tpl, n.mark]).toEqual([null, 0, 0, true]);
   expect(errors).toEqual([]);
 });
+
+test('v55: logo thanh trên cùng đổi màu theo dịp, mỗi dịp một hình nhỏ và không che mũi tên; ngày thường giữ màu MyFin', async ({ page }) => {
+  await openApp(page);
+  const look = async (d) => {
+    await page.clock.setFixedTime(new Date(d + 'T09:00:00+07:00')); await page.reload();
+    return page.evaluate(() => {
+      const h = document.querySelector('.hdr-logo');
+      const deco = [...h.querySelectorAll('.deco')].filter((e) => getComputedStyle(e).display !== 'none');
+      const arrow = h.querySelector('path').getBoundingClientRect();
+      const hit = deco.some((e) => { const r = e.getBoundingClientRect(); return r.right > arrow.left + arrow.width * 0.5 && r.left < arrow.right && r.bottom > arrow.top && r.top < arrow.bottom; });
+      return [getComputedStyle(h.querySelector('stop')).stopColor, deco.length, hit];
+    });
+  };
+  const seen = new Set();
+  for (const d of ['2026-12-20', '2026-12-31', '2027-02-05', '2026-02-13', '2027-04-10', '2026-07-10', '2026-09-25', '2026-10-28', '2026-11-19']) {
+    const [color, n, hit] = await look(d);
+    expect([d, n, hit]).toEqual([d, 1, false]);
+    seen.add(color);
+  }
+  expect(seen.size).toBe(9);
+  expect(await look('2026-06-10')).toEqual(['rgb(20, 105, 140)', 0, false]);
+});
