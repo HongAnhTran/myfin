@@ -2672,3 +2672,90 @@ test('v50: Ghi nhanh — chọn đúng khoản hay lặp lại, chạm chỉ đi
   expect(r).toEqual({ chuaCo: true, chi: ['Cà phê35,000', 'Gửi xe5,000'], thu: ['Lương9,000,000'], dien: ['5,000', 'di_chuyen', 'Gửi xe', 0], cong: '6,000', noi: '60,000', thay: '7,000', che: false, luu: [7000, 'di_chuyen', 'Gửi xe', true, 1, ''] });
   expect(errors).toEqual([]);
 });
+
+test.describe('v52: Nhập nhanh nhiều mã — lệnh trùng', () => {
+  const setup = async (page) => {
+    const errors = await openApp(page);
+    await page.evaluate(() => {
+      store.assets = []; store.transactions = []; store.salesHistory = []; store.cashBalance = 0;
+      window.__paste = (ch, text) => {
+        openBulkImportModal(); document.getElementById('biChannel').value = ch; biOnChannelChange();
+        document.getElementById('biText').value = text; biRender();
+        return biRows.map((r) => [r.dup || '', Boolean(r.skip), r.err]);
+      };
+      window.__btn = () => { const b = document.getElementById('biSubmit'); return [b.disabled, b.textContent]; };
+    });
+    return errors;
+  };
+  const A = 'AAA; Mua; 200; 10000; 01/12/2026\nAAA; CP thưởng; 20; 02/12/2026\nAAA; Cổ tức; 95000; 03/12/2026\nAAA; Bán; 100; 12000; 04/12/2026';
+
+  test('dán lại đúng danh sách cũ: mua (đã bán bớt), CP thưởng, cổ tức, bán đều nhận ra và bỏ qua; chỉ lệnh mới được ghi', async ({ page }) => {
+    const errors = await setup(page);
+    const r = await page.evaluate(async (A) => {
+      const out = { first: __paste('co_phieu', A) }; await biSubmit();
+      const snap = () => JSON.stringify([store.assets.map((a) => [a.lots, a.dividends, a.costAdjust]), store.salesHistory, store.transactions]);
+      const before = snap();
+      out.again = __paste('co_phieu', A); out.btn = __btn(); await biSubmit(); out.same = snap() === before;
+      closeModal('bulkImportModal');
+      out.mix = __paste('co_phieu', A + '\nAAA; Mua; 100; 11000; 05/12/2026\nAAA; Mua; 200; 10100; 01/12/2026'); out.mixBtn = __btn();
+      await biSubmit();
+      out.lots = store.assets[0].lots.map((l) => [l.date, l.unitPrice]); out.sales = store.salesHistory.length; out.toast = document.getElementById('toastSlot').textContent.trim();
+      return out;
+    }, A);
+    expect(r.first).toEqual(Array(4).fill(['', false, '']));
+    expect(r.again).toEqual(Array(4).fill(['saved', true, '']));
+    expect(r.btn).toEqual([true, 'Các dòng này đã có trong app']);
+    expect(r.same).toBe(true);
+    expect(r.mix.slice(4)).toEqual([['', false, ''], ['', false, '']]);
+    expect(r.mixBtn).toEqual([false, 'Nhập 2 dòng vào danh mục']);
+    expect(r.lots.length).toBe(4);
+    expect(r.sales).toBe(1);
+    expect(r.toast).toContain('bỏ qua 4 dòng trùng');
+    expect(errors).toEqual([]);
+  });
+
+  test('bấm Vẫn nhập thì ghi thêm; hai dòng giống nhau trong danh sách chỉ nhắc; đếm đúng số lệnh đã có; Thay toàn bộ thì không kiểm tra', async ({ page }) => {
+    const errors = await setup(page);
+    const r = await page.evaluate(async () => {
+      const L = 'BBB; Mua; 100; 20000; 01/12/2026'; const out = {};
+      out.twin = __paste('co_phieu', L + '\n' + L); out.twinText = document.querySelector('.bi-dup').textContent; out.twinBtn = __btn()[1];
+      document.querySelector('.bi-dup button').click(); out.twinSkip = biRows.map((x) => Boolean(x.skip)); await biSubmit();
+      out.n1 = store.assets[0].lots.length;
+      out.two = __paste('co_phieu', L + '\n' + L);
+      document.querySelector('.bi-dup button').click(); out.kept = biRows.map((x) => Boolean(x.skip)); await biSubmit();
+      out.n2 = store.assets[0].lots.length;
+      out.reset = __paste('co_phieu', L);
+      document.querySelector('input[name="biMode"][value="replace"]').checked = true; biRender(); out.replace = biRows.map((x) => x.dup || '');
+      out.quy = __paste('quy_dau_tu', L);
+      return out;
+    });
+    expect(r.twin).toEqual([['', false, ''], ['twin', false, '']]);
+    expect(r.twinText).toContain('Giống một dòng ở trên');
+    expect(r.twinBtn).toBe('Nhập 2 dòng vào danh mục');
+    expect(r.twinSkip).toEqual([false, true]);
+    expect(r.n1).toBe(1);
+    expect(r.two).toEqual([['saved', true, ''], ['twin', false, '']]);
+    expect(r.kept).toEqual([false, false]);
+    expect(r.n2).toBe(3);
+    expect(r.reset).toEqual([['saved', true, '']]);
+    expect(r.replace).toEqual(['']);
+    expect(r.quy).toEqual([['', false, '']]);
+    expect(errors).toEqual([]);
+  });
+
+  test('mã đã bán hết: dán lại cả lệnh mua và bán không ghi lặp; crypto Earn và số lẻ', async ({ page }) => {
+    const errors = await setup(page);
+    const r = await page.evaluate(async () => {
+      const S = 'CCC; Mua; 100; 20000; 01/12/2026\nCCC; Bán; 100; 25000; 02/12/2026'; const out = {};
+      __paste('co_phieu', S); await biSubmit();
+      out.sold = __paste('co_phieu', S); closeModal('bulkImportModal');
+      const C = 'BTC; Mua; 0.00056; 1158000000; 05/12/2026\nBTC; Earn; 0.0021; 06/12/2026';
+      __paste('crypto', C); await biSubmit();
+      out.crypto = __paste('crypto', C + '\nBTC; Mua; 0.00057; 1158000000; 05/12/2026');
+      return out;
+    });
+    expect(r.sold).toEqual([['saved', true, ''], ['saved', true, '']]);
+    expect(r.crypto).toEqual([['saved', true, ''], ['saved', true, ''], ['', false, '']]);
+    expect(errors).toEqual([]);
+  });
+});
