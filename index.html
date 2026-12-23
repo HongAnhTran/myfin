@@ -228,6 +228,9 @@
     .bi-prev{max-height:220px;overflow-y:auto;border-radius:12px;border:1px solid var(--border-hairline)}
     .bi-row{display:grid;grid-template-columns:1.1fr .9fr 1.2fr 1fr;gap:6px;padding:7px 10px;font-size:11px;align-items:center;border-bottom:1px solid var(--border-hairline)}
     .bi-row:last-child{border-bottom:0}.bi-head{font-weight:700;color:var(--text-muted);position:sticky;top:0;background:var(--bg-surface)}
+    .bi-row.bo-qua>div:not(.bi-dup){opacity:.45}
+    .bi-dup{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:var(--text-dim)}
+    .bi-dup button{flex:none;padding:4px 9px;border-radius:8px;font-weight:700;background:var(--accent-soft);color:var(--accent)}
     .bi-row.err{background:rgba(239,68,68,.10)}.bi-err{grid-column:1/-1;color:var(--negative);font-size:10.5px}
     .bi-tag{font-size:9.5px;padding:1px 6px;border-radius:99px;background:var(--btn-ghost-bg);color:var(--text-dim);margin-left:4px;white-space:nowrap}
     /* ===== TRANG TRÍ THEO MÙA (tự lặp lại hằng năm) — xem AGENTS.md mục "Trang trí theo mùa" =====
@@ -8839,6 +8842,7 @@ BUFF; 20000000; 8.2; 6; 10/09/2026; Hàng tháng; Thuế 5%`;
       document.getElementById('biFile').value = '';
       biClearBinance(true);
       document.querySelector('input[name="biMode"][value="append"]').checked = true;
+      biDupChoice = {};
       biOnChannelChange();
       openModal('bulkImportModal');
     }
@@ -9251,8 +9255,9 @@ BUFF; 20000000; 8.2; 6; 10/09/2026; Hàng tháng; Thuế 5%`;
         rows.length = 0;
         rows.push(...biBinanceRows());
       }
-      // Kiểm tra theo thứ tự ngày: bán không vượt số đang giữ, cổ tức phải có mã
       const replace = biMode() === 'replace';
+      if (!replace && ch !== 'tiet_kiem' && !(ch === 'crypto' && biBinance && biBinanceAllTrades().length)) biMarkDuplicates(ch, rows);
+      // Kiểm tra theo thứ tự ngày: bán không vượt số đang giữ, cổ tức phải có mã
       const held = {};
       if (!replace) {
         store.assets.filter((a) => a.channel === ch).forEach((a) => {
@@ -9262,7 +9267,7 @@ BUFF; 20000000; 8.2; 6; 10/09/2026; Hàng tháng; Thuế 5%`;
       }
       const order = { buy: 0, stock: 1, reward: 1, cash: 2, sell: 3 };
       if (ch === 'tiet_kiem') return rows;
-      rows.filter((r) => !r.err)
+      rows.filter((r) => !r.err && !r.skip)
         .slice().sort((x, y) => (x.date === y.date ? order[x.kind] - order[y.kind] : x.date.localeCompare(y.date)))
         .forEach((r) => {
           const h = held[r.ticker] || 0;
@@ -9273,6 +9278,60 @@ BUFF; 20000000; 8.2; 6; 10/09/2026; Hàng tháng; Thuế 5%`;
           } else if (r.kind === 'cash' && !(r.ticker in held)) r.err = 'Chưa có mã này để ghi cổ tức';
         });
       return rows;
+    }
+
+    // ----- Lệnh trùng: dòng dán vào giống hệt một lệnh đã ghi (mã, loại, ngày, số lượng, giá) thì mặc định bỏ qua -----
+    // Hai dòng giống nhau trong chính danh sách vừa dán thì chỉ nhắc, vẫn nhập (có thể là 2 lệnh thật trong ngày).
+    let biDupChoice = {};   // lựa chọn của người dùng cho từng dòng: 'keep' | 'skip'
+
+    function biCountExisting(ch, r) {
+      const near = (a, b, tol) => Math.abs((Number(a) || 0) - (Number(b) || 0)) <= tol;
+      const sameQty = (q) => near(q, r.qty, 1e-6);
+      const assets = store.assets.filter((a) => a.channel === ch && String(a.ticker || '').toUpperCase() === r.ticker);
+      const ids = new Set(assets.map((a) => a.id));
+      const divs = assets.flatMap((a) => a.dividends || []).filter((d) => d.date === r.date);
+      const sales = (store.salesHistory || []).filter((x) => x.channel === ch
+        && (ids.has(x.assetId) || inferTickerFromAssetName(x.assetName, ch) === r.ticker));
+      if (r.kind === 'cash') return divs.filter((d) => d.type === 'cash' && near(d.net, r.amount, 1)).length;
+      if (r.kind === 'stock') return divs.filter((d) => d.type === 'stock' && sameQty(d.qty)).length;
+      if (r.kind === 'sell') {
+        const gross = r.qty * r.price;
+        const tol = Math.max(1, gross * 1e-4);
+        return sales.filter((x) => x.date === r.date && sameQty(x.quantity)
+          && near((Number(x.sellTotal) || 0) + (Number(x.sellFee) || 0) + (Number(x.bonusTax) || 0), gross, tol)).length;
+      }
+      // Mua / Thưởng: các lần mua đang có, cộng lần mua đã bán hết mà lần bán gần nhất còn giữ chi tiết
+      const lots = assets.flatMap((a) => a.lots || []);
+      const seen = new Set(lots.map((l) => l.id));
+      sales.forEach((x) => ((x.undo && x.undo.consumed) || []).forEach((c) => {
+        if (c.lot && !seen.has(c.lot.id)) { seen.add(c.lot.id); lots.push(c.lot); }
+      }));
+      const price = r.kind === 'reward' ? 0 : r.price;
+      return lots.filter((l) => l.date === r.date && near(l.unitPrice, price, price ? Math.max(0.5, price * 1e-4) : 0)
+        && (sameQty(l.quantity) || sameQty(l.boughtQty))).length;
+    }
+
+    function biMarkDuplicates(ch, rows) {
+      const times = {};
+      rows.forEach((r) => {
+        if (r.err) return;
+        const sig = [ch, r.kind, r.ticker, r.date, r.qty, r.price, r.amount].join('|');
+        const n = times[sig] = (times[sig] || 0) + 1;
+        r.dup = n <= biCountExisting(ch, r) ? 'saved' : (n > 1 ? 'twin' : '');
+        if (!r.dup) return;
+        r.dupKey = `${sig}#${n}`;
+        r.skip = (biDupChoice[r.dupKey] || (r.dup === 'saved' ? 'skip' : 'keep')) === 'skip';
+      });
+    }
+
+    function biToggleDup(i) {
+      const r = biRows[i];
+      if (!r || !r.dupKey) return;
+      biDupChoice[r.dupKey] = r.skip ? 'keep' : 'skip';
+      const box = document.getElementById('biPreview');
+      const top = box.scrollTop;
+      biRender();
+      box.scrollTop = top;
     }
 
     function biFindAsset(ch, ticker) {
@@ -9290,8 +9349,9 @@ BUFF; 20000000; 8.2; 6; 10/09/2026; Hàng tháng; Thuế 5%`;
         box.classList.add('hidden'); hint.textContent = ''; btn.disabled = true; btn.textContent = 'Nhập vào danh mục';
         return;
       }
-      const ok = biRows.filter((r) => !r.err);
-      const bad = biRows.length - ok.length;
+      const ok = biRows.filter((r) => !r.err && !r.skip);
+      const skipped = biRows.filter((r) => r.skip).length;
+      const bad = biRows.length - ok.length - skipped;
       box.classList.remove('hidden');
       if (ch === 'tiet_kiem') {
         const payTxt = (r) => (r.payoutType === 'monthly_fixed' ? `ngày ${r.payoutDay}` : (r.payoutType === 'monthly_anniv' ? 'hàng tháng' : 'cuối kỳ'));
@@ -9308,26 +9368,28 @@ BUFF; 20000000; 8.2; 6; 10/09/2026; Hàng tháng; Thuế 5%`;
         return;
       }
       box.innerHTML = `<div class="bi-row bi-head"><div>Mã</div><div>Số lượng</div><div>Giá / Tiền</div><div>Ngày</div></div>` +
-        biRows.map((r) => {
-          const exists = !replace && !r.err && r.kind === 'buy' && biFindAsset(ch, r.ticker);
+        biRows.map((r, i) => {
+          const exists = !replace && !r.err && !r.dup && r.kind === 'buy' && biFindAsset(ch, r.ticker);
           const tag = r.kind !== 'buy' ? `<span class="bi-tag">${BI_KIND_LABEL[r.kind]}</span>` : (exists ? '<span class="bi-tag">đã có</span>' : '');
           const qtyTxt = r.kind === 'cash' ? '—' : (Number.isFinite(r.qty) ? r.qty.toLocaleString('en-US', { maximumFractionDigits: QTY_DECIMALS }) : '—');
           const valTxt = r.kind === 'cash' ? (Number.isFinite(r.amount) ? '+' + Math.round(r.amount).toLocaleString('en-US') : '—')
             : (r.kind === 'stock' || r.kind === 'reward' ? '0' : (Number.isFinite(r.price) ? Math.round(r.price).toLocaleString('en-US') : '—'));
-          return `<div class="bi-row ${r.err ? 'err' : ''}">
+          return `<div class="bi-row ${r.err ? 'err' : ''}${r.skip ? ' bo-qua' : ''}">
             <div class="font-bold">${escapeHtml(r.ticker || '?')}${tag}</div>
             <div class="tabular-nums">${qtyTxt}</div>
             <div class="tabular-nums">${valTxt}${r.note ? `<span class="bi-tag">${r.note}</span>` : ''}</div>
             <div class="tabular-nums">${r.date.split('-').reverse().join('/')}</div>
-            ${r.err ? `<div class="bi-err">Dòng ${r.line}: ${r.err}</div>` : ''}</div>`;
+            ${r.err ? `<div class="bi-err">Dòng ${r.line}: ${r.err}</div>` : ''}
+            ${r.dup ? `<div class="bi-dup"><span>${r.dup === 'saved' ? 'Có thể đã ghi rồi' : 'Giống một dòng ở trên'}, ${r.skip ? 'sẽ bỏ qua' : 'vẫn nhập'}</span><button type="button" onclick="biToggleDup(${i})">${r.skip ? 'Vẫn nhập' : 'Bỏ qua'}</button></div>` : ''}</div>`;
         }).join('');
       const cnt = (k) => ok.filter((r) => r.kind === k).length;
       const parts = [cnt('buy') && `${cnt('buy')} mua`, cnt('sell') && `${cnt('sell')} bán`, cnt('cash') && `${cnt('cash')} cổ tức`, cnt('stock') && `${cnt('stock')} CP thưởng`, cnt('reward') && `${cnt('reward')} thưởng/Earn`].filter(Boolean);
-      hint.textContent = (parts.join(' • ') || '0 dòng') + (bad ? ` • ${bad} lỗi` : '');
+      hint.textContent = (parts.join(' • ') || '0 dòng') + (skipped ? ` • bỏ qua ${skipped}` : '') + (bad ? ` • ${bad} lỗi` : '');
       const bnMode = ch === 'crypto' && biBinance && biBinanceAllTrades().length;
       btn.disabled = ok.length === 0 || (bad > 0 && !bnMode);
       btn.textContent = (bad > 0 && !bnMode) ? `Sửa ${bad} dòng lỗi trước khi nhập`
         : (replace ? `Xóa nhóm cũ & nhập ${ok.length} dòng` : `Nhập ${ok.length} dòng vào danh mục`) + (bad > 0 ? ` (bỏ qua ${bad} dòng lỗi)` : '');
+      if (!ok.length && !bad && skipped) btn.textContent = 'Các dòng này đã có trong app';
       if (bnMode) biUpdateBinanceStatus();
     }
 
@@ -9728,9 +9790,10 @@ BTC; 0.0035; 1650000000`;
     async function biSubmit() {
       const ch = document.getElementById('biChannel').value;
       const replace = biMode() === 'replace';
-      const rows = biRows.filter((r) => !r.err);
+      const rows = biRows.filter((r) => !r.err && !r.skip);
+      const skipped = biRows.filter((r) => r.skip).length;
       const bnMode = ch === 'crypto' && biBinance && biBinanceAllTrades().length;
-      if (!rows.length || (rows.length !== biRows.length && !bnMode)) return;
+      if (!rows.length || (rows.length + skipped !== biRows.length && !bnMode)) return;
       const buyFeePct = parseRate(document.getElementById('biBuyFee').value) || 0;
       const sellFeePct = parseRate(document.getElementById('biSellFee').value) || 0;
       if (ch === 'tiet_kiem') return biSubmitSavings(rows, replace);
@@ -9745,7 +9808,7 @@ BTC; 0.0035; 1650000000`;
         closeModal('bulkImportModal');
         renderAll();
         const parts = [stat.buy && `${stat.buy} mua`, stat.sell && `${stat.sell} bán`, stat.cash && `${stat.cash} cổ tức`, stat.stock && `${stat.stock} CP thưởng`, stat.reward && `${stat.reward} thưởng/Earn`].filter(Boolean);
-        showToast(`Đã nhập ${parts.join(', ')}. Đang lấy giá thị trường...`);
+        showToast(`Đã nhập ${parts.join(', ')}${skipped ? `, bỏ qua ${skipped} dòng trùng` : ''}. Đang lấy giá thị trường...`);
         const priced = store.assets.filter((a) => a.channel === ch && (a.lots || []).length);
         if (priced.length) {
           fetchLiveQuotesForAssets(priced, (a) => a.ticker || inferTickerFromAssetName(a.name, a.channel))
