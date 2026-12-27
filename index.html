@@ -178,7 +178,7 @@
       display: none;
     }
     /* Ẩn số tiền: ô Tiền mặt hiện dấu chấm khi không gõ; chạm vào ô thì hiện để sửa */
-    html.amounts-hidden #pfQuickCashInput:not(:focus) { -webkit-text-security: disc; text-security: disc; }
+    html.amounts-hidden :is(#pfQuickCashInput, #wsTotalInput, #wsCashInput, .ws-sum):not(:focus) { -webkit-text-security: disc; text-security: disc; }
     /* Thanh trên cùng hẹp: nút Sáng/Tối chỉ còn biểu tượng để đủ chỗ cho nút ẩn số tiền */
     @media (max-width: 439px) { #themeLabel { display: none; } }
     @media (max-width: 379px) { #hdrSubtitle { display: none; } }
@@ -2133,7 +2133,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         <div class="flex items-center justify-between hairline-b pb-2.5">
           <div>
             <h3 id="wsModalTitle" class="text-sm font-bold">Chốt mốc tổng tài sản</h3>
-            <p class="text-[11px] text-muted-label">Kiểm tra hoặc chỉnh lại số liệu trước khi lưu mốc tháng</p>
+            <p class="text-[11px] text-muted-label">Đúng tổng thì lưu luôn. Chưa đúng thì gõ lại con số tổng.</p>
           </div>
           <button type="button" onclick="closeModal('wealthSnapshotModal')" class="text-xs text-dim font-semibold">Đóng</button>
         </div>
@@ -2166,27 +2166,48 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
 
           <p id="wsOverwriteNotice" class="hidden text-[11px] font-semibold px-2.5 py-1.5 rounded-xl surface-elevated text-dim"></p>
 
+          <!-- Tổng: gõ thẳng được. Phần chênh với chi tiết thành một dòng "Chưa nhập chi tiết" (wsGapItem) -->
+          <div class="rounded-xl px-3 py-2.5" style="background:var(--hero-bg);color:var(--hero-ink)">
+            <label for="wsTotalInput" class="text-[11px] font-bold block" style="color:var(--hero-dim)">Tổng tài sản chốt (chạm để sửa)</label>
+            <div class="flex items-center gap-1.5">
+              <input type="text" id="wsTotalInput" inputmode="decimal" autocomplete="off" oninput="onWsTotalInput(this, event)" onblur="updateWsTotals()" class="bg-transparent w-full outline-none font-extrabold tabular-nums" style="font-size:24px;line-height:1.4;color:var(--hero-ink);min-width:0" />
+              <span class="font-bold shrink-0" style="color:var(--hero-dim)">₫</span>
+            </div>
+            <div id="wsGapBox" class="hidden text-[11px] leading-snug" style="border-top:1px solid var(--hero-line);margin-top:6px;padding-top:8px">
+              <div id="wsGapText"></div>
+              <div class="flex items-center justify-between gap-2" style="margin-top:8px">
+                <label class="flex items-center gap-1.5 min-w-0">Thuộc nhóm
+                  <select id="wsGapGroup" onchange="setWsGapGroup(this.value)" class="input-minimal h-8 px-2 rounded-lg text-[11px] font-bold"></select>
+                </label>
+                <button type="button" onclick="clearWsGap()" class="font-bold underline shrink-0">Bỏ phần này</button>
+              </div>
+            </div>
+            <button type="button" id="wsGapAgain" onclick="reuseWsGap()" class="hidden w-full text-left text-[11px] font-bold underline" style="margin-top:6px"></button>
+          </div>
+
+          <button type="button" id="wsDetailToggle" onclick="toggleWsDetail()" class="surface-elevated w-full rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-[11px] text-left">
+            <span id="wsDetailSummary" class="text-dim min-w-0"></span>
+            <span id="wsDetailArrow" class="font-bold shrink-0"></span>
+          </button>
+
           <!-- Per-asset breakdown, grouped by channel (tap a group to edit each asset) -->
-          <div class="space-y-1.5">
-            <div class="flex items-center justify-between gap-2">
-              <label class="text-[11px] font-bold">Chi tiết tài sản đầu tư</label>
-              <button type="button" onclick="refillWsItemsFromLive()" class="text-[10px] font-semibold underline text-dim">Lấy lại số liệu hiện tại</button>
+          <div id="wsDetailBox" class="hidden space-y-3">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <label class="text-[11px] font-bold">Tổng từng nhóm</label>
+                <button type="button" onclick="refillWsItemsFromLive()" class="text-[10px] font-semibold underline text-dim">Lấy lại số liệu hiện tại</button>
+              </div>
+              <p class="text-[11px] text-muted-label leading-snug">Nhóm nào chưa đúng thì gõ lại tổng của nhóm đó. Không cần sửa từng mã.</p>
+              <div id="wsItemsBox" class="space-y-1.5"></div>
+              <div class="surface-elevated rounded-xl px-3 py-2 flex items-center justify-between text-xs">
+                <span class="text-dim">Tổng đầu tư</span>
+                <span id="wsInvestedSum" class="font-extrabold tabular-nums">0 ₫</span>
+              </div>
             </div>
-            <div id="wsItemsBox" class="space-y-1.5"></div>
-            <div class="surface-elevated rounded-xl px-3 py-2 flex items-center justify-between text-xs">
-              <span class="text-dim">Tổng đầu tư</span>
-              <span id="wsInvestedSum" class="font-extrabold tabular-nums">0 ₫</span>
+            <div>
+              <label class="text-[11px] text-muted-label block mb-1">Tiền mặt (VNĐ)</label>
+              <input type="text" id="wsCashInput" inputmode="decimal" oninput="onWsCashInput(this, event)" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
             </div>
-          </div>
-
-          <div>
-            <label class="text-[11px] text-muted-label block mb-1">Tiền mặt (VNĐ)</label>
-            <input type="text" id="wsCashInput" inputmode="decimal" oninput="onWsCashInput(this, event)" class="input-minimal w-full h-9 px-3 rounded-xl text-xs font-bold tabular-nums" />
-          </div>
-
-          <div class="surface-elevated rounded-xl px-3 py-2.5 flex items-center justify-between">
-            <span class="text-[11px] font-bold">Tổng tài sản chốt</span>
-            <span id="wsTotalDisplay" class="text-base font-extrabold tabular-nums">0 ₫</span>
           </div>
 
           <div>
@@ -7553,6 +7574,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
             n: it.n,
             c: it.c,
             v: Number(it.v) || 0,
+            gap: WS_GAP_NAMES.includes(it.n) ? (existing.items.filter((x) => WS_GAP_NAMES.includes(x.n)).length > 1 ? 'nhom' : 'tong') : '',
             custom: !ASSET_CHANNELS.some((ch) => ch.id === it.c)
           }));
           wsExpandedGroups = new Set();
@@ -7578,9 +7600,88 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
         : formatNumberEN(cashVal, 2);
       document.getElementById('wsNoteInput').value = existing ? (existing.note || '') : '';
 
+      wsTotalTyped = null;
+      wsGroupTyped = {};
+      toggleWsDetail(false);
       renderWsItems();
+      renderWsGapAgain(existing);
       updateWealthSnapshotMonthStatus();
       openModal('wealthSnapshotModal');
+    }
+
+    // ----- Chốt nhanh: gõ thẳng con số tổng, không cần nhập đủ từng tài sản -----
+    // Có thể gõ tổng chung, hoặc tổng của từng nhóm (ví dụ coin nhập thiếu / sai). Phần chênh với các mã đã nhập thành dòng
+    // tên WS_GAP_NAMES (thiếu / thừa), chỉ nằm trong mốc, không đụng danh mục.
+    // it.gap: 'tong' = chênh của tổng chung (tối đa 1 dòng), 'nhom' = chênh của một nhóm (mỗi nhóm tối đa 1 dòng).
+    const WS_GAP_NAMES = ['Chưa nhập chi tiết', 'Giảm so với app'];
+    let wsTotalTyped = null;   // tổng chung người dùng gõ; null = tự cộng
+    let wsGroupTyped = {};     // { nhóm: tổng người dùng gõ }
+    let wsGapLast = [];        // các dòng chênh ở mốc gần nhất, để cộng lại bằng một lần chạm
+
+    const wsGapItem = () => wsDraftItems.find((it) => it.gap === 'tong');
+
+    function putWsGap(v, c, kind = 'tong') {
+      const it = wsDraftItems.find((x) => x.gap === kind && (kind === 'tong' || x.c === c));
+      if (it) { it.v = v; if (c) it.c = c; } else wsDraftItems.push({ k: makeId('wsi'), n: '', c: c || 'other', v, gap: kind });
+    }
+
+    function dropWsGap(kind, c = null) {
+      wsDraftItems = wsDraftItems.filter((it) => !(it.gap === kind && (c === null || it.c === c)));
+    }
+
+    function syncWsGap() {
+      const sum = (ok) => wsDraftItems.reduce((n, it) => n + (ok(it) ? Number(it.v) || 0 : 0), 0);
+      Object.keys(wsGroupTyped).forEach((c) => putWsGap(roundMoney(wsGroupTyped[c] - sum((it) => !it.gap && it.c === c), 2), c, 'nhom'));
+      if (wsTotalTyped !== null) putWsGap(roundMoney(wsTotalTyped - sum((it) => it.gap !== 'tong') - parseSignedMoney(document.getElementById('wsCashInput').value), 2));
+    }
+
+    // Gõ tổng của một nhóm. Phần chênh của tổng chung mà đang gán cho nhóm này thì bỏ, vì số nhóm vừa gõ đã gồm nó.
+    function onWsGroupInput(c, el, evt = null) {
+      formatMoneyInput(el, false, 0, evt);
+      const main = wsGapItem();
+      if (main && main.c === c) { dropWsGap('tong'); wsTotalTyped = null; }
+      if (el.value.trim()) wsGroupTyped[c] = parseMoney(el.value);
+      else { delete wsGroupTyped[c]; dropWsGap('nhom', c); }
+      updateWsTotals();
+    }
+
+    function onWsTotalInput(el, evt = null) {
+      formatMoneyInput(el, false, 2, evt);
+      if (el.value.trim()) { wsTotalTyped = parseMoney(el.value); syncWsGap(); } else { wsTotalTyped = null; dropWsGap('tong'); }
+      renderWsItems();
+    }
+
+    function setWsGapGroup(c) { const it = wsGapItem(); if (it) it.c = c; renderWsItems(); }
+
+    function clearWsGap() {
+      wsTotalTyped = null;
+      dropWsGap('tong');
+      renderWsItems();
+    }
+
+    function renderWsGapAgain(editing) {
+      const month = document.getElementById('wsDateInput').value.slice(0, 7);
+      const last = editing ? null : [...(store.wealthHistory || [])].filter((s) => s.month <= month).pop();
+      wsGapLast = ((last && last.items) || []).filter((it) => WS_GAP_NAMES.includes(it.n) && it.v);
+      const sum = wsGapLast.reduce((n, it) => n + it.v, 0);
+      if (wsGapLast.length) document.getElementById('wsGapAgain').textContent = sum > 0
+        ? `Mốc ${formatMonthLabelMY(last.month)} có ${formatVND(sum)} chưa nhập chi tiết. Chạm để cộng lại`
+        : `Mốc ${formatMonthLabelMY(last.month)} có phần chênh ${formatVND(sum)} so với app. Chạm để áp lại`;
+      updateWsTotals();
+    }
+
+    function reuseWsGap() {
+      wsTotalTyped = null;
+      wsGroupTyped = {};
+      wsDraftItems = wsDraftItems.filter((it) => !it.gap);
+      const known = new Set(getWsGroups().map((g) => g.id));
+      wsGapLast.forEach((it) => putWsGap(it.v, known.has(it.c) ? it.c : 'other', wsGapLast.length > 1 ? 'nhom' : 'tong'));
+      renderWsItems();
+    }
+
+    function toggleWsDetail(show = document.getElementById('wsDetailBox').classList.contains('hidden')) {
+      document.getElementById('wsDetailBox').classList.toggle('hidden', !show);
+      document.getElementById('wsDetailArrow').textContent = show ? 'Thu gọn ▴' : 'Sửa từng nhóm ▾';
     }
 
     function getWsGroups() {
@@ -7590,30 +7691,22 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
     function renderWsItems() {
       const box = document.getElementById('wsItemsBox');
       if (!box) return;
-      const used = getWsGroups().filter((g) => wsDraftItems.some((it) => it.c === g.id));
-      const addOtherBtn = `<button type="button" onclick="addWsItem('other')" class="text-[10px] font-semibold underline text-dim">+ Thêm khoản khác</button>`;
-      if (!used.length) {
-        box.innerHTML = `<div class="surface-elevated rounded-xl px-3 py-2.5 text-[11px] text-muted-label flex items-center justify-between gap-2"><span>Chưa có tài sản đầu tư.</span>${addOtherBtn}</div>`;
-        updateWsTotals();
-        return;
-      }
-      box.innerHTML = used.map((g) => {
-        const items = wsDraftItems.filter((it) => it.c === g.id);
-        const sub = items.reduce((s, it) => s + (Number(it.v) || 0), 0);
+      // Hiện đủ các nhóm để gõ được cả nhóm chưa nhập gì trong app; "Khác" chỉ hiện khi có dòng
+      const groups = getWsGroups().filter((g) => g.id !== 'other' || wsDraftItems.some((it) => it.c === 'other'));
+      box.innerHTML = groups.map((g) => {
+        const items = wsDraftItems.filter((it) => it.c === g.id && !it.gap);
         const open = wsExpandedGroups.has(g.id);
         return `
           <div class="surface-elevated rounded-xl overflow-hidden">
-            <button type="button" onclick="toggleWsGroup('${g.id}')" class="w-full px-3 py-2 flex items-center justify-between gap-2 text-xs text-left">
-              <span class="flex items-center gap-2 min-w-0">
+            <div class="flex items-center justify-between gap-2 px-2.5" style="padding-top:5px;padding-bottom:5px">
+              <button type="button" onclick="toggleWsGroup('${g.id}')" class="flex items-center gap-2 min-w-0 flex-1 h-8 text-xs text-left" aria-expanded="${open}">
                 <span class="w-2 h-2 rounded-full shrink-0" style="background-color:${g.color}"></span>
                 <span class="font-bold truncate">${escapeHtml(g.name)}</span>
-                <span class="text-[10px] text-muted-label shrink-0">${items.length} khoản</span>
-              </span>
-              <span class="flex items-center gap-2 shrink-0">
-                <span id="wsGroupSum_${g.id}" class="font-bold tabular-nums">${formatVND(sub)}</span>
-                <span class="text-[10px] text-dim">${open ? '&#9652;' : '&#9662; Sửa'}</span>
-              </span>
-            </button>
+                <span class="text-[10px] text-muted-label shrink-0">${items.length ? `${items.length} khoản ` : ''}${open ? '&#9652;' : '&#9662;'}</span>
+              </button>
+              <input type="text" inputmode="decimal" id="wsGroupSum_${g.id}" data-ws-group="${g.id}" aria-label="Tổng ${escapeHtml(g.name)}" placeholder="0" onfocus="this.select()" oninput="onWsGroupInput('${g.id}', this, event)" onblur="updateWsTotals()" class="ws-sum input-minimal h-8 px-2 rounded-lg text-xs font-bold tabular-nums text-right shrink-0" style="width:136px" />
+            </div>
+            <div id="wsGapRow_${g.id}" class="hidden px-2.5 pb-1.5 text-[11px] text-dim"></div>
             ${open ? `
               <div class="px-2.5 pb-2.5 space-y-1.5">
                 ${items.map((it) => `
@@ -7621,7 +7714,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
                     ${it.custom
                       ? `<input type="text" data-ws-name="${it.k}" value="${escapeHtml(it.n)}" oninput="setWsItemName('${it.k}', this.value)" placeholder="Tên khoản" class="input-minimal flex-1 min-w-0 h-8 px-2 rounded-lg text-[11px] font-semibold" />`
                       : `<span class="flex-1 min-w-0 text-[11px] font-semibold truncate" title="${escapeHtml(it.n)}">${escapeHtml(it.n)}</span>`}
-                    <input type="text" inputmode="decimal" value="${it.v ? formatNumberEN(it.v, 0) : ''}" placeholder="0" oninput="onWsItemValueInput('${it.k}', this, event)" class="input-minimal w-[118px] h-8 px-2 rounded-lg text-[11px] font-bold tabular-nums text-right shrink-0" />
+                    <input type="text" inputmode="decimal" value="${it.v ? formatNumberEN(it.v, 0) : ''}" placeholder="0" oninput="onWsItemValueInput('${it.k}', this, event)" class="ws-sum input-minimal w-[118px] h-8 px-2 rounded-lg text-[11px] font-bold tabular-nums text-right shrink-0" />
                     <button type="button" onclick="removeWsItem('${it.k}')" class="w-6 h-8 text-dim text-sm font-bold shrink-0" title="Bỏ khỏi mốc này">&times;</button>
                   </div>
                 `).join('')}
@@ -7630,7 +7723,7 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
             ` : ''}
           </div>
         `;
-      }).join('') + `<div class="text-right">${addOtherBtn}</div>`;
+      }).join('') + `<div class="text-right"><button type="button" onclick="addWsItem('other')" class="text-[10px] font-semibold underline text-dim">+ Thêm khoản khác</button></div>`;
       updateWsTotals();
     }
 
@@ -7645,9 +7738,6 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
       const it = wsDraftItems.find((x) => x.k === key);
       if (!it) return;
       it.v = parseMoney(el.value);
-      const sub = wsDraftItems.filter((x) => x.c === it.c).reduce((s, x) => s + (Number(x.v) || 0), 0);
-      const subEl = document.getElementById(`wsGroupSum_${it.c}`);
-      if (subEl) subEl.textContent = formatVND(sub);
       updateWsTotals();
     }
 
@@ -7672,6 +7762,8 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
 
     function refillWsItemsFromLive() {
       const live = computeCurrentWealthComponents();
+      wsTotalTyped = null;
+      wsGroupTyped = {};
       wsDraftItems = buildLiveWsItems();
       wsExpandedGroups = new Set();
       document.getElementById('wsCashInput').value = live.cashVal < 0
@@ -7688,11 +7780,37 @@ BTC; Mua; 0.00056; 1158000000; 05/12/2026</pre>
     }
 
     function updateWsTotals() {
-      const { invested, total } = getWsTotals();
-      const invEl = document.getElementById('wsInvestedSum');
-      const totEl = document.getElementById('wsTotalDisplay');
-      if (invEl) invEl.textContent = formatVND(invested);
-      if (totEl) totEl.textContent = formatVND(total);
+      syncWsGap();
+      const { invested, cash, total } = getWsTotals();
+      document.getElementById('wsInvestedSum').textContent = formatVND(invested);
+      document.getElementById('wsDetailSummary').textContent = `Đầu tư ${formatVND(invested)} · Tiền mặt ${formatVND(cash)}`;
+      const totEl = document.getElementById('wsTotalInput');
+      if (document.activeElement !== totEl) totEl.value = total < 0 ? '-' + formatNumberEN(Math.abs(total), 2) : formatNumberEN(total, 2);
+      getWsGroups().forEach((g) => {
+        const el = document.getElementById(`wsGroupSum_${g.id}`);
+        if (!el) return;
+        const sumOf = (list) => Math.round(list.reduce((n, x) => n + (Number(x.v) || 0), 0));
+        const mine = wsDraftItems.filter((x) => x.c === g.id);
+        const sum = sumOf(mine);
+        const diff = sumOf(mine.filter((x) => x.gap));
+        if (document.activeElement !== el) el.value = sum ? (sum < 0 ? '-' : '') + formatNumberEN(Math.abs(sum), 0) : '';
+        const row = document.getElementById(`wsGapRow_${g.id}`);
+        row.classList.toggle('hidden', !diff);
+        row.textContent = diff > 0 ? `Gồm ${formatVND(diff)} chưa nhập chi tiết` : `Ít hơn số trong app ${formatVND(-diff)}`;
+      });
+      const gap = wsGapItem();
+      const on = Boolean(gap && Math.round(gap.v) !== 0);
+      document.getElementById('wsGapBox').classList.toggle('hidden', !on);
+      document.getElementById('wsGapAgain').classList.toggle('hidden', !wsGapLast.length || wsDraftItems.some((it) => it.gap && Math.round(it.v)));
+      if (!on) return;
+      document.getElementById('wsGapText').innerHTML = gap.v > 0
+        ? `Trong đó <strong>${formatVND(gap.v)}</strong> chưa nhập chi tiết.`
+        : `Số này <strong>ít hơn ${formatVND(-gap.v)}</strong> so với phần đã nhập trong app. Vẫn lưu được.`;
+      // Chỉ dựng lại danh sách khi khác đi: dựng lại lúc người dùng vừa chạm vào sẽ làm bảng chọn đóng mất
+      const sel = document.getElementById('wsGapGroup');
+      const opts = [WS_OTHER_GROUP, ...getOrderedChannels()].map((g) => `<option value="${g.id}">${escapeHtml(g.id === 'other' ? 'Chưa rõ' : g.name)}</option>`).join('');
+      if (sel.dataset.opts !== opts) { sel.innerHTML = opts; sel.dataset.opts = opts; }
+      sel.value = gap.c;
     }
 
     function onWsCashInput(el, evt = null) {
@@ -11645,7 +11763,9 @@ BTC; 0.0035; 1650000000`;
         const origMonth = document.getElementById('wsOriginalMonth').value;
         const { invested: investedValue, cash: cashValue, total: totalWealth } = getWsTotals();
         const note = document.getElementById('wsNoteInput').value.trim();
-        const items = wsDraftItems
+        const gaps = {};
+        wsDraftItems.forEach((it) => { if (it.gap) gaps[it.c] = (gaps[it.c] || 0) + (Number(it.v) || 0); });
+        const items = [...wsDraftItems.filter((it) => !it.gap), ...Object.keys(gaps).map((c) => ({ c, v: gaps[c], n: WS_GAP_NAMES[gaps[c] > 0 ? 0 : 1] }))]
           .filter((it) => Math.round(Number(it.v) || 0) !== 0)
           .map((it) => ({ n: String(it.n || '').trim() || 'Khoản khác', c: it.c, v: Math.round(Number(it.v) || 0) }));
 

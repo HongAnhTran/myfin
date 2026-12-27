@@ -2874,3 +2874,79 @@ test('v55: logo thanh trên cùng đổi màu theo dịp, mỗi dịp một hìn
   expect(seen.size).toBe(9);
   expect(await look('2026-06-10')).toEqual(['rgb(20, 105, 140)', 0, false]);
 });
+
+test('v56: chốt mốc bằng con số tổng — phần chênh thành một dòng, chọn nhóm, sửa chi tiết giữ tổng, tháng sau cộng lại, không đụng danh mục', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.evaluate(() => {
+    store.assets = [{ id: 'A', name: 'FPT', ticker: 'FPT', channel: 'co_phieu', unit: 'CP', marketPrice: 50000, lots: [{ id: 'l', date: '2026-01-05', quantity: 1000, unitPrice: 50000, fee: 0 }], dividends: [] }];
+    store.salesHistory = []; store.wealthHistory = []; store.cashBalance = 10000000; store.trackWealthHistory = true;
+    window.__before = JSON.stringify([store.assets, store.cashBalance, store.transactions]);
+    switchTab('portfolio'); openWealthSnapshotModal();
+  });
+  const gapBox = page.locator('#wsGapBox'); const total = page.locator('#wsTotalInput'); const blur = () => page.locator('#wsModalTitle').click();
+  await expect(total).toHaveValue('60,000,000');
+  await expect(gapBox).toBeHidden();
+  await expect(page.locator('#wsDetailBox')).toBeHidden();
+  // Gõ thiếu so với phần đã nhập thì báo, rồi gõ đúng tổng
+  await total.fill('55000000'); await expect(gapBox).toContainText('ít hơn 5,000,000');
+  await total.fill('160000000'); await expect(gapBox).toContainText('100,000,000');
+  await page.selectOption('#wsGapGroup', 'tiet_kiem');
+  // Bổ sung tiền mặt: tổng giữ nguyên, phần chưa nhập giảm
+  await page.click('#wsDetailToggle'); await page.fill('#wsCashInput', '30000000'); await blur();
+  await expect(total).toHaveValue('160,000,000'); await expect(gapBox).toContainText('80,000,000');
+  await page.click('#wsSubmitBtn');
+  const r = await page.evaluate(() => ({ s: store.wealthHistory, same: JSON.stringify([store.assets, store.cashBalance, store.transactions]) === window.__before, html: document.getElementById('invWealthSnapshotList').textContent }));
+  expect(r.same).toBe(true);
+  expect(r.s.length).toBe(1);
+  expect([r.s[0].totalWealth, r.s[0].cashValue, r.s[0].investedValue]).toEqual([160000000, 30000000, 130000000]);
+  expect(r.s[0].items).toEqual([{ n: 'FPT', c: 'co_phieu', v: 50000000 }, { n: 'Chưa nhập chi tiết', c: 'tiet_kiem', v: 80000000 }]);
+  expect(r.html).toContain('Tiết kiệm');
+  // Sửa mốc cũ: nhận lại đúng phần chưa nhập; Bỏ phần này thì về tổng tự cộng
+  await page.evaluate(() => openWealthSnapshotModal(store.wealthHistory[0].month));
+  await expect(gapBox).toContainText('80,000,000'); await expect(total).toHaveValue('160,000,000');
+  await gapBox.getByText('Bỏ phần này').click(); await expect(total).toHaveValue('80,000,000'); await expect(gapBox).toBeHidden();
+  // Chốt lần sau: một chạm cộng lại, tổng = số hiện tại + phần chưa nhập
+  await page.evaluate(() => { closeModal('wealthSnapshotModal'); openWealthSnapshotModal(); });
+  await page.click('#wsGapAgain'); await expect(total).toHaveValue('140,000,000'); await expect(page.locator('#wsGapGroup')).toHaveValue('tiet_kiem');
+  // Xóa trống ô tổng thì quay về số tự cộng
+  await total.fill(''); await blur(); await expect(total).toHaveValue('60,000,000');
+  expect(errors).toEqual([]);
+});
+
+test('v56: chốt mốc theo tổng từng nhóm — coin thiếu, cổ phiếu ghi thừa, nhóm chưa có gì; gõ thêm tổng chung; mở lại và dùng lại tháng sau đúng', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.evaluate(() => {
+    const lot = (q, p) => [{ id: 'l' + p, date: '2026-01-05', quantity: q, unitPrice: p, fee: 0 }];
+    store.assets = [{ id: 'A', name: 'FPT', ticker: 'FPT', channel: 'co_phieu', unit: 'CP', marketPrice: 50000, lots: lot(1000, 50000), dividends: [] },
+      { id: 'B', name: 'BTC', ticker: 'BTC', channel: 'crypto', unit: 'BTC', marketPrice: 1000000000, lots: lot(0.01, 1000000000), dividends: [] }];
+    store.salesHistory = []; store.wealthHistory = []; store.cashBalance = 0; store.trackWealthHistory = true;
+    window.__before = JSON.stringify(store.assets);
+    switchTab('portfolio'); openWealthSnapshotModal();
+  });
+  const sum = (c) => page.locator(`#wsGroupSum_${c}`); const row = (c) => page.locator(`#wsGapRow_${c}`); const total = page.locator('#wsTotalInput');
+  await page.click('#wsDetailToggle');
+  await sum('crypto').fill('50000000'); await expect(row('crypto')).toContainText('Gồm 40,000,000');
+  await sum('co_phieu').fill('45000000'); await expect(row('co_phieu')).toContainText('Ít hơn số trong app 5,000,000');
+  await sum('tiet_kiem').fill('100000000');
+  await expect(total).toHaveValue('195,000,000'); await expect(page.locator('#wsGapBox')).toBeHidden();
+  // Tổng chung vẫn gõ được; gán vào nhóm đã gõ thì cộng thêm vào nhóm đó
+  await total.fill('200000000'); await page.selectOption('#wsGapGroup', 'crypto');
+  await expect(sum('crypto')).toHaveValue('55,000,000'); await expect(sum('tiet_kiem')).toHaveValue('100,000,000');
+  // Gõ lại nhóm đó thì số nhóm là số cuối cùng
+  await sum('crypto').fill('60000000'); await expect(total).toHaveValue('205,000,000');
+  await page.click('#wsSubmitBtn');
+  const saved = await page.evaluate(() => ({ s: store.wealthHistory[0], same: JSON.stringify(store.assets) === window.__before }));
+  expect(saved.same).toBe(true);
+  expect(saved.s.totalWealth).toBe(205000000);
+  expect(saved.s.items.reduce((n, x) => n + x.v, 0)).toBe(205000000);
+  expect(saved.s.items.slice(2)).toEqual(expect.arrayContaining([{ n: 'Chưa nhập chi tiết', c: 'crypto', v: 50000000 }, { n: 'Giảm so với app', c: 'co_phieu', v: -5000000 }, { n: 'Chưa nhập chi tiết', c: 'tiet_kiem', v: 100000000 }]));
+  await page.evaluate(() => openWealthSnapshotModal(store.wealthHistory[0].month));
+  await expect(total).toHaveValue('205,000,000'); await expect(sum('co_phieu')).toHaveValue('45,000,000');
+  await page.evaluate(() => { closeModal('wealthSnapshotModal'); store.assets[1].marketPrice = 2000000000; openWealthSnapshotModal(); });
+  await expect(total).toHaveValue('70,000,000');
+  await page.click('#wsGapAgain'); await expect(total).toHaveValue('215,000,000');
+  await page.click('#wsDetailToggle'); await expect(sum('crypto')).toHaveValue('70,000,000');
+  // Xóa trống ô nhóm thì về số của app
+  await sum('crypto').fill(''); await page.locator('#wsModalTitle').click(); await expect(sum('crypto')).toHaveValue('20,000,000');
+  expect(errors).toEqual([]);
+});
