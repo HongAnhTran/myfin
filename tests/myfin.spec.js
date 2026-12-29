@@ -872,8 +872,10 @@ test.describe('Trang trí theo mùa (lịch âm tự tính)', () => {
     ['2027-04-01', 'bday'],
     ['2027-05-01', null],
     ['2026-12-24', 'xmas'],
-    ['2026-12-29', 'xmas'],
-    ['2026-12-30', 'newyear'],    // Tết dương lịch 30/12 → 06/01
+    ['2026-12-26', 'xmas'],       // hết Noel
+    ['2026-12-27', null],         // 27–28/12 để bình thường
+    ['2026-12-28', null],
+    ['2026-12-29', 'newyear'],    // Tết dương lịch 29/12 → 06/01
     ['2027-01-06', 'newyear'],
     ['2027-01-07', null],
     ['2026-11-19', 'mensday'],
@@ -923,18 +925,18 @@ test.describe('Trang trí theo mùa (lịch âm tự tính)', () => {
         const y = d.getFullYear(); const m = d.getMonth() + 1; const day = d.getDate();
         const [s, g] = window.__pickSeason(d);
         (perYear[y] = perYear[y] || {})[s] = ((perYear[y] || {})[s] || 0) + 1;
-        const isNY = (m === 12 && day >= 30) || (m === 1 && day <= 6);
+        const isNY = (m === 12 && day >= 29) || (m === 1 && day <= 6);
         if ((s === 'newyear') !== isNY) bad.push([y, m, day, s]);
         if (isNY && g[0] !== 'Happy New Year ' + (m === 12 ? y + 1 : y)) bad.push([y, m, day, g[0]]);
         const [,, who] = window.__pickSeason(d);
         if ((who === 'bday-nu') !== (m === 4) || (who === 'bday-nam') !== (m === 7) || (s === 'bday') !== (m === 4 || m === 7)) bad.push([y, m, day, s, who]);
         if ((s === 'mensday') !== (m === 11 && day === 19)) bad.push([y, m, day, s]);
-        if ((s === 'xmas') !== (m === 12 && day <= 29)) bad.push([y, m, day, s]);
+        if ((s === 'xmas') !== (m === 12 && day <= 26)) bad.push([y, m, day, s]);
         if (s && (g.length !== 2 || !g[0])) bad.push([y, m, day, 'lời chúc']);
       }
       const years = Object.entries(perYear);
       return { bad: bad.slice(0, 5), years: years.length,
-        ny: years.every(([, c]) => c.newyear === 8), men: years.every(([, c]) => c.mensday === 1),
+        ny: years.every(([, c]) => c.newyear === 9), men: years.every(([, c]) => c.mensday === 1),
         all: years.filter(([, c]) => !(c.tet >= 15 && c.trungthu >= 9 && c.halloween === 8 && c.bday === 61)).map(([y]) => y) };
     });
     expect(r).toEqual({ bad: [], years: 101, ny: true, men: true, all: [] });

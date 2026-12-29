@@ -54,7 +54,7 @@ flowchart LR
 
 ## Quality
 
-148 automated Playwright tests run in a simulated iPhone browser on every push. They cover calculations, sync conflicts, offline use, imports and sharing. All test data is made up.
+150 automated Playwright tests run in a simulated iPhone browser on every push. They cover calculations, sync conflicts, offline use, imports and sharing. All test data is made up.
 
 ```bash
 cd tests

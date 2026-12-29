@@ -411,9 +411,9 @@ function LUNAR(){
         // Tháng sinh nhật: tháng 4 của bạn nữ, tháng 7 của bạn nam (cùng mùa 'bday', khác màu và hình ở logo)
         if(mo===3)return ['bday',['Happy Birthday Month','#FFE3EE'],'bday-nu'];
         if(mo===6)return ['bday',['Happy Birthday Month','#FFD54F'],'bday-nam'];
-        // Tết dương lịch: 30/12 → 06/01. Hai ngày cuối năm chúc năm SẮP TỚI.
-        if((mo===11&&dd>=30)||(mo===0&&dd<=6))return ['newyear',['Happy New Year '+(mo===11?y+1:y),'#FFD54F']];
-        if(mo===11)return ['xmas',['Merry Christmas','#F3C4C4']];
+        // Noel: 01/12 → 26/12. Tết dương lịch: 29/12 → 06/01, những ngày cuối năm chúc năm SẮP TỚI. 27–28/12 để bình thường.
+        if((mo===11&&dd>=29)||(mo===0&&dd<=6))return ['newyear',['Happy New Year '+(mo===11?y+1:y),'#FFD54F']];
+        if(mo===11&&dd<=26)return ['xmas',['Merry Christmas','#F3C4C4']];
         if(mo===10&&dd===19)return ['mensday',["Happy Men's Day",'#E8B84A']];
         if(mo===1&&dd>=12&&dd<=14&&!tetCore)return ['valentine',["Happy Valentine's Day",'#F8BBD0']];
         if(inTet)return ['tet',['Chào xuân '+CAN[y%10]+' '+CHI[y%12]+' '+y,'#FFD54F']];
